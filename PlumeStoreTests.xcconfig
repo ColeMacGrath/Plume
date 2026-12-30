@@ -20,9 +20,9 @@ PLUME_STORE_TEST_HOST[sdk=iphone*] = $(BUILT_PRODUCTS_DIR)/Plume Store Debug.app
 
 EXCLUDED_SOURCE_FILE_NAMES = $(PLUME_NOT_TESTED) $(PLUME_OTHER_PLATFORM)
 // What they test isn't in the App Store version. AppStore.md has the list and the reasons.
-PLUME_NOT_TESTED = Chrom*Tests.swift Proxy*Tests.swift UpdateTests.swift *Assistant*Tests.swift SafeBrowsingTests.swift SecurityListTests.swift SiteColorsTests.swift EngineRulesTests.swift PrivateWebKitTests.swift PageOutlineTests.swift PagePlaybackTests.swift DeviceStatusTests.swift
+PLUME_NOT_TESTED = Chrom*Tests.swift DisposableProfiles.swift Proxy*Tests.swift UpdateTests.swift *Assistant*Tests.swift SafeBrowsingTests.swift SecurityListTests.swift SiteColorsTests.swift EngineRulesTests.swift PrivateWebKitTests.swift PageOutlineTests.swift PagePlaybackTests.swift DeviceStatusTests.swift
 // Touch tests need a finger. The Mac's need its windows, pointer and menu bar.
 PLUME_OTHER_PLATFORM[sdk=macosx*] = */Touch/*
 PLUME_OTHER_PLATFORM[sdk=iphone*] = $(PLUME_MAC_ONLY_TESTS) $(PLUME_MAC_ONLY_UITESTS)
 PLUME_MAC_ONLY_TESTS = BrowserAuthenticationTests.swift LoopbackReturnTests.swift UploadPickerTests.swift WindowLayoutTests.swift SidebarPresentationTests.swift SidebarSizeTests.swift GenieTests.swift ShelfLiftTests.swift FloatingVideoTests.swift WebsiteLayoutTests.swift PasskeyTests.swift PageLoginTests.swift LoginVaultTests.swift WorkSignInTests.swift AlignmentFeedbackTests.swift ExtensionTests.swift SiteAppTests.swift
-PLUME_MAC_ONLY_UITESTS = AppUITests.swift BrowserUITests.swift CommandBarUITests.swift DownloadsUITests.swift ExtensionsUITests.swift FloatingVideoUITests.swift LibraryUITests.swift LinkRulesUITests.swift PeekUITests.swift SettingsUITests.swift SiteNotificationsUITests.swift SitePanelUITests.swift SpacesUITests.swift StartPageUITests.swift SyncUITests.swift TabsUITests.swift
+PLUME_MAC_ONLY_UITESTS = AppUITests.swift BrowserUITests.swift CommandBarUITests.swift DownloadsUITests.swift ExtensionsUITests.swift FloatingVideoUITests.swift GameUITests.swift LibraryUITests.swift LinkRulesUITests.swift PeekUITests.swift SettingsUITests.swift SiteNotificationsUITests.swift SitePanelUITests.swift SpacesUITests.swift StartPageUITests.swift SyncUITests.swift TabsUITests.swift

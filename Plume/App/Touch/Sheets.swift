@@ -16,13 +16,15 @@ struct StageSheets: ViewModifier {
                 case .bookmarks: library(.bookmarks)
                 case .archive: library(.archive)
                 case .spaces: SpacesSheet(stage: stage)
-                case .settings: SettingsSheet(stage: stage, sync: sync)
+                case .settings: SettingsSheet(stage: stage, sync: sync, path: [])
+                case .setting(let page): SettingsSheet(stage: stage, sync: sync, path: [page])
                 case .share(let url):
                     ShareSheet(url: url, page: page(at: url)).presentationDetents([.medium, .large])
                 }
             }
-            .tint(stage.browser.space.color)
+            .spaceTint(stage.browser.space.color)
         }
+        .fullScreenCover(item: $stage.game) { mode in GameView(mode: mode) { stage.game = nil } }
     }
 
     /// Returns the page on screen for Add to Home Screen, once Apple lets Plume be the default browser.
@@ -37,6 +39,8 @@ struct StageSheets: ViewModifier {
     @ViewBuilder private func library(_ collection: LibraryCollection) -> some View {
         if !stage.browser.space.isPrivate, let source = LibraryAccess.ordinary(stage.browser.sessions) {
             LibrarySheet(stage: stage, collection: collection, source: source)
+                // It lists one space, so another space on screen needs a new one.
+                .id(ObjectIdentifier(stage.browser.tabs))
         } else {
             SceneMessage("Library unavailable", scene: .unavailable)
         }

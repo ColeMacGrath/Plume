@@ -62,6 +62,7 @@ Create a folder when its first file needs it. Never leave empty ones.
 | `FloatingVideo` | Video in its own window |
 | `Sync` | iCloud |
 | `Settings` | Settings and shortcuts |
+| `Game` | The feather game on pages that can’t load |
 
 `App/Touch` isn’t a flow. It draws the flows above for fingers and holds no data of its own. See <doc:TouchInterface>.
 

@@ -256,6 +256,18 @@ nonisolated enum ProxyNetworkConfig {
             entries.append(["trigger": ["url-filter": filter], "action": ["type": "ignore-previous-rules"]])
         }
 
+        // Neighboring rules for the same proxy share one group of exceptions after the last of them. An exception
+        // waives everything before it, so repeating the hosts after each rule would change nothing.
+        var waiting: UUID?
+        func exemptHosts() {
+            guard let id = waiting else { return }
+            waiting = nil
+            // Exempt only an actual request to an exact protected host.
+            for host in (promotedHosts[id] ?? []).sorted() {
+                allow("^[a-z]+://\(escapeRegex(host.contains(":") ? "[\(host)]" : host))\(end)")
+            }
+        }
+
         if engine.lockedOut || engine.configuration.manualKillSwitch {
             block("^[a-z]+://")
             if !engine.lockedOut {
@@ -268,26 +280,27 @@ nonisolated enum ProxyNetworkConfig {
             let space = cfg.spaceConfig(for: spaceID)
             for rule in engine.routingRules(for: spaceID).reversed() {
                 guard let kind = rule.routed else { continue }
+                if waiting.map({ rule.action != .proxy($0) }) == true { exemptHosts() }
                 switch rule.action {
                 case .direct:
                     filters(kind, exact: true).forEach(allow)
                 case .proxy(let id) where cfg.endpoint(id: id) != nil:
                     if case .domain = kind {
+                        exemptHosts()
                         filters(kind, exact: true).forEach(allow)
                     } else if space.mode == .allTraffic && space.defaultEndpointID == id {
+                        exemptHosts()
                         // The default proxy already covers whatever this rule matches.
                         filters(kind, exact: true).forEach(allow)
                     } else {
                         filters(kind, exact: false).forEach(block)
-                        // Exempt only an actual request to an exact protected host.
-                        for host in (promotedHosts[id] ?? []).sorted() {
-                            allow("^[a-z]+://\(escapeRegex(host.contains(":") ? "[\(host)]" : host))\(end)")
-                        }
+                        waiting = id
                     }
                 case .proxy, .block:
                     filters(kind, exact: false).forEach(block)
                 }
             }
+            exemptHosts()
             for rule in engine.blockedPaths(for: spaceID) { filters(rule.kind, exact: false).forEach(block) }
         }
         guard !entries.isEmpty,

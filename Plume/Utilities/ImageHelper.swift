@@ -55,7 +55,22 @@
                 })
         }
 
+        #if DEBUG
+            /// Whether the built helper names this app as its host.
+            ///
+            /// Apple’s binding takes only fixed names, so a copy of the project with its own identifier must change them.
+            nonisolated static var answersToThisApp: Bool {
+                let helper = Bundle(url: Bundle.main.bundleURL.appending(path: "Extensions/PlumeImageHelper.appex"))
+                let attributes = helper?.object(forInfoDictionaryKey: "EXAppExtensionAttributes") as? [String: Any]
+                guard let app = Bundle.main.bundleIdentifier else { return false }
+                return attributes?["EXExtensionPointIdentifier"] as? String == app + ".images"
+            }
+        #endif
+
         private func start() async {
+            #if DEBUG
+                assert(Self.answersToThisApp, "Change the host names in ImageHelperExtension.swift to your identifier.")
+            #endif
             defer { starting = nil }
             process = nil
             guard let point = try? await AppExtensionPoint.Monitor(appExtensionPoint: .plumeImages),

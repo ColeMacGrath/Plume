@@ -17,7 +17,7 @@ struct DownloadsSheet: View {
                 if model.privateWindow {
                     Text("Closing private browsing stops unfinished downloads and clears this list. Saved files stay.")
                         .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .muted()
                 }
                 if model.unavailable {
                     Label("Some completed files couldn’t be listed.", systemImage: "exclamationmark.triangle")
@@ -25,7 +25,8 @@ struct DownloadsSheet: View {
                 ForEach(model.items) { item in
                     if let file = item.receipt, !item.unfinished {
                         FileRow(
-                            file: file, preview: $preview,
+                            file: file, setback: item.setback,
+                            cleanUp: item.canCleanUp ? { await item.cleanUp() } : nil, preview: $preview,
                             again: item.canDownloadAgain ? { await item.downloadAgain() } : nil
                         ) {
                             await model.remove(item)
@@ -64,3 +65,12 @@ struct DownloadsSheet: View {
         }
     }
 }
+
+#if DEBUG
+    #Preview("Files") {
+        DownloadsSheet(model: .example())
+    }
+    #Preview("Empty") {
+        DownloadsSheet(model: DownloadsModel())
+    }
+#endif

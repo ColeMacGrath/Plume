@@ -86,12 +86,12 @@ nonisolated struct LoopbackReturn: Sendable {
             default: [.ipv4(.loopback)]
             }
         for host in hosts where !Task.isCancelled {
-            if let reply = await Self.exchange(request, host: host, port: port) { return Self.answer(reply) }
+            if let reply = await Self.exchange(request, host: host, port: port) { return reply }
         }
         return .silent
     }
 
-    private static func exchange(_ request: Data, host: NWEndpoint.Host, port: NWEndpoint.Port) async -> Data? {
+    private static func exchange(_ request: Data, host: NWEndpoint.Host, port: NWEndpoint.Port) async -> Answer? {
         let parameters = NWParameters.tcp
         parameters.requiredInterfaceType = .loopback
         parameters.preferNoProxies = true
@@ -110,10 +110,7 @@ nonisolated struct LoopbackReturn: Sendable {
                 switch state {
                 case .ready:
                     connection.send(content: request, completion: .contentProcessed { _ in })
-                    connection.receive(minimumIncompleteLength: 12, maximumLength: 16384) { data, _, _, _ in
-                        if let data { continuation.yield(data) }
-                        continuation.finish()
-                    }
+                    receive(on: connection, atMost: longest, into: continuation)
                 // A refused local port waits for a network change that will never help.
                 case .waiting, .failed, .cancelled: continuation.finish()
                 case .setup, .preparing: break
@@ -122,20 +119,50 @@ nonisolated struct LoopbackReturn: Sendable {
             }
             connection.start(queue: .global(qos: .userInitiated))
         }
-        for await reply in replies { return reply }
-        return nil
+        return await answer(replies)
     }
+
+    /// The most bytes of a reply that Plume reads.
+    private static let longest = 16384
+
+    /// Reads on until the app closes, fails, or has sent as much as Plume accepts.
+    private static func receive(
+        on connection: NWConnection, atMost limit: Int, into replies: AsyncStream<Data>.Continuation
+    ) {
+        connection.receive(minimumIncompleteLength: 1, maximumLength: limit) { data, _, isComplete, error in
+            let rest = limit - (data?.count ?? 0)
+            if let data { replies.yield(data) }
+            guard !isComplete, error == nil, rest > 0 else { return replies.finish() }
+            receive(on: connection, atMost: rest, into: replies)
+        }
+    }
+
+    /// Joins the pieces of a reply until its header is complete.
+    ///
+    /// - Parameter pieces: Untrusted bytes in the order they arrived.
+    /// - Returns: The app’s answer, or nil when nothing came back at all.
+    static func answer(_ pieces: some AsyncSequence<Data, Never>) async -> Answer? {
+        var reply = Data()
+        for await piece in pieces {
+            reply.append(piece)
+            if endsHeader(reply) { break }
+        }
+        return reply.isEmpty ? nil : answer(reply)
+    }
+
+    private static func endsHeader(_ reply: Data) -> Bool { reply.firstRange(of: Data("\r\n\r\n".utf8)) != nil }
 
     /// Reads the start of the app’s HTTP reply.
     ///
     /// Its text is never shown.
     ///
     /// - Parameter reply: Untrusted bytes from the local port.
-    /// - Returns: ``Answer/silent`` for anything but HTTP. Only a redirect to a secure address names a next page.
+    /// - Returns: ``Answer/silent`` for anything but HTTP. Only a redirect to a secure address names a next page, and
+    ///   only once the whole header is there. A shorter address could lead somewhere else.
     static func answer(_ reply: Data) -> Answer {
         let lines = String(decoding: reply, as: UTF8.self).components(separatedBy: "\r\n")
         guard let status = lines.first, status.hasPrefix("HTTP/1.") else { return .silent }
-        guard status.split(separator: " ").dropFirst().first?.first == "3",
+        guard endsHeader(reply), status.split(separator: " ").dropFirst().first?.first == "3",
             let header = lines.dropFirst().prefix(while: { !$0.isEmpty })
                 .first(where: { $0.lowercased().hasPrefix("location:") }),
             let url = URL(

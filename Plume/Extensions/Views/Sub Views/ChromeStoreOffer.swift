@@ -14,13 +14,18 @@ struct ChromeStoreOffer: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.gap) {
-            if store.items.contains(where: { $0.id == id }) {
+            let item = store.items.first { $0.id == id }
+            if item?.removing == true {
+                Label("Plume hasn’t finished removing it", systemImage: "clock")
+            } else if let item, item.offer == nil, !store.missing.contains(id) {
                 Label("Added to Chromium", systemImage: "checkmark.circle")
             } else {
-                Button("Add to Plume…", systemImage: "puzzlepiece.extension") { store.request(id, proxy: proxy) }
-                    .prominent()
-                    .disabled(store.phase != .idle)
-                    .accessibilityIdentifier("addChromeExtension")
+                Button(
+                    item?.offer == nil ? "Add to Plume…" : "Review Update…", systemImage: "puzzlepiece.extension"
+                ) { store.request(id, proxy: proxy) }
+                .prominent()
+                .disabled(store.phase != .idle)
+                .accessibilityIdentifier("addChromeExtension")
                 Text("For Chromium tabs").font(.callout).foregroundStyle(theme.muted)
             }
         }

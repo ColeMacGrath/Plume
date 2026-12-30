@@ -15,6 +15,12 @@ actor AssistantProtocol {
     private var pending: Task<Void, Never>?
     private var pendingID: Any?
     private var closed = false
+    /// The most bytes that may wait for a client that reads slowly.
+    static let waitingLimit = 4_194_304
+    /// The bytes sent but not yet accepted by the client’s pipe.
+    private var waiting = 0
+    private let replies = AsyncStream.makeStream(of: Data.self)
+    private var writer: Task<Void, Never>?
 
     /// Creates one serial connection without starting a listener.
     /// - Parameters:
@@ -32,6 +38,8 @@ actor AssistantProtocol {
     }
 
     /// Reads bounded UTF-8 frames while allowing cancellation during a decision.
+    ///
+    /// When the client ends its side, replies that are on their way get a moment to arrive.
     /// - Parameter input: The launching client's local pipe.
     /// - Throws: A transport error, cancellation or oversized frame.
     func serve(_ input: FileHandle = .standardInput) async throws {
@@ -48,11 +56,24 @@ actor AssistantProtocol {
                 frame.append(byte)
             }
         }
+        await flush()
+    }
+
+    /// Waits until the client accepted every reply, or until it has had long enough.
+    ///
+    /// - Parameter limit: The longest wait.
+    func flush(within limit: Duration = .seconds(1)) async {
+        let end = ContinuousClock.now + limit
+        while waiting > 0, !closed, .now < end {
+            do { try await Task.sleep(for: .milliseconds(5)) } catch { return }
+        }
     }
 
     /// Revokes the outstanding request without writing a result after disconnect.
     func close() {
         closed = true
+        replies.continuation.finish()
+        writer?.cancel()
         pending?.cancel()
         pending = nil
         pendingID = nil
@@ -67,8 +88,36 @@ actor AssistantProtocol {
                 "jsonrpc": "2.0", "id": id, error ? "error" : "result": payload,
             ])
             data.append(10)
-            try write(data)
+            guard waiting + data.count <= Self.waitingLimit else { return close() }
+            waiting += data.count
+            replies.continuation.yield(data)
+            if writer == nil {
+                writer = Task { [stream = replies.stream, write] in
+                    await Self.deliver(stream, through: write) { [weak self] in await self?.delivered($0) ?? false }
+                }
+            }
         } catch { close() }
+    }
+
+    /// Notes what the pipe did with one reply.
+    ///
+    /// - Parameter count: Its bytes, or nil after a failed write.
+    /// - Returns: False once the connection closed.
+    private func delivered(_ count: Int?) -> Bool {
+        if let count { waiting -= count } else { close() }
+        return !closed
+    }
+
+    /// Writes replies in order, away from the actor, so a full pipe never delays a stop.
+    @concurrent private static func deliver(
+        _ replies: AsyncStream<Data>, through write: @Sendable (Data) throws -> Void,
+        then report: @Sendable (Int?) async -> Bool
+    ) async {
+        for await reply in replies {
+            guard !Task.isCancelled else { return }
+            do { try write(reply) } catch { _ = await report(nil); return }
+            guard await report(reply.count) else { return }
+        }
     }
 
     private func validID(_ value: Any?) -> Bool {

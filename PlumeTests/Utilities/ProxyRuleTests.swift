@@ -7,6 +7,30 @@ import WebKit
 
 /// Verifies proxy endpoint validation, rule parsing, precedence, PAC generation, and Chromium configuration.
 struct ProxyRuleTests {
+    /// A removed server must never turn a rule for it into one for its neighbor.
+    @Test func `A new rule keeps the server it names`() throws {
+        let first = ProxyEndpoint(name: "First", scheme: .http, host: "127.0.0.1", port: 9090)
+        let second = ProxyEndpoint(name: "Second", scheme: .http, host: "127.0.0.1", port: 9091)
+        var draft = ProxyRuleDraft()
+        #expect(!draft.isValid(among: [first, second]))
+        draft.suggest(from: [])
+        #expect(draft.action == .block)
+        draft.suggest(from: [first, second])
+        #expect(draft.action == .proxy(first.id) && draft.isValid(among: [first, second]))
+        #expect(!draft.isValid(among: [second]))
+        draft.choose(.proxy(second.id))
+        draft.suggest(from: [first])
+        #expect(draft.action == .proxy(second.id) && !draft.isValid(among: [first]))
+        draft.choose(.direct)
+        #expect(draft.isValid(among: []))
+        // Text typed while the rules were being added stays.
+        draft.patterns = "corp.example"
+        draft.finish("birds.example")
+        #expect(draft.patterns == "corp.example")
+        draft.finish("corp.example")
+        #expect(draft.patterns.isEmpty)
+    }
+
     @Test(arguments: [
         "127.0.0.1:9090",
         "http://127.0.0.1:9090",
@@ -340,16 +364,13 @@ struct ProxyRuleTests {
             try #require(ProxyRule(rawPattern: "blocked.example", action: .block)),
         ]
         let engine = ProxyRuleEngine(configuration: cfg)
+        let before = Set(await WKContentRuleListStore.default().availableIdentifiers() ?? [])
         let json = try #require(
             ProxyNetworkConfig.subresourceBlockListJSON(
                 engine: engine, spaceID: nil, promotedHosts: [server.id: ["api.internal.example"]]
             )
         )
-        let compiled = try await WKContentRuleListStore.default().compileContentRuleList(
-            forIdentifier: "plume.test.proxy.\(UUID().uuidString)",
-            encodedContentRuleList: json
-        )
-        #expect(compiled != nil)
+        #expect(await StarterRules.isolated(json) != nil)
 
         // Also compile the full lockout rule list.
         let lockoutJSON = try #require(
@@ -357,11 +378,55 @@ struct ProxyRuleTests {
                 engine: ProxyRuleEngine(configuration: cfg, lockedOut: true), spaceID: nil
             )
         )
-        let compiledLockout = try await WKContentRuleListStore.default().compileContentRuleList(
-            forIdentifier: "plume.test.proxy.lockout.\(UUID().uuidString)",
-            encodedContentRuleList: lockoutJSON
-        )
-        #expect(compiledLockout != nil)
+        #expect(await StarterRules.isolated(lockoutJSON) != nil)
+        // The rules name private servers, so the shared store on disk never receives them.
+        // Earlier versions of this test left a list there, so only a new one counts.
+        let after = Set(await WKContentRuleListStore.default().availableIdentifiers() ?? [])
+        #expect(after.subtracting(before).allSatisfy { $0.hasPrefix("plume.starter") })
+        #expect(await StarterRules.isolated("not a list") == nil)
+    }
+
+    /// Every host once came again after every rule, so a hundred of each made ten thousand entries.
+    @Test func `Rules for one proxy share the hosts it protects without weakening a block`() throws {
+        let first = ProxyEndpoint(name: "First", host: "198.51.100.10", port: 9090)
+        let second = ProxyEndpoint(name: "Second", host: "198.51.100.11", port: 9090)
+        var cfg = ProxyConfigurationSet()
+        cfg.endpoints = [first, second]
+        let hosts = Set((0..<100).map { "host\($0).nests.example" })
+        func entries(_ promoted: [UUID: Set<String>]) throws -> [(filter: String, blocks: Bool)] {
+            let json = try #require(
+                ProxyNetworkConfig.subresourceBlockListJSON(
+                    engine: ProxyRuleEngine(configuration: cfg), spaceID: nil, promotedHosts: promoted))
+            let list = try #require(
+                JSONSerialization.jsonObject(with: Data(json.utf8)) as? [[String: [String: String]]])
+            return try list.map {
+                (try #require($0["trigger"]?["url-filter"]), $0["action"]?["type"] == "block")
+            }
+        }
+        cfg.globalRules = try (0..<100).map {
+            try #require(ProxyRule(rawPattern: "*-a\($0).example", action: .proxy(first.id)))
+        }
+        let many = try entries([first.id: hosts])
+        #expect(
+            many.count == 200 && many.prefix(100).allSatisfy(\.blocks) && !many.suffix(100).contains(where: \.blocks))
+        cfg.globalRules = [
+            try #require(ProxyRule(rawPattern: "*.nests.example", action: .block)),
+            try #require(ProxyRule(rawPattern: "*-one.example", action: .proxy(first.id))),
+            try #require(ProxyRule(rawPattern: "*-two.example", action: .proxy(second.id))),
+            try #require(ProxyRule(rawPattern: "*-three.example", action: .proxy(first.id))),
+        ]
+        let mixed = try entries([
+            first.id: ["known-one.example", "known-three.example", "a.nests.example"], second.id: ["known-two.example"],
+        ])
+        // The last entry that matches decides, as in WebKit.
+        for (host, blocked) in [
+            ("known-one.example", false), ("other-one.example", true), ("known-two.example", false),
+            ("other-two.example", true), ("known-three.example", false), ("other-three.example", true),
+            ("a.nests.example", true),
+        ] {
+            let last = try mixed.last { try "https://\(host)/".contains(Regex($0.filter)) }
+            #expect(last?.blocks == blocked, "\(host)")
+        }
     }
 
     @Test

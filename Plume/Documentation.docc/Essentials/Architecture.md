@@ -22,6 +22,20 @@ The App Store version is a second target over the same folders. <doc:AppStore> s
 
 ``PlumeLaunch`` selects ``AssistantApp`` before ordinary restoration. The App layer loads the global proxy controller and connects the native ``AssistantProtocol`` standard streams to ``BrowserAssistant``. ``BrowserTool`` defines the tools and validates input. The Browser flow owns one temporary model and one decision. Only Engine walks the document. The assistant has no ordinary tabs, history, extensions or sync. An encrypted proposal can request a separately confirmed change through an ordinary window’s existing services. See <doc:BrowserFlow>.
 
+### Links between parts that are allowed
+
+The table above says who may use whom. A few links go sideways on purpose. They only show something and decide nothing about security, so splitting them would add code without making Plume safer:
+
+| Who | Uses | Why |
+|---|---|---|
+| Browser | `TabIcon` of Tabs | The address bar shows the same small picture as the tab |
+| Tabs | `SpaceChooser`, `SpaceDots`, `SidebarSwipe` and `SpaceListing` of Spaces | The sidebar holds both |
+| Tabs | `BrowserModel` of Browser | Printing and the first load exist only for web pages, not for the other kinds of ``TabContent`` |
+| Site panel, Start page | `SettingsModel` and `PrivacySection` of Settings | One preference, one place |
+| Settings | `LayoutStyle` and `AddressSide` in `App/Touch` | The choice belongs to the window that draws it |
+
+A rule that protects the person never depends on a flow. It has one owner in `Utilities`, and flows and both engines ask it: ``DownloadPolicy`` for names, types and the download mark of files, ``LinkApplications`` and ``LinkBrowser`` for apps that may receive a link, ``ShortName`` for text from outside, and ``QuestionTiming`` for how long a question must be readable. `Utilities` itself uses no flow and no view.
+
 ### The shape of a flow
 
 - **One state owner:** `<Flow>Model`, a `@MainActor @Observable final class`. The logic lives there. Views show its state and call its methods.
@@ -36,13 +50,30 @@ The App Store version is a second target over the same folders. <doc:AppStore> s
 ### SwiftUI first
 
 Build new controls and screens in SwiftUI. Use AppKit only for required Mac behavior, better accessibility or a measured performance advantage.
-Keep each bridge small and document why it exists. On touch devices the browser interface stays in SwiftUI. The page host uses UIKit for WebKit. The Home Screen receiver uses UIKit only for the scene callbacks described in <doc:TouchInterface>.
+Keep each bridge small and document why it exists. On touch devices the browser interface stays in SwiftUI.
 
 Keep the native hosts for browser pages, Peek and extension dashboards. Keep AppKit for window management, traffic lights,
 floating video placement, printing and file dialogs. SwiftUI owns the surrounding controls and reflects the engine’s observable state.
 
 Revisit other bridges with each major SDK release. Prefer SwiftUI when it preserves keyboard input, gestures, accessibility,
 privacy and performance on every supported macOS version. Compare the same interactions before and after the change.
+
+### UIKit on iPhone and iPad
+
+SwiftUI draws every control. UIKit appears only where the system offers nothing else, and only for these purposes:
+
+| Purpose | Where |
+|---|---|
+| Hold a page, its color, menus, scrolling and printing, because WebKit gives them as UIKit types | `Utilities/Engine`, `Utilities/Platform.swift`, `PageHost`, `SnapshotView`, `Stage`, and the stand-in page for tests |
+| Recognize a swipe from the side, or a tab pulled out of the sidebar, before a list or a website takes the touch | `EdgeSwipe`, `SidebarCarry` |
+| Receive Home Screen quick actions, described in <doc:TouchInterface> | `HomeActions`, `TouchApp` |
+| Ask for a moment to finish saving after the app leaves the screen | `TouchLaunch` |
+| Copy an address, and learn whether a site waits on the clipboard without reading it | `Stage+Clipboard`, `ClipboardWatch`, `LibraryEntryRow` |
+| Offer Add to Home Screen in the share sheet | `ShareSheet` |
+| Show the pictures that Metal draws for the feather game | `FlockCanvas` |
+| Open the system’s settings for the default browser, and tell an iPad from an iPhone | `SettingsSheet`, `StageView` |
+
+Each file says why in a `plume-allow` comment above its first UIKit type. SwiftUI and WebKit bring these types along without an import, so the checks look for the types themselves. A new purpose needs the owner’s agreement and a row here.
 
 The key window listens for Control release and key downs through the same local AppKit monitor. The SwiftUI modifier callback missed release when the focused web page yielded to the switcher. The monitor can handle Tab or Command-W before the page consumes them. Space changes use the precise wheel phase, ignore momentum and leave vertical scroll events intact. The sidebar listens only for entry and exit in two key-window tracking areas. It ignores a drag over the edge without intercepting page clicks.
 
@@ -139,7 +170,7 @@ bookmarks) is in SwiftData, written off the main thread. Each flow keeps its rec
 
 External link rules use a separate authenticated preference on the storage actor. See <doc:LinkRulesFlow>.
 
-``LocalStorage`` serializes ordinary operations. Each call creates a fresh context on the actor and saves changes before returning. ``LocalMigration`` recognizes the tab-only store and adds space metadata and library blocks. The original configuration name stays the same. The third schema adds ``StorageIdentity``. Verify the Keychain item before reading protected data. Only an empty installation can initialize a key. Reject unencrypted records without importing them. The app joins these records for offline backup in ``LocalBackup``. See <doc:LibraryFlow>.
+``LocalStorage`` serializes ordinary operations. Each call creates a fresh context on the actor and saves changes before returning. ``LocalMigration`` recognizes the two layouts from before encryption only to stop before anything changes. The configuration name stays the same as theirs. The current schema adds ``StorageIdentity``. Verify the Keychain item before reading protected data. Only an empty installation can initialize a key. Reject unencrypted records without importing them. The app joins these records for offline backup in ``LocalBackup``. See <doc:LibraryFlow>.
 
 ### Pinch gestures
 

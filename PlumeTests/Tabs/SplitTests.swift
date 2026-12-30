@@ -13,7 +13,8 @@ import Testing
         for site in sites {
             let address = try #require(AddressInput.destination(site))
             try #require(
-                tabs.selected?.address == nil ? tabs.visitFromStart(address) : tabs.openTab(address, selecting: true))
+                tabs.selected?.address == nil
+                    ? tabs.visitFromStart(address) : tabs.openTab(address, selecting: true) != nil)
             tabs.current?.navigation.location = .web(address, secure: true)
         }
         return tabs.session.tabs.map(\.id)
@@ -60,7 +61,7 @@ import Testing
         tabs.togglePin(pin)
         tabs.beginSplit()
         let address = try #require(AddressInput.destination("nests.example"))
-        while tabs.session.tabs.count < 1000 { try #require(tabs.openTab(address, selecting: false)) }
+        while tabs.session.tabs.count < 1000 { _ = try #require(tabs.openTab(address, selecting: false)) }
         #expect(!tabs.canRepeat(pin))
         tabs.choose(pin)
         #expect(tabs.session.tabs.count == 1000 && tabs.pair == nil)
@@ -86,7 +87,7 @@ import Testing
         let tabs = TabsModel(store: store, usesStartPage: true) { _ in FakeTabPage() }
         await tabs.restore(UUID())
         let address = try #require(AddressInput.destination("birds.example"))
-        for _ in 0..<20 { try #require(tabs.openTab(address, selecting: true)) }
+        for _ in 0..<20 { _ = try #require(tabs.openTab(address, selecting: true)) }
         let kept = try #require(tabs.session.selection)
         await tabs.flush()
         let before = await store.saves

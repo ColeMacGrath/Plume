@@ -76,8 +76,10 @@ struct HTMLTab: View {
                     page.choosing = true
                 }
             }
-            if page.permissions?.failed == true || page.wrongFolder {
+            if page.wrongFolder {
                 Text("Couldn’t verify this permission. Choose the folder again or allow once.")
+            } else if let trouble = page.permissions?.trouble, trouble != .unremoved {
+                Text("Couldn’t save this permission. Try again or allow once.")
             }
             HStack {
                 Button("Cancel") { page.reviewing = false }.keyboardShortcut(.cancelAction)

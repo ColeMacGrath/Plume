@@ -25,6 +25,7 @@ struct SpacePresentation: ViewModifier {
                 } else if let directory {
                     SpacesView(
                         items: directory.listings, selected: selected, initial: directory.initial,
+                        cleanupPending: directory.cleanupPending,
                         save: { await directory.save($0, removing: $1) }, choose: choose
                     )
                     .background(PresentationLabel(name: String(localized: "Spaces")))

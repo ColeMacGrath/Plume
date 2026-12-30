@@ -1,3 +1,4 @@
+// plume-allow: only UIKit prints a web view on iPhone and iPad.
 import WebKit
 
 /// The system print panel for a page on iPhone and iPad, which can also save a PDF.

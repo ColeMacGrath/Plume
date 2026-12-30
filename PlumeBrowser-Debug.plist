@@ -4,6 +4,8 @@
 <dict>
     <key>LSFileQuarantineEnabled</key>
     <true/>
+    <key>NSLocalNetworkUsageDescription</key>
+    <string>Plume connects to devices on your own network when you enter their address.</string>
     <key>NSScreenCaptureUsageDescription</key>
     <string>Plume shares your screen during a call only when you approve the site’s request.</string>
 </dict>

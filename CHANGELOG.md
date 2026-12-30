@@ -2,7 +2,77 @@
 
 What changed for the person using Plume, newest first.
 
+An entry describes Plume as it was then. When two entries disagree, the newer one counts. For how Plume works today, read the [guides](Plume/Documentation.docc/Plume.md).
+
 ## Unreleased
+
+- When you’re offline, or a page can’t be reached or doesn’t exist, you can play a small game with feathers. It waits where you left it. Private windows keep nothing of it.
+- On devices with an M5, an A19 or a later chip, Plume now stops itself when a memory mistake could let a website take control. Other devices work as before.
+- When a page stops unexpectedly, you can close its tab or open it again with hardened browsing. If it stops again, Plume no longer suggests another try. Forms are never sent twice.
+- If Plume stops twice in a row while opening your last page on iPhone or iPad, it asks before loading anything. Your tabs stay.
+- When the first page of a tab doesn’t exist, the button that opens the site’s start page now works.
+- If saving a download over an existing file fails, your earlier file now stays. Plume tells you where it kept each file.
+- Tabs, pins and spaces survive more storage problems. A window Plume can’t read keeps its tabs, and a damaged list of windows no longer makes pins disappear from your other devices.
+- If Plume can’t read the search engine you chose, it asks you to choose again instead of searching with Google.
+- A power cut while saving proxy rules or sync no longer locks you out of them.
+- Deleting a space now finishes removing its settings the next time you open Plume if something got in the way.
+- Withdrawing a Safari extension’s access is repeated until the Mac has recorded it.
+- An interrupted archive no longer lists the same tab twice.
+- Link rules that this device can’t read can now be removed after a question.
+- Backups wait until no other copy of Plume is open, and tell you if they left out a saved window.
+- A link from another app no longer ends your call. On the Mac it opens in another window of its space. On iPhone and iPad Plume asks first.
+- On iPhone and iPad, tapping the address while a page is still opening shows that page’s address, not an empty field or the page before it.
+- On iPhone and iPad, all buttons of the bar come back when a website opens a tab. One could stay away or leave a small drop under the address.
+- On iPhone and iPad, All tabs shows private tabs as a mask and a number, without their page, title or icon.
+- On an iPhone or iPad without a passcode, private tabs stay covered until you tap Show. Plume explains why.
+- Private tabs on iPhone and iPad no longer offer Print.
+- Links from other apps wait while Plume is asking you something, and never open in private tabs.
+- Site permissions opened from private tabs name the space they belong to.
+- Turning off Google suggestions in one window now also stops a request that another window was about to send.
+- Removing a file permission works at once, even if Plume can’t save the change. A list it can’t read is no longer replaced.
+- Forget Site now also checks saved zoom, colors and autoplay, and tells you if a choice may remain.
+- A saved password opens only if it’s still the same after you confirm with Touch ID, and only while its window is active.
+- Sign-ins that end in an app on your Mac work when that app answers in several pieces.
+- An engine rule for an address such as github.io covers only that site, not everyone’s pages below it.
+- New proxy rules keep the server you chose when another one is removed.
+- A Chrome extension that wants more access after an update now offers Review Update, which shows what is new. Until you agree, the version you have keeps working.
+- Closing a window that a Chrome extension opened no longer closes your own tabs.
+- Turning off or removing a Chrome extension counts only once it’s saved. An extension that the Chrome Web Store calls harmful stops at once and stays off.
+- If Plume can’t read its list of Chrome extensions, it says so and keeps the file instead of starting with an empty list.
+- Chrome extensions hear about functions Plume doesn’t have, such as muting a tab, instead of getting a false yes.
+- When two Chrome extensions want the same keys, Settings says which one doesn’t get them.
+- While Chromium restarts, its pages look faded, and typing works again as soon as they are back.
+- VoiceOver keeps working in a Chromium page after Chromium restarts, and in extension popups.
+- Two work certificates with the same name can now be told apart and removed one by one.
+- With two Plume windows side by side on iPad, Print uses the page you chose.
+- On iPhone and iPad, every pinned site can be reached. When they don’t all fit on the start page, a push sideways or the dots below show the rest.
+- In Spaces on iPhone and iPad, tap a space to open it and its pencil to edit it. A new name or color appears in all windows at once.
+- Search results on iPhone and iPad always show the site of a page and grow with your text size. The small address no longer runs off the screen.
+- On iPhone and iPad, the names in Layout can be read with the largest text sizes.
+- VoiceOver on iPhone and iPad reads the site of each pin, offers Edit only where it works, and tells the real size of both halves in split view.
+- Headings, explanations and other quiet text on iPhone and iPad are easier to read. So are buttons, marks and symbols in the color of a space, above all in Dark Mode.
+- Opening several windows at once on iPhone and iPad no longer loads your tabs twice, and the iCloud question appears even if the window was already in front.
+- While you drag a pinned site on the Mac shelf, a change from another window can no longer put it in the wrong place.
+- Plume keeps looking for newer updates after one is ready, and says it’s current only when it could check.
+- If a Mac update can’t be put in place, the app you had comes back. Its copy goes to the Trash with the next update.
+- In the command bar, one bookmark is highlighted only if no other matches equally well, and the highlight no longer points to a row that is gone.
+- Testing a proxy server on your own network now says when macOS doesn’t allow it, and no longer mentions the kill switch when it’s off.
+- If a pinned site changes in another window while you edit it, Plume says so instead of saving nothing.
+- Pin is off when the space is full and the pin would need one more tab.
+- Long histories open as quickly on the last page as on the first, and a page you visit meanwhile no longer shifts the list.
+- Closing all tabs is instant, even with a thousand of them. On iPhone and iPad it now also closes pinned sites that were asleep.
+- On iPad, many pinned sites in the sidebar scroll by themselves and no longer push the tabs and buttons out of the window.
+- Plume opens and Settings appears without waiting for a download folder on a drive that is away.
+- An assistant that stops listening can no longer delay Stop.
+- A website icon that can’t be read in time no longer keeps Plume waiting for it.
+- You can now see a download start. On the Mac the file flies to the Downloads button and a short notice names it. On iPhone and iPad it gets its own button above Tabs, so you can keep using the address. Both tell you when the file is saved, or offer to try again.
+- When a site wants to save a file by itself, you can now choose Save and don’t ask again. Apps, installers and scripts always ask. Change your mind in the site information.
+- In WebKit, typing in a search field no longer triggers a warning when you leave the page. Other unsent edits still get a warning.
+- On iPad, use the menu bar and Mac keyboard shortcuts to navigate pages, switch tabs and spaces, manage bookmarks and more. Change six shortcuts in Settings.
+- On Mac, the sidebar stays open when you move the pointer into Downloads after revealing it at the left edge.
+- Pinned site images now have rounded corners on the start page.
+
+## 0.0.1.0, build 25, 28 December 2026
 
 - Hold the Plume icon on iPhone or iPad to open a private or ordinary tab, bookmarks or downloads.
 - On iPhone and iPad, drag farther on New tab in the address bar or hold the plus in All tabs and slide up to open a private tab.
@@ -15,7 +85,7 @@ What changed for the person using Plume, newest first.
 - Settings on the Mac opens with the feather from Plume’s icon.
 - On iPhone and iPad, the buttons of Plume’s own pages stay clear of the bar, even with the largest text.
 - On the Mac, the main button of a question or page no longer loses its label while its window is behind others.
-- On iPhone and iPad, the item you choose from a strip now shrinks and fades into its button. A white dot no longer appears when you switch spaces, and the glass no longer flashes when a card such as More opens.
+- More opens more smoothly on iPad. On iPhone and iPad, the address waits for the menu to close before returning, and a space keeps its own icon as it moves back into the bar.
 - On iPhone and iPad, switching spaces no longer leaves a white shape over the emoji on the Spaces button.
 - Plume now counts from 0.0.1. The direct download adds a last number that starts at 0 and goes up with each Chromium update: 0.0.1.0, then 0.0.1.1. The App Store version has only the first three.
 - Settings now links to Plume’s privacy policy and support page, in English or Spanish. They’re at the end of General on the Mac and at the end of Settings on iPhone and iPad.
@@ -55,6 +125,9 @@ What changed for the person using Plume, newest first.
 - Signing in to developer tools such as the Claude agent in Xcode now finishes. Plume asks before it sends the answer to an app that waits on this Mac, in both engines.
 - After an app ends its own sign-in, the next one opens again without restarting the Mac’s sign-in service.
 - Notifications and system settings show Plume’s icon for the Chromium engine instead of an empty one.
+
+## Build 20, 24 December 2026
+
 - Clicking or typing in a Chromium page no longer closes every Chromium tab when the page has just added an empty frame, as meeting sites do.
 - Google Meet and similar sites keep the microphone and camera after you allow them, instead of asking again on every click.
 - Changing the microphone or camera during a WebKit call no longer stops the call.
@@ -153,6 +226,8 @@ What changed for the person using Plume, newest first.
 - With Block third-party cookies in Chromium on, sites that use several subdomains, such as Google, keep you signed in. Embedded sites also can no longer keep cookies through scripts.
 - Settings → Privacy → Browser lists site rules. Choose which sites open in Chromium or WebKit, and a rule now covers subdomains too.
 - Chromium keeps you signed in to Google and other sites after you quit and reopen Plume. Quitting now waits a moment for Chromium to save its cookies.
+
+## Build 15, 21 December 2026
 
 - Privacy settings now group controls under Browser, Sites and Proxy. The Window menu opens location and proxy settings directly.
 

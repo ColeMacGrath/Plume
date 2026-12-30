@@ -6,7 +6,8 @@ import XPC
 /// The system runs it with its strictest protections, and only Plume can reach it.
 @main struct ImageHelperExtension: AppExtension {
     // The system reads both names while building, so they can't come from a setting. They match PLUME_BUNDLE_ID and
-    // PLUME_BUNDLE_SUFFIX in Plume.xcconfig.
+    // PLUME_BUNDLE_SUFFIX in Plume.xcconfig. With other names the app never finds this helper and every website picture
+    // is missing, so a Debug run stops with an explanation. See ImageHelper.answersToThisApp.
     #if DEBUG
         @AppExtensionPoint.Bind var extensionPoint: AppExtensionPoint {
             AppExtensionPoint.Identifier(host: "com.moisesCordova.Plume.debug", name: "images")

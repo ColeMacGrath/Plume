@@ -24,7 +24,10 @@ struct TabCard: View {
                     let rect =
                         !card.isSplit
                         ? CGRect(origin: .zero, size: size) : tab === card.first ? panes.first : panes.second
-                    CardHalf(tab: tab, space: space, size: rect.size, isCurrent: isUsed, isSplit: card.isSplit) {
+                    CardHalf(
+                        tab: tab, title: stage.cardTitle(tab), space: space, size: rect.size, isCurrent: isUsed,
+                        isSplit: card.isSplit
+                    ) {
                         stage.show(tab, from: middle())
                     } close: {
                         stage.closeTab(tab, from: .zero)
@@ -48,10 +51,15 @@ struct TabCard: View {
             HStack(spacing: 8) {
                 ForEach(card.tabs) { tab in
                     HStack(spacing: 6) {
-                        TouchIcon(tab: tab, side: 18)
-                        Text(tab.title).font(.footnote.weight(tab === browser.tab ? .semibold : .regular)).lineLimit(1)
+                        if space.isPrivate {
+                            Image(systemName: "theatermasks.fill").font(.caption2).muted()
+                        } else {
+                            TouchIcon(tab: tab, side: 18)
+                        }
+                        Text(stage.cardTitle(tab)).font(.footnote.weight(tab === browser.tab ? .semibold : .regular))
+                            .lineLimit(1)
                         if tab.isPinned, !card.isSplit {
-                            Image(systemName: "pin.fill").font(.caption2).foregroundStyle(.secondary)
+                            Image(systemName: "pin.fill").font(.caption2).muted()
                         }
                     }
                     .contentShape(.rect)
@@ -111,3 +119,13 @@ private struct Carried: ViewModifier {
         }
     }
 }
+
+#if DEBUG
+    #Preview {
+        TouchPreview { stage in
+            TabCard(
+                card: CardGroup(tabs: [stage.browser.tab]), stage: stage, size: CGSize(width: 180, height: 260),
+                middle: { .zero })
+        }
+    }
+#endif

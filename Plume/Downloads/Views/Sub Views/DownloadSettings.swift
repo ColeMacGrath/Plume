@@ -29,7 +29,7 @@ struct DownloadSettings: View {
                     }
                     Divider()
                     Button("Other…") { choosing = true }
-                    Button("Show in Finder") { location.reveal() }
+                    Button("Show in Finder") { Task { await location.reveal() } }
                 } label: {
                     Label {
                         Text(verbatim: location.folderName)

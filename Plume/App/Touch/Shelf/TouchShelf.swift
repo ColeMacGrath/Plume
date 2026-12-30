@@ -52,8 +52,16 @@ import SwiftUI
     ///
     /// Two start pages can be on screen.
     var place = Place()
+    /// The page of sites on screen, counted from zero.
+    ///
+    /// More than one exists only when they don’t all fit.
+    var page = 0
+    /// Whether the last change of page went forward.
+    var turnsForward = true
     /// Waits for the end of the hold.
     @ObservationIgnored var holding: Task<Void, Never>?
+    /// Waits while a moved site rests at the side of the shelf.
+    @ObservationIgnored var turning: Task<Void, Never>?
 
     /// A piece of a start page with room for the sites.
     struct Place: Equatable {
@@ -73,14 +81,16 @@ import SwiftUI
     ///   - pins: The pinned sites in their saved order.
     ///   - place: Where the shelf is.
     ///   - held: The site under the finger.
+    ///   - page: The page on screen.
     /// - Returns: Where each site stands.
-    static func layout(_ pins: [UUID], at place: Place, held: Held?) -> TouchShelfLayout {
+    static func layout(_ pins: [UUID], at place: Place, held: Held?, page: Int = 0) -> TouchShelfLayout {
         var order = pins
         if let held, held.mode == .removing || held.mode == .moving {
             order.removeAll { $0 == held.pin }
             if held.mode == .moving, let slot = held.slot { order.insert(held.pin, at: min(slot, order.count)) }
         }
-        return TouchShelfLayout(pins: order, frame: place.frame, metrics: place.metrics, most: place.rows)
+        return TouchShelfLayout(
+            pins: order, count: pins.count, frame: place.frame, metrics: place.metrics, most: place.rows, page: page)
     }
 }
 
@@ -104,9 +114,20 @@ nonisolated struct ShelfMetrics: Equatable {
 }
 
 /// Where the sites stand on their glass plate: one line where it fits, or as few even lines as possible.
+///
+/// When they need more lines than there is room for, they stand on pages of the same size.
 nonisolated struct TouchShelfLayout {
-    /// The sites that fit, in order.
+    /// The room for the dots below the glass when there is more than one page.
+    static let dots: CGFloat = 44
+
+    /// The sites on this page, in order.
     let pins: [UUID]
+    /// How many sites come before this page.
+    let before: Int
+    /// This page, counted from zero.
+    let page: Int
+    /// How many pages there are.
+    let pages: Int
     /// The glass behind the sites.
     let plate: CGRect
     private let metrics: ShelfMetrics
@@ -118,14 +139,45 @@ nonisolated struct TouchShelfLayout {
         return max(1, (count + most - 1) / most)
     }
 
-    /// Places the sites.
-    init(pins: [UUID], frame: CGRect, metrics: ShelfMetrics, most: Int) {
+    /// Finds the lines that fit, with room for the dots when one page isn’t enough.
+    ///
+    /// - Parameters:
+    ///   - count: The number of sites.
+    ///   - room: The room for the glass and the dots.
+    ///   - metrics: The sizes of the sites.
+    /// - Returns: The lines of a page, and the height of the dots or zero.
+    static func rows(count: Int, in room: CGSize, metrics: ShelfMetrics) -> (rows: Int, dots: CGFloat) {
+        let need = lines(count: count, width: room.width, metrics: metrics)
+        if need <= max(1, Int(room.height / metrics.row)) { return (need, 0) }
+        return (max(1, Int((room.height - dots) / metrics.row)), dots)
+    }
+
+    /// Places the sites of one page.
+    ///
+    /// - Parameters:
+    ///   - pins: Every site, in order.
+    ///   - count: The number of saved sites, when one of them is off the shelf. Its page stays until the finger lets go.
+    ///   - frame: The room for the glass.
+    ///   - metrics: The sizes of the sites.
+    ///   - most: The most lines that fit.
+    ///   - wanted: The page, which stays inside the ones there are.
+    init(
+        pins: [UUID], count: Int? = nil, frame: CGRect, metrics: ShelfMetrics, most: Int, page wanted: Int = 0
+    ) {
         self.metrics = metrics
-        let rows = min(max(1, most), Self.lines(count: pins.count, width: frame.width, metrics: metrics)),
+        let saved = max(pins.count, count ?? 0),
+            // On a single page the others close the gap at once, as they always did.
+            all = Self.lines(count: saved, width: frame.width, metrics: metrics) > max(1, most) ? saved : pins.count,
+            rows = min(max(1, most), Self.lines(count: all, width: frame.width, metrics: metrics)),
             fit = max(1, Int(frame.width / metrics.step))
-        columns = max(1, min(fit, (pins.count + rows - 1) / rows))
-        self.pins = Array(pins.prefix(columns * rows))
-        let used = max(1, (self.pins.count + columns - 1) / columns),
+        columns = max(1, min(fit, (all + rows - 1) / rows))
+        let whole = columns * rows
+        pages = max(1, (all + whole - 1) / whole)
+        page = min(max(0, wanted), pages - 1)
+        before = page * whole
+        self.pins = Array(pins.dropFirst(before).prefix(whole))
+        // Every page has the same glass, so it doesn’t jump on the last one.
+        let used = pages > 1 ? rows : max(1, (self.pins.count + columns - 1) / columns),
             size = CGSize(width: CGFloat(columns) * metrics.step, height: CGFloat(used) * metrics.row)
         plate = CGRect(
             x: frame.midX - size.width / 2, y: frame.midY - size.height / 2, width: size.width, height: size.height)

@@ -14,16 +14,17 @@ import sys
 import tempfile
 import unittest
 from unittest import mock
+import uuid
 import xml.etree.ElementTree as ET
 
 sys.dont_write_bytecode = True
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from checks import results, selected
-from instruments import record
+from checks import available, results, selected
+from instruments import readable, record
 from layout import misplaced, order_problems
-from policy import APP_COPYRIGHT, plain, privacy, scope, static_checks
-from project import build, save
+from policy import APP_COPYRIGHT, FIXTURE_PAIR, check_bridge, check_pair, plain, privacy, scope, static_checks
+from project import alone, build, clean, fingerprint, save
 from store import inspect, leftovers, private_names
 
 cli = runpy.run_path(str(HERE / "plume"))
@@ -140,52 +141,134 @@ class Rules(unittest.TestCase):
         for word in ("Chromium Embedded Framework", "PlumeEngine", "/libcef.dylib", "cef_initialize",
                      "https://safebrowsing.googleapis.com/v5", "BrowserUpdates", "UpdateFolder", "appcast.xml",
                      "KeychainProxyCredentials", "LocalProxyStore", "https://api.github.com/repos",
+                     "io.modelcontextprotocol/clientInfo", "AssistantProtocol",
                      sorted(private)[0], sorted(private)[0] + ":"):
             with self.subTest(word=word):
                 self.assertTrue(leftovers(["Plume", word], private))
         self.assertFalse(leftovers(["Plume", "WKWebView", "Your saved proxy rules", "Reload"], private))
 
-    def store_app(self, root, mobile, words="Plume", links="/System/Library/Frameworks/WebKit.framework/WebKit",
-                  manifest=True, protects=True, framework=False, version="0.0.1", extra={}, name="Plume Images"):
-        app = root / "Plume.app"
-        contents = app if mobile else app / "Contents"
-        contents.mkdir(parents=True)
-        (contents / "Info.plist").write_bytes(plistlib.dumps(
-            {"CFBundleExecutable": "Plume", "CFBundleShortVersionString": version, **extra}))
-        if manifest:
-            (contents / "PrivacyInfo.xcprivacy").touch()
-        if framework:
-            (contents / "Frameworks/Extra.framework").mkdir(parents=True)
+    def store_app(self, root, mobile, change=lambda files, answers: None):
+        """A made-up app with every expected part. `change` breaks one of them."""
+        host = "org.example.Plume"
+        info = {"CFBundleExecutable": "Plume", "CFBundleShortVersionString": "0.0.1", "CFBundleVersion": "4",
+                "CFBundleIdentifier": host}
+        part = {**info, "CFBundleExecutable": "Pictures", "CFBundleIdentifier": host + ".Images"}
+        manifest = {"NSPrivacyTracking": False, "NSPrivacyTrackingDomains": [], "NSPrivacyCollectedDataTypes": [],
+                    "NSPrivacyAccessedAPITypes": [
+                        {"NSPrivacyAccessedAPIType": "NSPrivacyAccessedAPICategoryUserDefaults",
+                         "NSPrivacyAccessedAPITypeReasons": ["CA92.1"]}]}
+        program = b"\xcf\xfa\xed\xfe"
         if mobile:
-            (contents / "Extensions").mkdir()
-            (contents / "Extensions/Plume.appexpt").write_bytes(
-                plistlib.dumps({"pictures": {"EXRequiresEnhancedSecurity": protects}}))
-            (contents / "Extensions/Images.appex").mkdir()
-            (contents / "Extensions/Images.appex/Info.plist").write_bytes(
-                plistlib.dumps({"CFBundleDisplayName": name} if name else {}))
-        answers = [words.encode(), links.encode()]
-        with mock.patch("store.subprocess.check_output", side_effect=answers):
-            inspect(app, {"_private"})
+            info["MinimumOSVersion"] = part["MinimumOSVersion"] = "27.0"
+            part.update(CFBundleDisplayName="Plume Images",
+                        EXAppExtensionAttributes={"EXExtensionPointIdentifier": host + ".images"})
+            helper = "Extensions/PlumeImageHelper.appex/"
+            files = {"Info.plist": info, "Plume": program, "PrivacyInfo.xcprivacy": manifest,
+                     "Extensions/Plume.appexpt": {host + ".images": {"EXRequiresEnhancedSecurity": True}, "EXVersion": 2},
+                     helper + "Info.plist": part, helper + "Pictures": program}
+        else:
+            info["LSMinimumSystemVersion"] = part["LSMinimumSystemVersion"] = "26.0"
+            part["XPCService"] = {"ServiceType": "Application"}
+            helper = "Contents/XPCServices/PlumeImages.xpc/Contents/"
+            files = {"Contents/Info.plist": info, "Contents/MacOS/Plume": program,
+                     "Contents/Resources/PrivacyInfo.xcprivacy": manifest,
+                     helper + "Info.plist": part, helper + "MacOS/Pictures": program}
+        answers = {name: {"strings": "Plume", "otool": "/System/Library/Frameworks/WebKit.framework/WebKit",
+                          "lipo": "arm64", "nm": "                 U _OBJC_CLASS_$_NSUserDefaults" if name == "Plume" else ""}
+                   for name in ("Plume", "Pictures")}
+        change(files, answers)
+        for name, data in files.items():
+            path = root / "Plume.app" / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(data if isinstance(data, bytes) else plistlib.dumps(data))
+        with mock.patch("store.tool", side_effect=lambda kind, *args: answers[Path(args[-1]).name][kind]):
+            inspect(root / "Plume.app", {"_private", "_setOne:two"})
 
-    def test_store_refuses_an_app_with_parts_that_do_not_belong(self):
+    def test_store_accepts_only_the_expected_parts(self):
+        def entry(files, suffix):
+            return next(name for name in files if name.endswith(suffix))
+
+        def edit(suffix, **values):
+            def change(files, _):
+                data = files[entry(files, suffix)]
+                for key, value in values.items():
+                    data[key] = value
+                    if value is None:
+                        del data[key]
+            return change
+
+        def add(name, data=b"\xcf\xfa\xed\xfe"):
+            return lambda files, _: files.update({name if "Info.plist" in files else "Contents/" + name: data})
+
+        def lose(suffix):
+            return lambda files, _: files.pop(entry(files, suffix))
+
+        def put(suffix, data):
+            return lambda files, _: files.update({entry(files, suffix): data})
+
+        def say(program, **words):
+            return lambda _, answers: answers[program].update(words)
+
+        manifest = "PrivacyInfo.xcprivacy"
+        category = "NSPrivacyAccessedAPICategoryUserDefaults"
+        broken = {
+            "private switch": say("Plume", strings="_private"),
+            "private switch with several parts": say("Plume", strings="_setOne:two:"),
+            "Chromium": say("Plume", strings="Chromium Embedded"),
+            "assistant": say("Plume", strings="io.modelcontextprotocol/serverInfo"),
+            "helper with Chromium": say("Pictures", strings="Chromium Embedded"),
+            "private framework": say("Plume", otool="/System/Library/PrivateFrameworks/Secret.framework/Secret"),
+            "helper with a private framework": say("Pictures", otool="/System/Library/PrivateFrameworks/S.framework/S"),
+            "Intel": say("Plume", lipo="arm64 x86_64"), "no program for this Mac": say("Pictures", lipo=""),
+            "undeclared boot time": say("Plume", nm=" U _mach_absolute_time"),
+            "undeclared disk space": say("Plume", nm=" U _statfs"),
+            "undeclared use in the helper": say("Pictures", nm=" U _OBJC_CLASS_$_NSUserDefaults"),
+            "no manifest": lose(manifest), "empty manifest": put(manifest, b""), "bare manifest": put(manifest, {}),
+            "manifest in another folder": lambda files, _: files.update({"Other/PrivacyInfo.xcprivacy": files.pop(entry(files, manifest))}),
+            "tracking": edit(manifest, NSPrivacyTracking=True),
+            "no reason": edit(manifest, NSPrivacyAccessedAPITypes=[
+                {"NSPrivacyAccessedAPIType": category, "NSPrivacyAccessedAPITypeReasons": []}]),
+            "invented reason": edit(manifest, NSPrivacyAccessedAPITypes=[
+                {"NSPrivacyAccessedAPIType": category, "NSPrivacyAccessedAPITypeReasons": ["because"]}]),
+            "framework": add("Frameworks/Extra.framework/Extra"), "loose library": add("Extra.dylib"),
+            "second helper": add("Extensions/Other.appex/Info.plist", {"CFBundleIdentifier": "org.example.Other"}),
+            "fourth number": edit("Info.plist", CFBundleShortVersionString="0.0.1.3"),
+            "release number": edit("Info.plist", PlumeRelease="0.0.1.3"),
+            "no program": lose("Plume"), "no helper program": lose("Pictures"),
+        }
+        helper = {
+            True: {"foreign helper": edit(".appex/Info.plist", CFBundleIdentifier="org.example.Other.Images"),
+                   "helper without a name": edit(".appex/Info.plist", CFBundleDisplayName=None),
+                   "other version": edit(".appex/Info.plist", CFBundleVersion="3"),
+                   "older system": edit(".appex/Info.plist", MinimumOSVersion="26.0"),
+                   "other point": edit(".appex/Info.plist", EXAppExtensionAttributes={"EXExtensionPointIdentifier": "x"}),
+                   "no protection": put(".appexpt", {"org.example.Plume.images": {"EXRequiresEnhancedSecurity": False}}),
+                   "no point": put(".appexpt", {"EXVersion": 2}), "list instead of points": put(".appexpt", [1]),
+                   "second point": edit(".appexpt", extra={"EXRequiresEnhancedSecurity": True}),
+                   "no helper": lambda files, _: [files.pop(n) for n in list(files) if ".appex/" in n]},
+            False: {"foreign helper": edit(".xpc/Contents/Info.plist", CFBundleIdentifier="org.example.Other.Images"),
+                    "other version": edit(".xpc/Contents/Info.plist", CFBundleShortVersionString="0.0.2"),
+                    "older system": edit(".xpc/Contents/Info.plist", LSMinimumSystemVersion="15.0"),
+                    "shared service": edit(".xpc/Contents/Info.plist", XPCService={"ServiceType": "User"}),
+                    "no helper": lambda files, _: [files.pop(n) for n in list(files) if ".xpc/" in n]},
+        }
         for mobile in (False, True):
-            broken = [dict(words="_private"), dict(words="Chromium Embedded"), dict(manifest=False),
-                      dict(framework=True), dict(version="0.0.1.3"), dict(extra={"PlumeRelease": "0.0.1.3"}),
-                      dict(links="/System/Library/PrivateFrameworks/Secret.framework/Secret")]
-            for change in ({}, *broken, *([dict(protects=False), dict(name=None)] if mobile else [])):
-                with self.subTest(mobile=mobile, change=change), tempfile.TemporaryDirectory() as tmp:
-                    if change:
-                        self.assertRaises(ValueError, self.store_app, Path(tmp), mobile, **change)
-                    else:
-                        self.store_app(Path(tmp), mobile)
+            fine = {"one architecture": lambda *_: None, "both architectures": say("Plume", lipo="arm64 arm64e")}
+            for name, change in fine.items():
+                with self.subTest(mobile=mobile, fine=name), tempfile.TemporaryDirectory() as tmp:
+                    self.store_app(Path(tmp), mobile, change)
+            for name, change in {**broken, **helper[mobile]}.items():
+                with self.subTest(mobile=mobile, broken=name), tempfile.TemporaryDirectory() as tmp:
+                    self.assertRaises(ValueError, self.store_app, Path(tmp), mobile, change)
 
     def test_store_apps_are_built_for_changes_to_the_app_only(self):
         import checks
-        for name, builds in (("Plume/Tabs/Models/TabsModel.swift", True), ("AgentTools/README.md", False)):
+        for name, builds in (("Plume/Tabs/Models/TabsModel.swift", True), ("AgentTools/README.md", False),
+                             ("SECURITY.md", False), (".github/workflows/chromium.yml", False)):
             with self.subTest(path=name), tempfile.TemporaryDirectory() as tmp, \
                     mock.patch.multiple(checks, identity=lambda: {"tree": "t"}, changed=lambda: [name],
                                         static_checks=mock.DEFAULT, build=mock.DEFAULT, run=mock.DEFAULT,
-                                        output=lambda *_: "{}", results=lambda *_: 1, check_store=mock.DEFAULT,
+                                        retain=lambda *_: 1, clean=lambda _: None, check_store=mock.DEFAULT,
                                         snapshot=lambda _: contextlib.nullcontext(Path(tmp) / "source"),
                                         subprocess=mock.DEFAULT) as fake, \
                     contextlib.redirect_stdout(io.StringIO()):
@@ -234,7 +317,112 @@ class Rules(unittest.TestCase):
         self.assertRaises(ValueError, selected, [], [], impact)
         self.assertRaises(ValueError, selected, ["One", "Two"], [], impact)
         self.assertRaises(ValueError, selected, ["One"], ["Screen"], impact)
-        self.assertIn("PlumeTests/ProtectionTests", selected(["One", "Two"], ["Screen"], impact))
+        self.assertIn("PlumeTests/ProtectionTests", selected(["One", "Two"], ["Screen"], impact)[0])
+
+    def test_every_path_asks_the_build_that_owns_it(self):
+        """One path each: what it needs, and what it must not need."""
+        everything = {"runtime", "docs", "ui", "sensitive", "native", "shipping", "lab", "touch_ui", "touch", "tests", "tools"}
+        for path, needs in {
+            "Plume/Tabs/Models/TabsModel.swift": {"runtime", "docs", "tests"},
+            "Plume/Tabs/Views/TabRow.swift": {"runtime", "docs", "tests", "ui"},
+            "Plume/App/MainWindow.swift": {"runtime", "docs", "tests", "ui", "sensitive"},
+            "Plume/App/Touch/Bar/Stage+Strip.swift": {"runtime", "docs", "touch", "touch_ui"},
+            "Plume/General Views/Touch/Dial.swift": {"runtime", "docs", "touch", "touch_ui"},
+            "Plume/Utilities/Engine/Touch/TouchDocument.swift": {"runtime", "docs", "touch"},
+            "Plume/PlumeMobile.entitlements": {"runtime", "docs", "touch"},
+            "PlumeStore.xcconfig": {"runtime", "docs", "touch"},
+            "PlumeImageHelper/ImageHelperExtension.swift": {"runtime", "docs", "touch"},
+            "PlumeTests/App/Touch/StageTests.swift": {"touch"},
+            "PlumeUITests/Touch/TouchBarUITests.swift": {"touch_ui"},
+            "PlumeTests/Tabs/TabsTests.swift": {"tests"}, "PlumeUITests/TabsUITests.swift": {"ui"},
+            "Lab/Shelf/ShelfRow.swift": {"runtime", "docs", "lab"},
+            "PlumeEngine/Engine.mm": {"runtime", "docs", "tests", "sensitive", "native"},
+            "PlumeEngineHelper/main.mm": {"runtime", "docs", "tests", "sensitive", "native"},
+            "CEF/include/cef_app.h": {"runtime", "docs", "tests", "sensitive", "native"},
+            "PlumeImageService/Decoder.swift": {"runtime", "docs", "tests", "sensitive"},
+            "PlumeEngine/PlumeEngine.docc/PlumeEngine.md": {"docs"}, "SECURITY.md": set(), "CHANGELOG.md": set(),
+            ".github/workflows/chromium.yml": {"tools"}, "AgentTools/policy.py": {"tools"},
+            "AgentTools/ReleaseSigner": {"tools", "tests", "shipping"},
+            "AgentTools/label_icon.py": {"tools", "tests", "shipping"},
+        }.items():
+            with self.subTest(path=path):
+                impact = scope([path])
+                self.assertEqual(set(impact), everything)
+                self.assertEqual({key for key, value in impact.items() if value}, needs)
+        together = scope(["Plume/App/Touch/Stage.swift", "PlumeEngine/Engine.mm", "SECURITY.md"])
+        self.assertTrue(all(together[key] for key in ("runtime", "touch", "touch_ui", "tests", "native", "sensitive")))
+
+    def test_results_come_from_the_scheme_that_builds_the_change(self):
+        touch = scope(["Plume/App/Touch/Stage.swift"])
+        self.assertRaises(ValueError, selected, ["One"], ["Screen"], touch)
+        self.assertRaises(ValueError, selected, [], [], touch, ["StageTests"], [], "iPhone Air")
+        self.assertRaises(ValueError, selected, [], [], touch, ["StageTests"], ["TabsUITests"], "iPhone Air")
+        self.assertRaises(ValueError, selected, [], [], touch, ["StageTests"], ["TouchBarUITests"])
+        self.assertRaises(ValueError, selected, [], [], touch, ["StageTests"], ["TouchBarUITests"], "a,OS=1")
+        self.assertEqual(selected([], [], touch, ["StageTests"], ["TouchBarUITests"], "iPhone Air"),
+                         ([], ["PlumeStoreTests/StageTests", "PlumeStoreUITests/TouchBarUITests"]))
+        engine, _ = selected(["One", "Two"], [], scope(["PlumeEngine/Engine.mm"]))
+        self.assertLessEqual({"PlumeTests/ChromiumTests", "PlumeTests/ProtectionTests"}, set(engine))
+        self.assertIn("PlumeTests/UpdateTests", selected(["One"], [], scope(["AgentTools/ReleaseSigner"]))[0])
+        self.assertEqual(selected([], [], scope(["Lab/Shelf/ShelfRow.swift", "SECURITY.md"])), ([], []))
+
+    def test_every_offline_suite_runs_here_and_on_the_runner(self):
+        names = {path.name for path in HERE.glob("test_*.py")} - {"test_tools.py", "test_release_signer.py"}
+        workflow = (HERE.parent / ".github/workflows/chromium.yml").read_text()
+        self.assertEqual({name for name in names if "AgentTools/" + name not in workflow}, set())
+
+    def test_a_warning_fails_whichever_phase_it_came_from(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            log = Path(tmp) / "test.log"
+            log.write_text("Compiling\nld: linked\n")
+            clean(log)
+            for line in ("ld: warning: old library", "warning: script", "/a.swift:3:1: warning: unused"):
+                log.write_text("Compiling\n" + line + "\n")
+                self.assertRaises(ValueError, clean, log)
+
+    def test_only_the_paired_clip_may_change_beside_the_interface_tests(self):
+        clip = (HERE.parent / FIXTURE_PAIR[0]).read_bytes()
+        for name in FIXTURE_PAIR:
+            with contextlib.redirect_stdout(io.StringIO()):
+                privacy(name, clip)
+        self.assertRaises(ValueError, privacy, "PlumeUITests/Other.mp4", clip)
+        self.assertRaises(ValueError, privacy, "PlumeUITests/Teal.mp4/other.mp4", clip)
+        with tempfile.TemporaryDirectory() as tmp:
+            src = Path(tmp)
+
+            def attempt(paths, *copies):
+                for name, data in zip(FIXTURE_PAIR, copies):
+                    (src / name).parent.mkdir(parents=True, exist_ok=True)
+                    (src / name).write_bytes(data)
+                check_pair(src, paths)
+
+            check_pair(src, ["README.md"])
+            attempt(FIXTURE_PAIR, clip, clip)
+            for paths, copies in ((FIXTURE_PAIR[:1], (clip, clip)), (FIXTURE_PAIR[1:], (clip, clip)),
+                                  (FIXTURE_PAIR, (clip, clip + b"x")), (FIXTURE_PAIR, (b"\0" * 64, b"\0" * 64)),
+                                  (FIXTURE_PAIR, (clip + b"\xa9xyz+48.1", clip + b"\xa9xyz+48.1"))):
+                self.assertRaises(ValueError, attempt, paths, *copies)
+            (src / FIXTURE_PAIR[1]).unlink()
+            self.assertRaises(ValueError, check_pair, src, FIXTURE_PAIR)
+
+    def test_every_uikit_bridge_says_why(self):
+        reason = "// plume-allow: only UIPasteboard copies an address from a menu.\n"
+        with contextlib.redirect_stdout(io.StringIO()):
+            for text in ("import SwiftUI\n", "import SwiftUI\nlet options = UITestOptions()\n",
+                         "import SwiftUI\n/// Not a UIView.\nlet text = \"UIView\"  // UIView\n",
+                         reason + "import UIKit\n", reason + "import SwiftUI\nUIPasteboard.general.url = nil\n"):
+                check_bridge("Plume/One.swift", text)
+        for text in ("import UIKit\n", "import SwiftUI\nstruct Swipe: UIGestureRecognizerRepresentable {}\n",
+                     "import WebKit\nlet color: UIColor\n", "// plume-allow: UIView\nimport UIKit\n",
+                     "// plume-allow: a repeating animation that ends with the drag.\nimport UIKit\n",
+                     "import UIKit\n" + reason):
+            with self.subTest(text=text), self.assertRaises(ValueError):
+                check_bridge("Plume/One.swift", text)
+        # Every bridge of the project has its reason, not only the ones in a change.
+        with contextlib.redirect_stdout(io.StringIO()):
+            for folder in ("Plume", "PlumeImageHelper"):
+                for path in sorted((HERE.parent / folder).rglob("*.swift")):
+                    check_bridge(path.relative_to(HERE.parent).as_posix(), path.read_text())
 
     def test_private_material(self):
         for name in ("Local.xcconfig", "Steps/demo.png", ".codex/settings", ".env", "run.trace/file",
@@ -346,21 +534,43 @@ class Rules(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp)
             stamp = dict(tree="new", base="base", sdk="test")
-            save(path / "checks.json", dict(stamp=stamp, impact=scope(["file.swift"]), tests=[]))
+            (path / "checks-1/tests.xcresult").mkdir(parents=True)
+            bundle, summary = path / "checks-1/tests.xcresult/Info.plist", path / "checks-1/tests.json"
+            bundle.write_text("results")
+            save(summary, dict(bundle=fingerprint(bundle)))
+            save(path / "checks.json", dict(stamp=stamp, impact=scope(["file.swift"]), tests=[], results="checks-1", runs=["tests"]))
             save(path / "review.json", dict.fromkeys(cli["FIELDS"], "Before 42 and after 43 samples"))
             for kind in ("skills", "apple"):
                 save(path / (kind + ".json"), dict(tag="current"))
             validate = cli["validate"]
+            recipe = ["base", "test", "start", "Time Profiler", 10]
+            contents = ("<trace-toc><run><info><target><process name='Plume Debug'/></target><summary><duration>10.1</duration>"
+                        "<template-name>Time Profiler</template-name></summary></info><data><table/></data></run></trace-toc>")
             with mock.patch.dict(validate.__globals__, identity=lambda: stamp, source_tag=lambda: "current", changed=lambda: ["file.swift"],
                                  git=lambda *args: "old"):
                 self.assertRaises(ValueError, validate, path)
                 for side, tree in (("before", "old"), ("after", "new")):
                     (path / side).mkdir()
                     (path / side / "run.trace").mkdir()
-                    (path / side / "toc.xml").touch()
-                    save(path / (side + ".json"), dict(tree=tree, recipe=["base", "test"], trace=side))
-                validate(path)
-                save(path / "after.json", dict(tree="other", recipe=["base", "test"], trace="after"))
+                    (path / side / "run.trace/data").touch()
+                    (path / side / "toc.xml").write_text(contents)
+                    save(path / (side + ".json"), dict(tree=tree, recipe=recipe, trace=side))
+                receipt = validate(path)
+                self.assertEqual(receipt, validate(path))
+                # What was measured and tested has to be there still when somebody relies on it.
+                for lost, change in ((path / "after/toc.xml", "<trace-toc>"), (path / "after/toc.xml", ""),
+                                     (path / "after/toc.xml", contents.replace("10.1", "2")),
+                                     (path / "before/run.trace/data", None), (bundle, "other results"), (bundle, None),
+                                     (summary, None)):
+                    with self.subTest(lost=lost.name, change=change):
+                        kept = lost.read_text()
+                        lost.unlink() if change is None else lost.write_text(change)
+                        self.assertRaises(ValueError, validate, path)
+                        lost.write_text(kept)
+                self.assertEqual(receipt, validate(path))
+                save(path / "after.json", dict(tree="new", recipe=recipe, trace="after", samples=1))
+                self.assertNotEqual(receipt, validate(path))
+                save(path / "after.json", dict(tree="other", recipe=recipe, trace="after"))
                 self.assertRaises(ValueError, validate, path)
 
     def test_developer_icon_keeps_the_original_layers(self):
@@ -416,6 +626,31 @@ class Rules(unittest.TestCase):
             chosen = original + "PLUME_BUNDLE_ID = org.example.browser\n"
             self.assertEqual(run(chosen, True), chosen)
 
+    def test_one_run_at_a_time_uses_an_app_identity(self):
+        name = "fixture." + uuid.uuid4().hex
+        try:
+            with alone(name):
+                with alone(name + ".other"):
+                    pass
+                with self.assertRaisesRegex(ValueError, "Another check or recording"), alone(name):
+                    pass
+            with alone(name):  # A finished run leaves nothing that blocks the next one.
+                pass
+        finally:
+            for path in Path(tempfile.gettempdir()).glob(f"plume-{name}*.lock"):
+                path.unlink()
+
+    def test_cloud_signing_reaches_only_the_direct_mac_app(self):
+        shared, store = ((HERE.parent / name).read_text() for name in ("Plume.xcconfig", "PlumeStore.xcconfig"))
+        self.assertRegex(shared, r"(?m)^PLUME_DIRECT_CLOUD = NO$")
+        self.assertRegex(store, r"(?m)^PLUME_DIRECT_CLOUD = NO$")
+        self.assertIn("PLUME_ENTITLEMENTS = Plume/Plume$(PLUME_CLOUD_FILE_$(PLUME_DIRECT_CLOUD)).entitlements", shared)
+        for line in shared.splitlines():
+            if line.startswith("SWIFT_ACTIVE_COMPILATION_CONDITIONS"):
+                self.assertIn("$(PLUME_CLOUD_CONDITION_$(PLUME_DIRECT_CLOUD))", line)
+        # The person's own file comes last, so what it says wins.
+        self.assertTrue(shared.rstrip().endswith('#include? "Local.xcconfig"'))
+
     def test_newer_runtime_must_come_from_the_publisher(self):
         runtime = runpy.run_path(str(HERE.parent / "PlumeEngine/runtime.py"))
         def pin(version, /, **changes):
@@ -450,6 +685,9 @@ class Rules(unittest.TestCase):
             call("git", "config", "user.email", "fixture@example.org")
             shutil.copytree(HERE, root / "AgentTools")
             shutil.copyfile(HERE.parent / "Plume.xcconfig", root / "Plume.xcconfig")
+            # The suites that read other parts of the project have their own run. This one is about the hooks.
+            for suite in (root / "AgentTools").glob("test_*.py"):
+                suite.unlink()
             flow = root / "Plume/Documentation.docc/Essentials/FolderStructure.md"
             flow.parent.mkdir(parents=True)
             flow.write_text("### The flows\n")
@@ -477,6 +715,23 @@ class Rules(unittest.TestCase):
             call("git", "commit", "-qm", "Stale", ok=False)
             call(tool, "check")
             call(tool, "finish")
+            # Rules that aren't staged can't approve what is. Edits elsewhere stay out of the way.
+            rules = root / "AgentTools/policy.py"
+            reviewed = rules.read_text()
+            rules.write_text(reviewed + "\n# Partial edit\n")
+            for step in ("verify", "check", "finish"):
+                call(tool, step, ok=False)
+            call("git", "commit", "-qm", "Another runner", ok=False)
+            rules.write_text(reviewed)
+            # The refused check threw the earlier evidence away, so it has to be made again.
+            call(tool, "verify", ok=False)
+            call(tool, "check")
+            call(tool, "finish")
+            (root / "AgentTools/json.py").write_text("")
+            call(tool, "verify", ok=False)
+            (root / "AgentTools/json.py").unlink()
+            (root / "AgentTools/Releases.md").write_text("Unrelated edit\n")
+            call(tool, "verify")
             call("git", "commit", "-qm", "Update the readme")
             call(tool, "verify", ok=False)
 

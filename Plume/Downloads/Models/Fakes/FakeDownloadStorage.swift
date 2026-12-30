@@ -6,13 +6,18 @@
         /// A temporary destination supplied by the test.
         let disk: DownloadFiles
         private var allowedSeals: Int
+        private var failedDiscards: Int
+        /// How many removals were asked for.
+        private(set) var discards = 0
 
         /// Creates a fake that fails quarantine verification after a limited number of successful checks.
         /// - Parameters:
         ///   - disk: A disposable directory using the normal storage implementation.
         ///   - allowedSeals: The number of successful checks before the simulated failure.
-        init(disk: DownloadFiles, allowedSeals: Int = 0) {
+        ///   - failedDiscards: The number of removals that fail before one works.
+        init(disk: DownloadFiles, allowedSeals: Int = 0, failedDiscards: Int = 0) {
             self.disk = disk
+            self.failedDiscards = failedDiscards
             self.allowedSeals = allowedSeals
         }
 
@@ -27,6 +32,11 @@
         }
 
         func discard(_ url: URL) async throws {
+            discards += 1
+            if failedDiscards > 0 {
+                failedDiscards -= 1
+                throw CocoaError(.fileWriteNoPermission)
+            }
             try await disk.discard(url)
         }
     }

@@ -50,15 +50,38 @@ struct SplitDivider: View {
             .allowsHitTesting(isShown && stage.card == nil && !stage.isStripOpen)
             .accessibilityElement()
             .accessibilityLabel("Divider")
-            .accessibilityValue(Text(Double(pair.share), format: .percent.precision(.fractionLength(0))))
-            .accessibilityAdjustableAction { direction in
-                let step = direction == .increment ? 0.1 : -0.1
-                stage.animate(Feel.page) {
-                    stage.browser.share = min(max(pair.share + step, PaneGeometry.least), 1 - PaneGeometry.least)
+            .accessibilityValue(Text(Double(panes.share), format: .percent.precision(.fractionLength(0))))
+            .modifier(
+                Resizes(range: panes.range, share: panes.share) { share in
+                    stage.animate(Feel.page) { stage.browser.share = share }
                 }
-            }
+            )
             .accessibilityAction(named: "Leave split view") { stage.leaveSplit() }
             .accessibilityHidden(!isShown || stage.card != nil)
         }
     }
 }
+
+/// Lets VoiceOver resize both pages, but only where the divider can really move.
+private struct Resizes: ViewModifier {
+    let range: ClosedRange<CGFloat>?
+    let share: CGFloat
+    let change: (CGFloat) -> Void
+
+    func body(content: Content) -> some View {
+        if let range {
+            content.accessibilityAdjustableAction { direction in
+                let next = share + (direction == .increment ? 0.1 : -0.1)
+                change(min(max(next, range.lowerBound), range.upperBound))
+            }
+        } else {
+            content
+        }
+    }
+}
+
+#if DEBUG
+    #Preview {
+        TouchPreview(prepare: { $0.browser.halve(on: .first) }) { SplitDivider(stage: $0) }
+    }
+#endif

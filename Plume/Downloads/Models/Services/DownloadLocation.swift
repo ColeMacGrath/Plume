@@ -48,7 +48,10 @@ import Observation
     private var bookmark: Data?
     @ObservationIgnored private var accessed: URL?
 
-    /// Restores the saved choice without touching the folder until a download completes.
+    /// Restores the saved choice without waiting for its disk.
+    ///
+    /// The bookmark itself holds the folder’s name. The folder opens a moment later, away from the main actor, and a
+    /// disk that isn’t connected stays that way until a file has to go there.
     ///
     /// - Parameter defaults: Preference storage, or nil to keep choices in memory.
     init(defaults: UserDefaults?) {
@@ -60,10 +63,13 @@ import Observation
         custom = saved != nil
         folderName = String(localized: "Downloads")
         #if os(macOS)
-            if let saved, let url = Self.resolve(saved) {
-                folderName = FileManager.default.displayName(atPath: url.path(percentEncoded: false))
+            if let saved {
+                let values = URL.resourceValues(
+                    forKeys: [.localizedNameKey, .nameKey, .pathKey], fromBookmarkData: saved)
+                let path = values?.path.map { URL(filePath: $0).lastPathComponent }
+                folderName = values?.localizedName ?? values?.name ?? path ?? folderName
                 // Earlier files in this folder stay verifiable for Show in Finder.
-                _ = begin(url)
+                Task { if let url = await reach(mounting: false) { _ = begin(url) } }
             }
         #endif
     }
@@ -77,20 +83,28 @@ import Observation
             return folder.resolvingSymlinksInPath()
         }
 
-        /// The folder that receives the next completed download, if it can be reached.
-        var folder: URL? {
-            guard let bookmark else { return Self.systemDownloads }
-            return Self.resolve(bookmark)
+        /// Finds the folder that receives the next completed download.
+        ///
+        /// - Parameter mounting: Whether macOS may connect the disk that holds it, which can take a while.
+        /// - Returns: The folder, or nil when it can’t be reached.
+        func reach(mounting: Bool = true) async -> URL? {
+            guard let saved = bookmark else { return Self.systemDownloads }
+            let found = await Self.resolve(saved, mounting: mounting)
+            // The person can choose another folder while a slow disk answers.
+            guard bookmark == saved else { return await reach(mounting: mounting) }
+            if let found, folderName != found.name { folderName = found.name }
+            return found?.url
         }
 
-        private static func resolve(_ data: Data) -> URL? {
+        @concurrent private static func resolve(_ data: Data, mounting: Bool) async -> (url: URL, name: String)? {
             var stale = false
+            var options: URL.BookmarkResolutionOptions = [.withSecurityScope, .withoutUI]
+            if !mounting { options.insert(.withoutMounting) }
             guard
                 let url = try? URL(
-                    resolvingBookmarkData: data, options: [.withSecurityScope, .withoutUI], relativeTo: nil,
-                    bookmarkDataIsStale: &stale), !stale
+                    resolvingBookmarkData: data, options: options, relativeTo: nil, bookmarkDataIsStale: &stale), !stale
             else { return nil }
-            return url
+            return (url, FileManager.default.displayName(atPath: url.path(percentEncoded: false)))
         }
 
         /// Asks for a different folder with the system open panel.
@@ -104,10 +118,11 @@ import Observation
             panel.allowsMultipleSelection = false
             panel.prompt = String(localized: "Choose")
             panel.message = String(localized: "Choose where Plume saves downloaded files.")
-            panel.directoryURL = folder ?? Self.systemDownloads
+            panel.directoryURL = await reach(mounting: false) ?? Self.systemDownloads
             guard await present(panel) == .OK, let url = panel.url,
                 let data = try? url.bookmarkData(
-                    options: [.withSecurityScope], includingResourceValuesForKeys: nil, relativeTo: nil)
+                    options: [.withSecurityScope], includingResourceValuesForKeys: [.localizedNameKey],
+                    relativeTo: nil)
             else { return }
             release()
             if url.standardizedFileURL == Self.systemDownloads.standardizedFileURL {
@@ -132,16 +147,16 @@ import Observation
         }
 
         /// Shows the selected folder in Finder.
-        func reveal() {
-            guard let url = folder, begin(url) else { return }
+        func reveal() async {
+            guard let url = await reach(), begin(url) else { return }
             NSWorkspace.shared.activateFileViewerSelecting([url])
         }
     #else
         /// The app’s own folder, which the Files app shows under the app’s name.
         nonisolated static var systemDownloads: URL { URL.documentsDirectory }
 
-        /// The folder that receives the next completed download.
-        var folder: URL? { Self.systemDownloads }
+        /// Finds the folder that receives the next completed download, which is always there.
+        func reach() async -> URL? { Self.systemDownloads }
     #endif
 
     /// One destination and the file, if any, approved for replacement in the panel.
@@ -175,9 +190,9 @@ import Observation
             panel.nameFieldStringValue = name
             panel.canCreateDirectories = true
             panel.isExtensionHidden = false
-            panel.directoryURL = folder ?? Self.systemDownloads
+            panel.directoryURL = await reach(mounting: false) ?? Self.systemDownloads
             panel.prompt = String(localized: "Save")
-            guard await present(panel) == .OK, let url = panel.url, DownloadFiles.valid(url.lastPathComponent) else {
+            guard await present(panel) == .OK, let url = panel.url, DownloadPolicy.valid(url.lastPathComponent) else {
                 return nil
             }
             return try? Destination(url)
@@ -189,24 +204,65 @@ import Observation
     /// - Parameters:
     ///   - staged: A sealed file under the app's staging folder.
     ///   - chosen: An exact file already approved in a save panel, if any.
-    /// - Returns: The delivered quarantined file, or nil to keep the staged copy.
-    func deliver(_ staged: URL, chosen: Destination?) async -> URL? {
-        if let chosen { return try? await Self.place(staged, selection: chosen) }
-        if let folder, begin(folder),
-            let delivered = try? await Self.place(staged, in: folder)
-        {
-            unreachable = false
-            return delivered
+    /// - Returns: The delivered quarantined file, or why the staged copy stays.
+    func deliver(_ staged: URL, chosen: Destination?) async -> Delivery {
+        if let chosen { return await Self.deliver(staged, to: chosen) }
+        if let folder = await reach(), begin(folder) {
+            do {
+                let delivered = try await Self.place(staged, in: folder)
+                unreachable = false
+                return .placed(delivered)
+            } catch {
+                // Another folder may still take it, and the settings say that this one did not.
+            }
         }
-        guard !Task.isCancelled else { return nil }
+        guard !Task.isCancelled else { return .refused }
         unreachable = true
         #if os(macOS)
             // The folder is missing or access was revoked. Ask once for this file.
-            guard let picked = await ask(for: staged.lastPathComponent) else { return nil }
-            return try? await Self.place(staged, selection: picked)
+            guard let picked = await ask(for: staged.lastPathComponent) else { return .refused }
+            return await Self.deliver(staged, to: picked)
         #else
-            return nil
+            return .refused
         #endif
+    }
+
+    private static func deliver(_ staged: URL, to chosen: Destination) async -> Delivery {
+        do {
+            return .placed(try await place(staged, selection: chosen))
+        } catch let error as Displaced {
+            return .displaced(error.original)
+        } catch {
+            return .refused
+        }
+    }
+
+    /// What became of a verified file.
+    nonisolated enum Delivery: Equatable, Sendable {
+        /// The file is in the person’s folder.
+        case placed(URL)
+        /// The person’s folder is unchanged and the staged copy is still there.
+        case refused
+        /// The staged copy is still there, but the file it should replace could not go back to its place.
+        ///
+        /// The address says where that earlier file is now.
+        case displaced(URL)
+    }
+
+    /// A failed replacement that left the earlier file somewhere else.
+    nonisolated struct Displaced: Error {
+        /// Where the earlier file is now.
+        let original: URL
+    }
+
+    /// The steps of a delivery that depend on the volume and the system.
+    nonisolated struct Steps: Sendable {
+        /// Whether to try the exchange that only some volumes offer.
+        var canSwap = true
+        /// Where an earlier file goes when its own place is taken.
+        var storage = DownloadFiles(root: DownloadPolicy.directory)
+        /// Adds the quarantine mark and reads it back.
+        var mark: @Sendable (URL) throws -> Void = { try DownloadPolicy.quarantine($0) }
     }
 
     #if os(macOS)
@@ -274,19 +330,25 @@ import Observation
     ///   - staged: A sealed file in its staging directory.
     ///   - target: The exact destination.
     ///   - replacing: Whether a save panel already confirmed replacing a regular file there.
+    ///   - steps: What the volume and the system can do.
     /// - Returns: The delivered, quarantined file.
-    /// - Throws: A file error for an existing target, a link or a failed quarantine readback.
-    @concurrent static func place(_ staged: URL, at target: URL, replacing: Bool) async throws -> URL {
-        try copy(staged, to: target, original: replacing ? Destination(target).original : nil)
+    /// - Throws: A file error for an existing target, a link or a failed quarantine readback. ``Displaced`` when the
+    ///   earlier file could not go back.
+    @concurrent static func place(
+        _ staged: URL, at target: URL, replacing: Bool, steps: Steps = Steps()
+    ) async throws -> URL {
+        try copy(staged, to: target, original: replacing ? Destination(target).original : nil, steps: steps)
     }
 
     @concurrent private static func place(_ staged: URL, selection: Destination) async throws -> URL {
         try copy(staged, to: selection.url, original: selection.original)
     }
 
-    private nonisolated static func copy(_ staged: URL, to target: URL, original: DownloadIdentity?) throws -> URL {
+    private nonisolated static func copy(
+        _ staged: URL, to target: URL, original: DownloadIdentity?, steps: Steps = Steps()
+    ) throws -> URL {
         let manager = FileManager.default
-        guard DownloadFiles.valid(target.lastPathComponent), target.isFileURL,
+        guard DownloadPolicy.valid(target.lastPathComponent), target.isFileURL,
             target.standardizedFileURL != staged.standardizedFileURL,
             try target.deletingLastPathComponent().resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink == false
         else { throw CocoaError(.fileWriteInvalidFileName) }
@@ -294,25 +356,44 @@ import Observation
         let source = try DownloadIdentity(staged)
         let scratch = try manager.url(
             for: .itemReplacementDirectory, in: .userDomainMask, appropriateFor: target, create: true)
-        defer { try? manager.removeItem(at: scratch) }
+        // An earlier file that found no other place stays here.
+        var isSpare = true
+        defer { if isSpare { try? manager.removeItem(at: scratch) } }
         let ready = scratch.appending(path: UUID().uuidString, directoryHint: .notDirectory)
         try manager.copyItem(at: staged, to: ready)
         let copy = try DownloadIdentity(ready)
         guard copy.size == source.size, try DownloadIdentity(staged) == source else {
             throw CocoaError(.fileReadCorruptFile)
         }
-        try DownloadFiles.quarantine(ready)
+        try steps.mark(ready)
         try Task.checkCancellation()
-        if let original {
-            try replace(target, approved: original, with: ready)
-        } else {
-            try claim(target, with: ready)
-        }
-        guard try DownloadIdentity(target) == copy else { throw CocoaError(.fileWriteUnknown) }
-        do { try DownloadFiles.quarantine(target) } catch {
+        // The earlier file waits in the scratch folder until the new one passes every check.
+        var earlier: URL?
+        do {
+            if let original {
+                guard try DownloadIdentity(target) == original else { throw CocoaError(.fileWriteFileExists) }
+                let aside = try exchange(target, with: ready, in: scratch, canSwap: steps.canSwap)
+                earlier = aside
+                // What came out shows what really was replaced.
+                guard try DownloadIdentity(aside) == original else { throw CocoaError(.fileWriteFileExists) }
+            }
+            if original == nil || !manager.fileExists(atPath: target.path(percentEncoded: false)) {
+                try claim(target, with: ready)
+            }
+            guard try DownloadIdentity(target) == copy else { throw CocoaError(.fileWriteUnknown) }
             // Nothing Plume delivers may stay without its mark.
-            try manager.removeItem(at: target)
-            throw error
+            try steps.mark(target)
+        } catch let failure {
+            do { try undo(target, wrote: copy, earlier: earlier) } catch {
+                guard let earlier else { throw failure }
+                // Without room in the app’s storage it stays where it is. The person hears about either place.
+                if let safe = try? steps.storage.adopt(earlier, as: target.lastPathComponent) {
+                    throw Displaced(original: safe)
+                }
+                isSpare = false
+                throw Displaced(original: earlier)
+            }
+            throw failure
         }
         if (try? DownloadIdentity(staged)) == source {
             let root = staged.deletingLastPathComponent().deletingLastPathComponent()
@@ -341,18 +422,35 @@ import Observation
         }
     }
 
-    /// Puts a finished copy where the person agreed to replace one exact file.
-    private nonisolated static func replace(_ target: URL, approved: DownloadIdentity, with ready: URL) throws {
-        guard try DownloadIdentity(target) == approved else { throw CocoaError(.fileWriteFileExists) }
-        let from = ready.path(percentEncoded: false)
-        let to = target.path(percentEncoded: false)
-        guard unsafe renamex_np(from, to, UInt32(RENAME_SWAP)) == 0 else {
-            _ = try FileManager.default.replaceItemAt(target, withItemAt: ready, options: .usingNewMetadataOnly)
+    /// Takes the earlier file out of its place, in one step with the new one where the volume can do that.
+    ///
+    /// - Returns: The earlier file in the scratch folder. On volumes such as exFAT its place is still empty.
+    private nonisolated static func exchange(
+        _ target: URL, with ready: URL, in scratch: URL, canSwap: Bool
+    ) throws -> URL {
+        let place = target.path(percentEncoded: false)
+        if canSwap, unsafe renamex_np(ready.path(percentEncoded: false), place, UInt32(RENAME_SWAP)) == 0 {
+            return ready
+        }
+        let aside = scratch.appending(path: UUID().uuidString, directoryHint: .notDirectory)
+        guard unsafe rename(place, aside.path(percentEncoded: false)) == 0 else { throw CocoaError(.fileWriteUnknown) }
+        return aside
+    }
+
+    /// Removes a copy that failed its checks and puts the earlier file back.
+    ///
+    /// A file that something else wrote there meanwhile is left alone.
+    ///
+    /// - Throws: A file error when the earlier file could not go back.
+    private nonisolated static func undo(_ target: URL, wrote copy: DownloadIdentity, earlier: URL?) throws {
+        let current = try Destination(target).original
+        guard let earlier else {
+            if current == copy { try FileManager.default.removeItem(at: target) }
             return
         }
-        // The two files changed places, so what is here now shows what really was replaced.
-        if (try? DownloadIdentity(ready)) == approved { return }
-        guard unsafe renamex_np(from, to, UInt32(RENAME_SWAP)) == 0 else { throw CocoaError(.fileWriteUnknown) }
-        throw CocoaError(.fileWriteFileExists)
+        guard current != nil else { return try claim(target, with: earlier) }
+        guard current == copy,
+            unsafe rename(earlier.path(percentEncoded: false), target.path(percentEncoded: false)) == 0
+        else { throw CocoaError(.fileWriteFileExists) }
     }
 }

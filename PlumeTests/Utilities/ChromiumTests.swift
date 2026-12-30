@@ -8,7 +8,7 @@ import XPC
 @testable import Plume
 
 /// Checks engine routing, privacy boundaries, and malformed replies without a live site.
-@MainActor struct ChromiumTests {
+@Suite(.disposableProfiles) @MainActor struct ChromiumTests {
     /// Incoming trackpad deltas stay temporary and cannot act on a covered or replaced document.
     @Test func chromiumMagnification() throws {
         let view = ChromiumView()
@@ -268,7 +268,9 @@ import XPC
             model.navigation.missingSite?.url.absoluteString
                 == (expected == .notFound ? "https://coast.example/" : nil))
         var opened: [PageRestoration] = []
-        model.navigation.replacePage = { opened.append($0) }
+        model.navigation.reopen = {
+            opened.append($0); return true
+        }
         // The button names one server. Any other address, or another failure, must not open.
         model.openSite(address)
         #expect(opened.isEmpty)
@@ -601,7 +603,7 @@ import XPC
     ///
     /// Uses a disposable saved Debug profile, because Chromium already blocks these cookies in memory-only ones.
     @Test func siteCookies() async throws {
-        let space = UUID()
+        let space = DisposableProfiles.make()
         let storage = WebKitStorage()
         let address = try #require(AddressInput.destination("https://www.example.com/cookies"))
         func title(blocking: Bool) async throws -> String? {
@@ -636,15 +638,8 @@ import XPC
         #expect(erased)
     }
 
-    /// Deletes disposable profiles after a restart, because Chromium keeps an opened one until it exits.
-    private func discard(_ spaces: [UUID]) async -> Bool {
-        await ChromiumEngine.shared.finish(within: .seconds(10))
-        var erased = true
-        for space in spaces {
-            erased = await ChromiumEngine.shared.erase(space: space.uuidString) && erased
-        }
-        return erased
-    }
+    /// Deletes disposable profiles now and tells whether that worked.
+    private func discard(_ spaces: [UUID]) async -> Bool { await DisposableProfiles.discard(spaces) }
 
     /// Loads an offline page in one Chromium profile and returns the first title that is one of its answers.
     ///
@@ -684,8 +679,8 @@ import XPC
 
     /// Clearing one website reaches everything it stored, and stops at its own space and address.
     @Test func clearsOneSite() async throws {
-        let space = UUID()
-        let neighbor = UUID()
+        let space = DisposableProfiles.make()
+        let neighbor = DisposableProfiles.make()
         let none = "Found nothing"
         let all = "Found local cache database cookie shared"
         let first = try await answer("storage", space: space, among: [none, all])
@@ -729,8 +724,8 @@ import XPC
 
     /// A sign-in must outlive the engine process, which exits every time Plume quits.
     @Test func cookiesSurviveRestart() async throws {
-        let space = UUID()
-        let neighbor = UUID()
+        let space = DisposableProfiles.make()
+        let neighbor = DisposableProfiles.make()
         let answers: Set = ["First visit", "Returned", "Cookie refused"]
         let first = try await answer("return", space: space, among: answers)
         await ChromiumEngine.shared.finish(within: .seconds(10))
@@ -748,10 +743,12 @@ import XPC
     private final class OneWindow: ChromeWindow {
         var visiblePage: PageNavigation?
         func place(of page: PageNavigation) -> (index: Int, pinned: Bool)? { page === visiblePage ? (0, false) : nil }
-        func openTab(_ address: WebAddress?, selecting: Bool) -> Bool { false }
+        func openTab(_ address: WebAddress?, selecting: Bool) -> UUID? { nil }
+        func holds(tab: UUID) -> Bool { false }
+        func close(tab: UUID) {}
         func show(_ page: PageNavigation) {}
         func close(_ page: PageNavigation) {}
-        func openPage(_ path: String, of extension: ChromeExtension) -> Bool { false }
+        func openPage(_ path: String, of extension: ChromeExtension) -> UUID? { nil }
     }
 
     /// Names one extension to the engine as Plume’s own list would, until the test ends.
@@ -844,7 +841,7 @@ import XPC
             tabs.find = find
             tabs.remove(details.id)
         }
-        let space = UUID()
+        let space = DisposableProfiles.make()
         let restore = try approve(details, folder)
         defer { restore() }
         try #require(await ChromiumEngine.shared.install(details.id, folder: folder))
@@ -971,7 +968,7 @@ import XPC
         let script = try #require(Bundle.main.url(forResource: "plume-support", withExtension: "js"))
         let details = try ChromeExtension.prepare(
             folder, id: id, key: key, script: Data(contentsOf: script), chromium: 156)
-        let space = UUID()
+        let space = DisposableProfiles.make()
         let engine = ChromiumEngine.shared
         let find = ChromeTabs.shared.find
         ChromeTabs.shared.find = { $0 == id ? details : nil }
@@ -1094,7 +1091,7 @@ import XPC
         let script = try #require(Bundle.main.url(forResource: "plume-support", withExtension: "js"))
         let details = try ChromeExtension.prepare(
             folder, id: id, key: key, script: Data(contentsOf: script), chromium: 156)
-        let space = UUID()
+        let space = DisposableProfiles.make()
         let find = ChromeTabs.shared.find
         ChromeTabs.shared.find = { $0 == id ? details : nil }
         defer { ChromeTabs.shared.find = find }
@@ -1120,7 +1117,7 @@ import XPC
         let store = ChromeStore.shared.missing
         defer { engine.approvals = earlier }
         let digest = try ChromeExtension.digest(of: folder)
-        let space = UUID()
+        let space = DisposableProfiles.make()
         let answers: Set = ["Filtered", "Unfiltered", "Fixture missing"]
         try #require(await engine.install(details.id, folder: folder))
         // Unknown, changed and switched off, although the files are in place and complete.
@@ -1141,6 +1138,53 @@ import XPC
         }
         #expect(ChromeStore.shared.missing == store)
         #expect(await engine.uninstall(details.id))
+        #expect(await discard([space]))
+    }
+
+    /// Interrupts updates and removals of an extension between two starts of the engine.
+    @Test func updatesWaitForTheirApproval() async throws {
+        let workspace = FileManager.default.temporaryDirectory.appending(path: "PlumeExtension-" + UUID().uuidString)
+        let newer = FileManager.default.temporaryDirectory.appending(path: "PlumeExtension-" + UUID().uuidString)
+        defer { for folder in [workspace, newer] { try? FileManager.default.removeItem(at: folder) } }
+        var files: [URL] = []
+        for place in [workspace, newer] {
+            let folder = place.appending(path: "Files", directoryHint: .isDirectory)
+            try FileManager.default.createDirectory(
+                at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+            files.append(folder)
+        }
+        let details = try fixtureExtension(in: files[0])
+        _ = try fixtureExtension(in: files[1])
+        try Data("newer".utf8).write(to: files[1].appending(path: "note.txt"))
+        let digests = try files.map { try ChromeExtension.digest(of: $0) }
+        try #require(digests[0] != digests[1])
+        let engine = ChromiumEngine.shared
+        let earlier = engine.approvals
+        defer { engine.approvals = earlier }
+        let space = DisposableProfiles.make()
+        let answers: Set = ["Filtered", "Unfiltered", "Fixture missing"]
+        func open(_ approved: [String]) async throws -> String? {
+            engine.approvals = {
+                approved.isEmpty ? [] : [ChromeApproval(id: details.id, digests: approved, choice: ChromeChoice())]
+            }
+            await engine.finish(within: .seconds(10))
+            return try await answer("filters", space: space, among: answers)
+        }
+        try #require(await engine.install(details.id, folder: files[0]))
+        #expect(try await open([digests[0]]) == "Filtered")
+        // Newer files that the list doesn’t name never replace the ones that work.
+        try #require(await engine.install(details.id, folder: files[1]))
+        #expect(try await open([digests[0]]) == "Filtered")
+        // They still wait, and run once the list names them. The old ones are gone then.
+        #expect(try await open([digests[0], digests[1]]) == "Filtered")
+        #expect(try await open([digests[1]]) == "Filtered")
+        #expect(try await open([digests[0]]) == "Unfiltered")
+        // Adding it again right after a removal keeps the removal, and the new files run.
+        #expect(await engine.uninstall(details.id))
+        try #require(await engine.install(details.id, folder: files[0]))
+        #expect(try await open([digests[0]]) == "Filtered")
+        #expect(await engine.uninstall(details.id))
+        #expect(try await open([digests[0]]) == "Unfiltered")
         #expect(await discard([space]))
     }
 
@@ -1170,7 +1214,7 @@ import XPC
         let script = try #require(Bundle.main.url(forResource: "plume-support", withExtension: "js"))
         let details = try ChromeExtension.prepare(
             folder, id: id, key: key, script: Data(contentsOf: script), chromium: 156)
-        let space = UUID()
+        let space = DisposableProfiles.make()
         let find = ChromeTabs.shared.find
         ChromeTabs.shared.find = { $0 == id ? details : nil }
         defer { ChromeTabs.shared.find = find }
@@ -1245,7 +1289,10 @@ import XPC
         return (facts(), page.status.decoration.title)
     }
 
-    @Test func offlineMicrophone() async throws {
+    /// A normal Debug engine never asks for the real microphone, because the offline page finds no simulated one.
+    ///
+    /// ``ChromiumDeviceTests`` tries the simulated devices in a host of its own.
+    @Test func offlineMicrophoneNeedsSimulatedDevices() async throws {
         let address = try #require(AddressInput.destination("https://plume-call.invalid/audio"))
         let initial = PageRestoration(address: address, engine: .chromium)
         let engine = ChromiumPage(storage: WebKitStorage(), space: nil, restoration: initial)
@@ -1260,119 +1307,13 @@ import XPC
         view.frame = rect
         host.addSubview(view)
         view.layoutSubtreeIfNeeded()
-        let synthetic = Bundle.main.bundleIdentifier?.hasSuffix(".offlineaudit.debug") == true
-        let ready = synthetic ? "Ready" : "No simulated devices"
-        for _ in 0..<300 where engine.status.decoration.title != ready && engine.status.failure == nil {
+        let refused = "No simulated devices"
+        for _ in 0..<300 where engine.status.decoration.title != refused && engine.status.failure == nil {
             try await Task.sleep(for: .milliseconds(40))
         }
-        try #require(engine.status.decoration.title == ready)
+        #expect(engine.status.decoration.title == refused)
         #expect(!engine.status.canAnswerDevice)
         #expect(!engine.status.showsDeviceAccess)
-        guard synthetic else { return }
-        engine.status.fixtureHardwareAccess = { type in type == .audio }
-        engine.status.reserveCall = { true }
-        let model = SitePanelModel()
-        let surface = try #require(view as? ChromiumView)
-        engine.status.location = .web(address, secure: true)
-        engine.status.canAnswer = { true }
-        model.attach(engine.status)
-        defer { model.detach(engine.status) }
-        for kind in ["down", "up"] {
-            surface.send(ChromiumMessage.mouse) {
-                $0["kind"] = kind
-                $0["x"] = 40.0
-                $0["y"] = 40.0
-                $0["button"] = Int64(0)
-                $0["clicks"] = Int64(1)
-                $0["modifiers"] = Int64(0)
-            }
-        }
-        for _ in 0..<100 where model.question == nil {
-            try await Task.sleep(for: .milliseconds(40))
-        }
-        let prompt = try #require(model.question)
-        #expect(prompt.request.resource == .microphone)
-        #expect(prompt.request.site == address.authority)
-        // The test window stays offscreen. Model the focus return after the native question.
-        surface.send(ChromiumMessage.focus) { $0["value"] = true }
-        model.answer(prompt, on: engine.status, allow: true)
-        let expected = "Audio ready"
-        for _ in 0..<300 where engine.status.decoration.title != expected {
-            try await Task.sleep(for: .milliseconds(40))
-        }
-        #expect(engine.status.decoration.title == expected)
-        for _ in 0..<100 where engine.status.showsDeviceAccess { try await Task.sleep(for: .milliseconds(40)) }
-        #expect(!engine.status.showsDeviceAccess)
-        withExtendedLifetime(policy) {}
-    }
-
-    /// Uses the real engine with simulated devices in a saved profile, where the bundled status script runs.
-    ///
-    /// A site that stops a test stream keeps its answer for that device, and one that changes devices keeps its page.
-    @Test func changingDevicesKeepsThePage() async throws {
-        guard Bundle.main.bundleIdentifier?.hasSuffix(".offlineaudit.debug") == true else { return }
-        let address = try #require(AddressInput.destination("https://plume-call.invalid/devices"))
-        let space = UUID()
-        let storage = WebKitStorage()
-        storage.engines.temporary = false
-        let engine = ChromiumPage(
-            storage: storage, space: space, restoration: PageRestoration(address: address, engine: .chromium))
-        let policy = ScriptPolicy.preview(available: true, failure: nil)
-        engine.status.scripts = policy
-        engine.status.fixtureHardwareAccess = { _ in true }
-        engine.status.reserveCall = { true }
-        let rect = NSRect(x: 0, y: 0, width: 640, height: 480)
-        let window = NSWindow(contentRect: rect, styleMask: .borderless, backing: .buffered, defer: false)
-        let host = NSView(frame: rect)
-        window.contentView = host
-        let view = engine.open { _ in }
-        view.frame = rect
-        host.addSubview(view)
-        view.layoutSubtreeIfNeeded()
-        for _ in 0..<300 where engine.status.decoration.title != "Ready" && engine.status.failure == nil {
-            try await Task.sleep(for: .milliseconds(40))
-        }
-        engine.status.location = .web(address, secure: true)
-        engine.status.canAnswer = { true }
-        let model = SitePanelModel()
-        model.attach(engine.status)
-        let surface = try #require(view as? ChromiumView)
-        surface.send(ChromiumMessage.focus) { $0["value"] = true }
-        for kind in ["down", "up"] {
-            surface.send(ChromiumMessage.mouse) {
-                $0["kind"] = kind
-                $0["x"] = 40.0
-                $0["y"] = 40.0
-                $0["button"] = Int64(0)
-                $0["clicks"] = Int64(1)
-                $0["modifiers"] = Int64(0)
-            }
-        }
-        var asked: [DeviceRequest.Resource] = []
-        func finished() -> Bool {
-            let title = engine.status.decoration.title ?? ""
-            return title.hasPrefix("Devices") || title.hasPrefix("Stopped") || engine.status.failure != nil
-        }
-        for _ in 0..<900 where !finished() {
-            if let prompt = model.question {
-                asked.append(prompt.request.resource)
-                model.answer(prompt, on: engine.status, allow: true)
-            }
-            try await Task.sleep(for: .milliseconds(20))
-        }
-        let title = engine.status.decoration.title
-        let failure = engine.status.failure
-        for _ in 0..<150 where engine.status.showsDeviceAccess { try await Task.sleep(for: .milliseconds(40)) }
-        let ended = !engine.status.showsDeviceAccess
-        model.detach(engine.status)
-        engine.close()
-        window.contentView = nil
-        let erased = await discard([space])
-        #expect(failure == nil)
-        // First nothing is allowed. A stopped camera test leaves its own answer only. Then both are allowed.
-        #expect(title == "Devices prompt prompt prompt granted live granted granted")
-        #expect(asked == [.camera, .microphone])
-        #expect(ended && erased)
         withExtendedLifetime(policy) {}
     }
 

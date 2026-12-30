@@ -137,7 +137,7 @@ nonisolated struct ChromiumSnapshot: Sendable {
         case flag(Bool)
         case surface(mach_port_t)
         case picture(Data)
-        case outline(OutlineChange)
+        case outline(Data)
         case json(Data)
     }
 
@@ -157,10 +157,9 @@ nonisolated struct ChromiumSnapshot: Sendable {
             if key == "change" {
                 guard operation == ChromiumMessage.outline, unsafe xpc_get_type(object) == XPC_TYPE_DATA else { return }
                 let count = xpc_data_get_length(object)
-                guard (1...OutlineChange.limit).contains(count), let bytes = unsafe xpc_data_get_bytes_ptr(object),
-                    let change = OutlineChange.read(unsafe Data(bytes: bytes, count: count))
+                guard (1...OutlineChange.limit).contains(count), let bytes = unsafe xpc_data_get_bytes_ptr(object)
                 else { return }
-                values[key] = .outline(change)
+                values[key] = unsafe .outline(Data(bytes: bytes, count: count))
             } else if key == "png" || key == "pixels" || key == "picture" {
                 guard key != "picture" || operation == ChromiumMessage.drag || operation == ChromiumMessage.copyImage,
                     unsafe xpc_get_type(object) == XPC_TYPE_DATA
@@ -168,7 +167,15 @@ nonisolated struct ChromiumSnapshot: Sendable {
                 let count = xpc_data_get_length(object)
                 let limit = key == "picture" ? ChromiumMessage.pictureBytes : 524_288
                 guard (1...limit).contains(count), let bytes = unsafe xpc_data_get_bytes_ptr(object) else { return }
-                values[key] = unsafe .picture(Data(bytes: bytes, count: count))
+                if count <= 524_288 {
+                    values[key] = unsafe .picture(Data(bytes: bytes, count: count))
+                } else {
+                    // A large picture stays in the message’s own memory, which never changes and lives as long as this.
+                    values[key] = unsafe .picture(
+                        Data(
+                            bytesNoCopy: UnsafeMutableRawPointer(mutating: bytes), count: count,
+                            deallocator: .custom { _, _ in withExtendedLifetime(object) {} }))
+                }
             } else if key == "values" {
                 guard unsafe xpc_get_type(object) == XPC_TYPE_DATA else { return }
                 let count = xpc_data_get_length(object)
@@ -219,9 +226,9 @@ struct ChromiumEvent {
     }
 
     /// A change to what assistive apps can read, still the page's word.
-    var outline: OutlineChange? {
-        guard case .outline(let change) = contents["change"] else { return nil }
-        return change
+    var outline: Data? {
+        guard case .outline(let data) = contents["change"] else { return nil }
+        return data
     }
 
     /// The raw image of a website's own pointer, still untrusted.

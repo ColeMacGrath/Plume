@@ -19,8 +19,18 @@ enum Appearance: CaseIterable {
     ///   - sampleLeadingPadding: Checks the left inset for controls whose center can contain text.
     /// - Returns: `true` when the middle is dark in ``dark`` or light in ``light``.
     @MainActor func matches(_ screenshot: XCUIScreenshot, sampleLeadingPadding: Bool = false) -> Bool {
+        matches(screenshot, across: sampleLeadingPadding ? 0.025 : 0.5)
+    }
+
+    /// Returns whether one spot halfway down a picture has the expected brightness.
+    ///
+    /// - Parameters:
+    ///   - screenshot: A picture of the window or a native control.
+    ///   - across: How far from the left edge the spot is, from 0 to 1. Choose one without text.
+    /// - Returns: `true` when the spot is dark in ``dark`` or light in ``light``.
+    @MainActor func matches(_ screenshot: XCUIScreenshot, across: Double) -> Bool {
         guard let picture = screenshot.pixels else { return false }
-        let sample = picture[picture.width / (sampleLeadingPadding ? 40 : 2), picture.height / 2]
+        let sample = picture[Int(Double(picture.width) * across), picture.height / 2]
         return (max(sample.red, sample.green, sample.blue) < 0.5) == (self == .dark)
     }
 }

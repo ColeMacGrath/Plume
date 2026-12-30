@@ -24,6 +24,7 @@ struct TabMenu: View {
         }
         let isPinned = tab.isPinnedHere
         Button(isPinned ? "Unpin" : "Pin", systemImage: isPinned ? "pin.slash" : "pin") { stage.togglePin(tab) }
+            .disabled(!tab.canPin)
         // A closed pin has no page to close.
         if tab.record?.state != .closed {
             Button("Close tab", systemImage: "xmark", role: .destructive) {
@@ -35,3 +36,11 @@ struct TabMenu: View {
         }
     }
 }
+
+#if DEBUG
+    #Preview {
+        TouchPreview { stage in
+            Menu(stage.browser.tab.title) { TabMenu(tab: stage.browser.tab, stage: stage) }
+        }
+    }
+#endif

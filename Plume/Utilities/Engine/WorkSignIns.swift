@@ -37,7 +37,14 @@ nonisolated struct WorkChoice: Codable, Equatable, Identifiable, Sendable {
     /// What it may use.
     let proof: WorkProof
     /// The choice's identity in a list.
-    var id: String { site + "|" + (proof.name ?? "") }
+    ///
+    /// A renewed certificate often keeps its name, so the digest decides.
+    var id: String { site + "|" + (fingerprint ?? "") }
+    /// The certificate's digest as text, or nil for the work account.
+    var fingerprint: String? {
+        guard case .certificate(_, let digest) = proof else { return nil }
+        return digest.map { ($0 < 16 ? "0" : "") + String($0, radix: 16, uppercase: true) }.joined()
+    }
 }
 
 /// The choices of one ordinary space about work sign-in.
@@ -95,7 +102,23 @@ nonisolated struct WorkChoice: Codable, Equatable, Identifiable, Sendable {
     func allow(_ proof: WorkProof, on site: String) {
         guard !trusts(proof, on: site) else { return }
         guard choices.count < Self.limit else { return failed = true }
-        store((choices + [WorkChoice(site: site, proof: proof)]).sorted { $0.id < $1.id })
+        store(
+            (choices + [WorkChoice(site: site, proof: proof)]).sorted {
+                ($0.site, $0.proof.name ?? "", $0.id) < ($1.site, $1.proof.name ?? "", $1.id)
+            })
+    }
+
+    /// Tells apart two certificates with the same name on the same site, such as one and its renewal.
+    ///
+    /// - Parameter choice: A saved choice.
+    /// - Returns: The end of its fingerprint, or nil when the name is enough.
+    func mark(of choice: WorkChoice) -> String? {
+        guard
+            choices.contains(where: {
+                $0.site == choice.site && $0.id != choice.id && $0.proof.name == choice.proof.name
+            })
+        else { return nil }
+        return choice.fingerprint.map { String($0.suffix(8)) }
     }
 
     /// Forgets one site, which has to ask again.

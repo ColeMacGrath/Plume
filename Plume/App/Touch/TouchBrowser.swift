@@ -34,6 +34,7 @@ import SwiftUI
 
     /// Shows the change when a page opens a tab by itself.
     @ObservationIgnored var transition: ((() -> Void) -> Void)? { didSet { tabs.transition = transition } }
+    @ObservationIgnored private let restores: RestoreWatch?
     /// The identity of this window in the directory of spaces.
     @ObservationIgnored let window = UUID()
     /// The identity of the private space in this window.
@@ -46,9 +47,12 @@ import SwiftUI
 
     /// Prepares the window without loading a page.
     ///
-    /// - Parameter root: The registry that owns every space.
-    init(_ root: WindowSessions) {
+    /// - Parameters:
+    ///   - root: The registry that owns every space.
+    ///   - restores: Says whether saved pages wait for a decision, or `nil` to open them as usual.
+    init(_ root: WindowSessions, restores: RestoreWatch? = nil) {
         self.root = root
+        self.restores = restores
         sessions = root
         tabs = Self.makeTabs(root)
         let listing = root.directory.listings.first { $0.id == root.directory.initial }
@@ -82,7 +86,8 @@ import SwiftUI
         guard !Task.isCancelled else { return nil }
         let owner = tabs
         let window = root.attach(id, tabs: owner)
-        await root.restore(owner, as: window)
+        restores?.begin()
+        await root.restore(owner, as: window, resting: restores?.asks == true)
         fill(owner)
         await root.directory.load()
         refresh()
@@ -118,6 +123,14 @@ import SwiftUI
 
     // MARK: Spaces
 
+    /// The ordinary space on screen, or the one that private browsing covers.
+    var ordinarySpace: TouchSpace {
+        guard space.isPrivate else { return space }
+        let listings = root.directory.listings
+        let covered = listings.first { $0.id == ordinary } ?? listings.first { $0.id == root.directory.initial }
+        return covered.map(TouchSpace.init) ?? space
+    }
+
     /// Every space, with private browsing last.
     var spaces: [TouchSpace] { root.directory.listings.map(TouchSpace.init) + [TouchSpace(privately: privateID)] }
 
@@ -130,6 +143,12 @@ import SwiftUI
         guard let next = root.directory.select(id, in: window),
             let listing = root.directory.listings.first(where: { $0.id == id })
         else { return }
+        enter(listing, next)
+    }
+
+    /// Shows a space whose services are ready, with the tabs this window kept for it.
+    private func enter(_ listing: SpaceListing, _ next: WindowSessions) {
+        let id = listing.id
         leave()
         closed = nil
         if !space.isPrivate { kept[space.id] = (sessions, tabs) }
@@ -143,7 +162,7 @@ import SwiftUI
         opening = Task { [tabs] in
             await next.finishClosing()
             guard !Task.isCancelled else { return }
-            await next.restore(tabs, as: next.attach(nil, tabs: tabs))
+            await next.restore(tabs, as: next.attach(nil, tabs: tabs), resting: restores?.asks == true)
             fill(tabs)
         }
     }
@@ -153,6 +172,7 @@ import SwiftUI
     /// - Parameter id: A space that isn’t on screen.
     func release(_ id: UUID) async {
         guard id != space.id, let old = kept.removeValue(forKey: id) else { return }
+        handles = handles.filter { $0.value.model !== old.tabs }
         old.sessions.park(old.tabs)
         await old.sessions.finishClosing()
     }
@@ -204,15 +224,20 @@ import SwiftUI
     ///
     /// The private tabs stay.
     func leavePrivate() {
-        guard space.isPrivate, let id = kept.keys.contains(ordinary) ? ordinary : kept.keys.first else { return }
-        select(id)
+        guard space.isPrivate, let covered = root.directory.resume(ordinary, in: window) else { return }
+        enter(covered.listing, covered.sessions)
     }
 
     /// Closes every private tab and forgets everything they stored.
+    ///
+    /// An ordinary space comes to the screen first, so the window never shows private browsing without its session.
     func endPrivate() {
         guard let secret else { return }
         leavePrivate()
+        guard !space.isPrivate else { return }
         self.secret = nil
+        // A handle keeps its list alive, and the list keeps the private website data.
+        handles = handles.filter { $0.value.model !== secret.tabs }
         secret.tabs.shutdown()
         root.finish(secret.downloads)
     }
@@ -324,14 +349,14 @@ import SwiftUI
 
     /// Closes every open tab and leaves a start page.
     ///
-    /// The page of a pinned site closes too. Its pin stays on the shelf.
+    /// The page of a pinned site closes too, even while it sleeps. Its pin stays on the shelf.
     func closeAll() {
         if space.isPrivate { return endPrivate() }
-        let old = list
+        let old = tabs.openTabs.map(\.id)
         // The start page comes first, so no sleeping tab wakes up on the way.
         tabs.showStartPage()
         let selection = tab
-        tabs.closeAll(old.map(\.id))
+        tabs.closeAll(old)
         // A full space had no room for the start page before.
         if !selection.isBlank { tabs.close(selection.id) }
         fill(tabs)
@@ -351,6 +376,12 @@ import SwiftUI
         } else if let selection {
             tabs.select(selection)
         }
+    }
+
+    /// Closes a restored destination again, leaving a start page if it was the last tab.
+    func redoClose() {
+        tabs.redoClose()
+        fill(tabs)
     }
 
     /// Lets go of the closed tab.

@@ -1,11 +1,16 @@
 """Offline checks for stable CEF resolution and Xcode setup."""
+from datetime import datetime
+import hashlib
 import io
 import json
+import plistlib
 import re
 from pathlib import Path
+import subprocess
 import sys
 import tarfile
 import tempfile
+import threading
 import unittest
 from unittest.mock import patch
 
@@ -180,6 +185,34 @@ class AutomaticEngine(unittest.TestCase):
                 runtime.audit()
             self.assertEqual(len(downloads), 1)
 
+    def test_every_job_builds_the_inspected_revision(self):
+        """Compiling, signing and publishing all start by reproducing what the inspection chose."""
+        workflow = (Path(__file__).resolve().parent.parent / ".github/workflows/chromium.yml").read_text()
+        jobs = dict(re.findall(r"(?ms)^  (\w+):\n(.*?)(?=^  \w+:\n|\Z)", workflow[workflow.index("\njobs:"):]))
+        self.assertEqual(set(jobs), {"freshness", "inspect", "compile", "sign", "publish"})
+        for name, work in (("compile", "ci-build check"), ("sign", "AgentTools/release"), ("publish", "gh release create")):
+            with self.subTest(job=name):
+                before = jobs[name][:jobs[name].index(work)]
+                self.assertEqual(before.count("run: /usr/bin/python3 -IB AgentTools/automatic_cef.py apply"), 1)
+                for value in ("update", "digest", "engine", "revision"):
+                    self.assertIn(f"{value.upper()}: ${{{{ needs.inspect.outputs.{value} }}}}", before)
+        for value in ("update", "digest", "engine", "revision"):
+            self.assertIn(f"{value}: ${{{{ steps.cef.outputs.{value} }}}}", jobs["inspect"])
+
+    def test_apply_needs_the_exact_inputs(self):
+        """An unchanged pin passes with its own revision only. A missing engine or another digest stops the job."""
+        base = "a" * 64
+        right = dict(GITHUB_ACTIONS="true", GITHUB_SHA=base, REVISION=base, UPDATE="", DIGEST=self.pin["sha256"],
+                     ENGINE=self.version)
+        with tempfile.TemporaryDirectory() as folder, patch.object(auto, "Path", lambda _: Path(folder) / "none"), \
+                patch.object(sys, "argv", ["automatic_cef.py", "apply"]):
+            with patch.dict(auto.os.environ, right):
+                auto.main()
+            for change in (dict(REVISION="b" * 64), dict(DIGEST="0" * 64), dict(ENGINE=""), dict(GITHUB_ACTIONS="")):
+                with self.subTest(change=change), patch.dict(auto.os.environ, {**right, **change}), \
+                        self.assertRaises(ValueError):
+                    auto.main()
+
     def test_reject_different_team(self):
         with patch.object(runtime, "REPOSITORY", Path("PlumeEngine")), \
                 patch.object(runtime, "team", return_value=self.team), \
@@ -188,6 +221,169 @@ class AutomaticEngine(unittest.TestCase):
                 patch.object(runtime, "install") as install, self.assertRaises(SystemExit):
             runtime.ensure()
         install.assert_not_called()
+
+
+class InstalledRuntime(unittest.TestCase):
+    """Uses small folders in place of the framework. Nothing is downloaded or signed."""
+
+    def setUp(self):
+        self.folder = tempfile.TemporaryDirectory()
+        self.addCleanup(self.folder.cleanup)
+        self.root = Path(self.folder.name) / "Runtime"
+        self.pin = runtime.manifest()["cef"]
+        self.target = self.root / self.pin["version"]
+        for name, value in (("ENGINE_DATA", self.root.parent), ("RUNTIME", self.root)):
+            patcher = patch.object(runtime, name, value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        quiet = patch("builtins.print")
+        self.output = quiet.start()
+        self.addCleanup(quiet.stop)
+
+    def copy(self, name, text):
+        folder = self.root / name
+        (folder / runtime.FRAMEWORK).mkdir(parents=True)
+        (folder / runtime.FRAMEWORK / "Library").write_text(text)
+        return folder
+
+    def content(self):
+        return (self.target / runtime.FRAMEWORK / "Library").read_text()
+
+    def test_a_corrected_pin_makes_the_old_copy_stale(self):
+        self.copy(self.target.name, "old")
+        record = self.target / runtime.RECORD
+        runtime.check_record(self.target, self.pin)
+        self.assertIn("without a note", self.output.call_args.args[0])
+        right = {"version": self.pin["version"], "sha256": self.pin["sha256"]}
+        record.write_text(json.dumps(right))
+        runtime.check_record(self.target, self.pin)
+        for wrong in (json.dumps(dict(right, sha256="0" * 64)), json.dumps(dict(right, version="1")), "", "[]", "{"):
+            record.write_text(wrong)
+            with self.subTest(wrong=wrong), self.assertRaises(SystemExit):
+                runtime.check_record(self.target, self.pin)
+        record.unlink()
+        record.symlink_to(self.root / "missing")
+        with self.assertRaises(SystemExit):
+            runtime.check_record(self.target, self.pin)
+
+    def test_a_failed_replacement_keeps_the_working_copy(self):
+        self.copy(self.target.name, "old")
+        rename = Path.rename
+
+        def fail_last(path, target):
+            if path.name.startswith(".staging-"):
+                raise OSError("simulated")
+            return rename(path, target)
+
+        with patch.object(Path, "rename", fail_last), self.assertRaises(OSError):
+            runtime.promote(self.copy(".staging-1", "new"), self.target)
+        self.assertEqual(self.content(), "old")
+        runtime.promote(self.root / ".staging-1", self.target)
+        self.assertEqual(self.content(), "new")
+        self.assertEqual(list(self.root.glob(".previous-*")), [])
+
+    def test_an_interrupted_replacement_recovers(self):
+        kept = ".previous-" + self.target.name
+        self.copy(kept, "old")
+        self.copy(".previous-elsewhere", "stranger")
+        with runtime.writing():
+            self.assertEqual(self.content(), "old")
+        # The new copy had arrived and only the old one was left to remove.
+        self.copy(kept, "older")
+        with runtime.writing():
+            self.assertEqual(self.content(), "old")
+        self.assertEqual([path.name for path in self.root.glob(".previous-*")], [".previous-elsewhere"])
+
+    def test_a_second_request_waits_and_finds_the_copy(self):
+        order = []
+
+        def first():
+            with runtime.writing():
+                started.set()
+                release.wait(10)
+                self.copy(self.target.name, "first")
+                order.append("first")
+
+        def second():
+            runtime.install(None, False, fresh=True)
+            order.append("second")
+
+        started, release = threading.Event(), threading.Event()
+        with patch.object(runtime, "download") as download, patch.object(runtime, "identity_for") as identity:
+            threads = [threading.Thread(target=first), threading.Thread(target=second)]
+            threads[0].start()
+            self.assertTrue(started.wait(10))
+            threads[1].start()
+            threads[1].join(0.2)
+            self.assertTrue(threads[1].is_alive(), "The second request didn't wait.")
+            release.set()
+            for thread in threads:
+                thread.join(10)
+            download.assert_not_called()
+            identity.assert_not_called()
+        self.assertEqual((order, self.content()), (["first", "second"], "first"))
+
+    def test_a_full_disk_stops_before_the_download(self):
+        with patch.object(runtime, "download") as download, patch.object(runtime.shutil, "disk_usage") as disk:
+            disk.return_value.free = self.pin["bytes"]
+            with self.assertRaises(SystemExit):
+                runtime.install("-", False)
+            download.assert_not_called()
+
+    def test_the_report_names_every_version_and_removes_nothing(self):
+        self.copy(self.target.name, "x" * 9000)
+        self.copy("150.0.1+g0000000+chromium-150.0.1.1", "x")
+        self.copy(".staging-1", "x")
+        runtime.report()
+        lines = [call.args[0] for call in self.output.call_args_list]
+        self.assertEqual(len(lines), 3)
+        self.assertIn("needed by this checkout", "".join(line for line in lines if line.startswith(self.target.name)))
+        self.assertTrue(lines[-1].startswith("2 installed"))
+        self.assertEqual(len(runtime.installed()), 2)
+
+
+class DevelopmentProfile(unittest.TestCase):
+    """Invented profiles. Each wrong one resembles a real kind that can't sign a local Mac build."""
+
+    def setUp(self):
+        self.team, self.key, self.mac = "T" * 10, b"certificate", "0000-MAC"
+        self.identity = hashlib.sha1(self.key).hexdigest().upper()
+        self.profile = {
+            "Platform": ["OSX"], "ProvisionedDevices": [self.mac], "DeveloperCertificates": [self.key],
+            "ExpirationDate": datetime(2099, 1, 1), "Entitlements": {
+                "com.apple.application-identifier": f"{self.team}.{runtime.BUNDLE}",
+                "com.apple.developer.icloud-container-identifiers": ["iCloud." + runtime.BUNDLE],
+                "com.apple.developer.icloud-services": "*", "com.apple.developer.aps-environment": "development"}}
+
+    def usable(self, profile):
+        with tempfile.TemporaryDirectory() as home:
+            folder = Path(home) / "Library/MobileDevice/Provisioning Profiles"
+            folder.mkdir(parents=True)
+            (folder / "one.provisionprofile").touch()
+            reply = subprocess.CompletedProcess([], 0, plistlib.dumps(profile))
+            with patch.object(runtime.Path, "home", return_value=Path(home)), \
+                    patch.object(runtime.subprocess, "run", return_value=reply), \
+                    patch.object(runtime, "identities", return_value=[(self.identity, self.team)]), \
+                    patch.object(runtime, "device", return_value=self.mac):
+                return runtime.provisioned(self.team, runtime.BUNDLE)
+
+    def test_only_a_profile_that_can_sign_here_counts(self):
+        self.assertTrue(self.usable(self.profile))
+        store = {key: value for key, value in self.profile.items() if key != "ProvisionedDevices"}
+        self.assertFalse(self.usable(store), "A Mac App Store distribution profile lists no devices.")
+        for change in (dict(ProvisionsAllDevices=True), dict(Platform=["iOS"]), dict(ProvisionedDevices=["0000-OTHER"]),
+                       dict(DeveloperCertificates=[b"another"]), dict(ExpirationDate=datetime(2020, 1, 1))):
+            with self.subTest(change=change):
+                self.assertFalse(self.usable({**self.profile, **change}))
+        for name, value in (("com.apple.developer.icloud-services", ["CloudDocuments"]),
+                            ("com.apple.developer.aps-environment", "production"),
+                            ("com.apple.developer.icloud-container-identifiers", ["iCloud.org.example.other"]),
+                            ("com.apple.application-identifier", self.team + ".*")):
+            grants = {**self.profile["Entitlements"], name: value}
+            with self.subTest(name=name):
+                self.assertFalse(self.usable({**self.profile, "Entitlements": grants}))
+                self.assertFalse(self.usable({**self.profile, "Entitlements": {
+                    key: item for key, item in grants.items() if key != name}}))
 
 
 if __name__ == "__main__":

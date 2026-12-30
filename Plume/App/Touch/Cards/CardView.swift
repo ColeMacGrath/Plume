@@ -11,16 +11,20 @@ struct CardView: View {
         Group {
             switch card {
             case .search:
-                // Its field has one line beside the keyboard, so it stops growing like the bar.
-                SearchCard(stage: stage).dynamicTypeSize(...BarView.largest)
+                SearchCard(stage: stage)
+                    // Typed words and their results stay in the space they were typed in.
+                    .id(stage.browser.space.id)
             case .site: FittedCard(stage: stage) { SiteCard(stage: stage) }
             case .more: FittedCard(stage: stage) { MoreCard(stage: stage) }
             case .question: FittedCard(stage: stage) { AskedQuestion(stage: stage) }
             case .layout: FittedCard(stage: stage) { LayoutCard(stage: stage) }
             case .size: FittedCard(stage: stage) { TextSizeCard(stage: stage) }
             case .pin(let id):
-                if let tab = stage.browser.handle(id).record {
+                if let tab = stage.browser.handle(id).record, stage.browser.tabs.canEdit(tab) {
                     FittedCard(stage: stage) { PinCard(pin: tab, stage: stage) }
+                } else {
+                    // Another window removed the pin while its card was open.
+                    Color.clear.onAppear { stage.closeCard() }
                 }
             }
         }
@@ -29,3 +33,9 @@ struct CardView: View {
         .accessibilityAction(.escape) { stage.closeCard() }
     }
 }
+
+#if DEBUG
+    #Preview {
+        TouchPreview(prepare: { $0.card = .more }) { CardView(card: .more, stage: $0) }
+    }
+#endif

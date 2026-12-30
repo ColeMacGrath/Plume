@@ -35,6 +35,14 @@ struct SecurityListSettings: View {
                 .foregroundStyle(theme.muted)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("securityListStatus")
+                if lists.delivery == .refused || lists.delivery == .late {
+                    Label(
+                        "Chromium didn’t confirm that it received the list. Plume offers it again when Chromium next starts.",
+                        systemImage: "exclamationmark.triangle"
+                    )
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("securityListDelivery")
+                }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

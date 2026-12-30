@@ -31,7 +31,7 @@ Match each connected row to the Plume process ID in the temporary window. Treat 
 
 ### Adding preferences
 
-Put every new browser preference in this window. Start with the most closely related pane and keep the native toolbar stable. Use the shared theme, platform controls and a visible space label for scoped changes. Route other flows through the app and use the same model or preference key for every entrance. Show the same value in a contextual control. Open a space’s sensitive controls only when selected. Exercise direct menu routes, reopening, keyboard navigation and both appearances. Check that switching spaces clears drafts and stale permission decisions.
+Put every new browser preference in this window. Start with the most closely related pane and keep the native toolbar stable. Use the shared theme, platform controls and a visible space label for scoped changes. Route other flows through the app and use the same model or preference key for every entrance. Show the same value in a contextual control. Open a space’s sensitive controls only when selected. Exercise direct menu routes, reopening, keyboard navigation and both appearances. Check that switching spaces clears drafts and stale permission decisions. Private tabs save no site choices, so Site permissions names the ordinary space underneath and repeats that name in its confirmation.
 
 ### Privacy policy and support
 
@@ -43,11 +43,13 @@ A link opens in a new tab of the last ordinary window. On iPhone and iPad it clo
 
 ### Shortcuts
 
-Choose between two assignments each for History, Bookmarks, Focus tabs, Show or hide sidebar, Pin tab and Close tab. Restore Standard Shortcuts resets just those six. Changes apply to all windows. ``SettingsModel`` reads only recognized action identifiers from preferences. Debug keeps the choices in memory.
+On iPad, open Plume → Browser Settings… in the menu bar and scroll to Keyboard shortcuts. The system Settings item opens iPadOS Settings. Site permissions and Library → Link rules open the corresponding pages in the same Plume settings sheet. See <doc:TouchInterface#The-iPad-menu-bar>.
+
+On Mac and iPad, choose between two assignments each for History, Bookmarks, Focus tabs, Show or hide sidebar, Pin tab and Close tab. Restore Standard Shortcuts resets just those six. Changes apply to all windows. ``SettingsModel`` reads only recognized action identifiers from preferences. Debug keeps the choices in memory.
 
 The archive interval uses a compact picker with radio choices for assistive activation here and in Library. The two controls share one preference. Shortcut buttons expose the selected binding and present the same native menu for keyboard, pointer and assistive activation.
 
-### Keys and focus
+### Keys and focus on Mac
 
 Command-S toggles the sidebar. To use Control-Command-S instead, choose it under Show or hide sidebar. It returns to the last visible size, full or icons only. View → Show Icons Only changes between those two. Shift-Command-S always means Save Full Page as PDF in an eligible window.
 
@@ -55,13 +57,17 @@ Tabs → Switch to tab uses Command-1 through Command-8 for the first eight open
 
 File includes a customizable Close tab command alongside Close. Command-W closes the selected page. Use it again on the last empty start page to close the window. Shift-Command-W closes a browser window with all its tabs. Auxiliary windows retain Command-W. Use Page for navigation and Show Start Page (Control-Command-H), and Tabs for pinning and sleep. View controls zoom and the sidebar. ``SidebarCommands`` reads the focused browser even when the sidebar is hidden. A modal decision disables competing actions. ``BrowserKeys`` keeps the shortcuts for tabs, windows, the address, Back, Forward, Reload, site information, the sidebar, the PDF, Settings, hiding, minimizing and quitting for the main menu. Command-Period belongs to Stop only while a page loads. Websites get other shortcuts first, such as Command-D, Command-F, zoom and Print, and Plume uses them if the page doesn’t.
 
+### Five taps on the feather
+
+Five clicks on the feather in General open the feather game. On iPhone and iPad the taps go on Version at the end of Settings. ``SecretTaps`` counts them for both. It isn’t a preference, so nothing is stored. See <doc:GameFlow>.
+
 ### Undo
 
 Use Shift-Command-T for Undo Close Tab. Edit also offers Redo Close Tab. The selected destination must still match the restored one and the address draft must be empty. Command-Z stays available for text editing. See <doc:TabsFlow>.
 
 ### Default browser
 
-Release registers as a viewer for HTML and handles HTTP and HTTPS. Make Default in Settings asks only for the URL schemes. It leaves file associations to macOS. Plume checks the app currently assigned to HTTPS and HTTP and asks macOS only for missing assignments. Cancellation stops further requests. If one scheme still points elsewhere, review System Settings. Debug has no registered web schemes or sign-in service.
+Release registers as a viewer for HTML and handles HTTP and HTTPS. Make Default in Settings asks only for the URL schemes. It leaves file associations to macOS. Plume checks the app currently assigned to HTTPS and HTTP and asks macOS only for missing assignments. Cancellation stops further requests. If one scheme still points elsewhere, review System Settings. Debug on the Mac has no registered web schemes, file types or sign-in service in either version. See <doc:BrowserFlow> for iPhone and iPad.
 
 iOS lists a browser in its settings only when the app carries Apple’s default browser entitlement. Until it is granted, the iPhone and iPad version leaves this row out instead of offering something that can’t work. The `PLUME_DEFAULT_BROWSER` switch brings it back. See <doc:AppStore>.
 
@@ -89,11 +95,11 @@ Settings → Privacy → Sites lists the servers that may use the Mac’s work a
 
 ### Browser engine
 
-Settings → Privacy → Browser engine chooses the default for new pages in this space. Site rules below it list the exceptions. Type a site such as `example.com`, or paste its address, choose an engine and press Return or Add Rule. A rule covers the site and its subdomains, and the most specific rule wins, so `docs.example.com` can stay in WebKit while the rest of `example.com` opens in Chromium. A rule with a port other than 443, or for an IP address, covers only that exact authority. Change a rule’s engine in its row or remove it. A rule can’t name a suffix that unrelated sites share, such as `co.uk` or `github.io`. Each space keeps up to 256 rules. Rules apply to newly opened pages and typed addresses. Links followed inside a page stay in its engine.
+Settings → Privacy → Browser engine chooses the default for new pages in this space. Site rules below it list the exceptions. Type a site such as `example.com`, or paste its address, choose an engine and press Return or Add Rule. A rule covers the site and its subdomains, and the most specific rule wins, so `docs.example.com` can stay in WebKit while the rest of `example.com` opens in Chromium. A rule with a port other than 443, or for an IP address, covers only that exact authority. Change a rule’s engine in its row or remove it. A typed rule can’t name a suffix that unrelated sites share, such as `co.uk` or `github.io`. Page → Engine for This Site can, because `github.io` is also a site, but that rule never covers the names below it. Each space keeps up to 256 rules. Rules apply to newly opened pages and typed addresses. Links followed inside a page stay in its engine.
 
 Page → Engine for This Site sets or clears the current site’s own rule and reopens the page when its engine changes. When a parent domain has a rule, the clearing option is named after that domain instead of Same as Space. Rules from earlier versions were stored only as digests. They keep working and appear in the list the next time their site opens. Remove Earlier Rules discards the ones that haven’t appeared yet.
 
-## Per-space and shared choices
+### Per-space and shared choices
 
 Under Privacy → Proxy expand Services while using a proxy. Set defaults for calls, downloads and suggestions, then override or inherit each choice in the current space. A verified route remains necessary even after choosing to allow a feature. Device and website consent stay separate.
 
@@ -103,4 +109,4 @@ A space that sends all traffic through a proxy still connects directly to this M
 
 Updates and security notices share an app-wide selection of automatic routing, a saved endpoint or pause while protected. Conflicts stop the check, and so does a path rule that could apply to the download. The iCloud choice requires explicit confirmation and does not enable sync. The kill switch overrides both services.
 
-The Sites section lists HTTP exceptions, location access, local document grants and autoplay choices. Window → Location Access opens Sites. Proxy shortcuts open the Proxy section directly. Select **Browser** in Privacy to manage Safe Browsing, cookies and local storage. Google Safe Browsing applies to both window types. Paste an individual API key into the secure field and choose Use Key. A stored key does not confirm a successful check. Replace or forget the key here. Debug forgets it on quit. In Proxy & Kill Switch, pause Google checks under protection or use a compatible route, globally or per space. See <doc:Security>. Temporary storage and cookie choices apply to newly opened Chromium pages. Confirm a saved profile reset only after checking the named space.
+The Sites section lists HTTP exceptions, location access, local document grants, autoplay choices and the sites that save files without asking. Window → Location Access opens Sites. Proxy shortcuts open the Proxy section directly. Select **Browser** in Privacy to manage Safe Browsing, cookies and local storage. Google Safe Browsing applies to both window types. Paste an individual API key into the secure field and choose Use Key. A stored key does not confirm a successful check. Replace or forget the key here. Debug forgets it on quit. In Proxy & Kill Switch, pause Google checks under protection or use a compatible route, globally or per space. See <doc:Security>. Temporary storage and cookie choices apply to newly opened Chromium pages. Confirm a saved profile reset only after checking the named space.

@@ -80,6 +80,7 @@ struct ScriptControls: View {
                                     })
                             )
                             .accessibilityIdentifier("site-popups")
+                            DownloadTrustToggle(page: page, trust: rules.downloads, site: site)
                         }
                         .toggleStyle(.switch)
                         .controlSize(Theme.panelControl)

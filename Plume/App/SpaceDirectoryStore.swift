@@ -27,6 +27,7 @@ extension LocalStorage {
                 id: entry.id, name: entry.name, position: index, tint: entry.tint,
                 blockedScripts: current?.blockedScripts ?? [])
             value.autoplaySites = current?.autoplaySites ?? []
+            value.downloadSites = current?.downloadSites ?? []
             value.httpSites = current?.httpSites ?? []
             if current == value { continue }
             let replacement = try SpaceArchive(value, key: key)
@@ -60,7 +61,7 @@ extension LocalStorage {
     ///   - id: The owning space.
     /// - Throws: A missing profile, validation or storage error.
     func updateHTTP(_ sites: Set<String>, in id: UUID) throws {
-        guard var details = try spaces().first(where: { $0.id == id }) else { throw Failure.invalid }
+        var details = try space(id)
         details.httpSites = sites
         try saveSpace(details)
     }
@@ -72,8 +73,20 @@ extension LocalStorage {
     ///   - id: The owning space.
     /// - Throws: A missing profile, validation or save error.
     func updateAutoplay(_ sites: Set<String>, in id: UUID) throws {
-        guard var details = try spaces().first(where: { $0.id == id }) else { throw Failure.invalid }
+        var details = try space(id)
         details.autoplaySites = sites
+        try saveSpace(details)
+    }
+
+    /// Updates the sites trusted to save files without overwriting other site settings.
+    ///
+    /// - Parameters:
+    ///   - sites: Exact HTTPS authorities that no longer ask before each file.
+    ///   - id: The owning space.
+    /// - Throws: A missing profile, validation or save error.
+    func updateDownloads(_ sites: Set<String>, in id: UUID) throws {
+        var details = try space(id)
+        details.downloadSites = sites
         try saveSpace(details)
     }
 
@@ -84,7 +97,7 @@ extension LocalStorage {
     ///   - id: Their owning space.
     /// - Throws: A missing owner or storage error.
     func updateScripts(_ sites: Set<String>, in id: UUID) throws {
-        guard var details = try spaces().first(where: { $0.id == id }) else { throw Failure.invalid }
+        var details = try space(id)
         details.blockedScripts = sites
         try saveSpace(details)
     }

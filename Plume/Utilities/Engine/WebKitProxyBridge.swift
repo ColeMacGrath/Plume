@@ -28,6 +28,8 @@ final class WebKitProxyBridge {
     private var promotedHosts: [UUID: Set<String>] = [:]
     private var directHosts: Set<String> = []
     private var chromium: (revision: UInt64, policy: ChromiumPolicy)?
+    /// The last rule list, kept because every navigation needs it and only a new rule or host changes it.
+    private var blockList: (revision: UInt64, json: String?, digest: String)?
     private let configuredStores = NSHashTable<WKWebsiteDataStore>.weakObjects()
     private var configuredRevision: UInt64?
     private var compiledRules: [String: WKContentRuleList] = [:]
@@ -140,6 +142,7 @@ final class WebKitProxyBridge {
         promotedHosts.removeAll()
         directHosts.removeAll()
         chromium = nil
+        blockList = nil
     }
 
     private static func target(_ url: URL) -> (host: String, path: String) {
@@ -168,6 +171,7 @@ final class WebKitProxyBridge {
         }
         configuredStores.removeAllObjects()
         chromium = nil
+        blockList = nil
         return true
     }
 
@@ -251,6 +255,17 @@ final class WebKitProxyBridge {
         return .allow(decision)
     }
 
+    /// The rule list for the present rules and hosts, built again only when one of them changed.
+    ///
+    /// - Returns: The list as WebKit reads it, or nil when nothing needs blocking, and the name of its compiled form.
+    func currentBlockList() -> (json: String?, digest: String) {
+        if let blockList, blockList.revision == revision { return (blockList.json, blockList.digest) }
+        let json = controller.subresourceBlockListJSON(for: spaceID, promotedHosts: promotedHosts)
+        let digest = json.map(Self.digest) ?? ""
+        blockList = (revision, json, digest)
+        return (json, digest)
+    }
+
     /// Compiles and installs (or removes) the subresource kill-switch `WKContentRuleList` on a `WKWebView`.
     ///
     /// - Parameter view: Target `WKWebView`.
@@ -259,13 +274,14 @@ final class WebKitProxyBridge {
     func syncSubresourceRules(on view: WKWebView) async -> Bool {
         let version = revision
         let key = ObjectIdentifier(view)
-        guard let json = controller.subresourceBlockListJSON(for: spaceID, promotedHosts: promotedHosts) else {
+        let list = currentBlockList()
+        guard let json = list.json else {
             if let existing = activeRuleLists.removeValue(forKey: key) {
                 view.configuration.userContentController.remove(existing)
             }
             return true
         }
-        let digest = Self.digest(for: json)
+        let digest = list.digest
         let ruleList: WKContentRuleList
         if let cached = compiledRules[digest] {
             ruleList = cached

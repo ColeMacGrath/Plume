@@ -57,6 +57,26 @@ import Testing
         #expect(answers == [false, !allow])
     }
 
+    @Test func `A site that asked long ago leaves no trace`() throws {
+        var now = ContinuousClock.now
+        let session = SitePanelModel { now }
+        page.canAnswer = { true }
+        session.attach(page)
+        for site in ["birds.example", "nests.example", "coast.example"] {
+            page.location = .web(try #require(AddressInput.destination(site)), secure: true)
+            let request = try #require(
+                DeviceRequest(location: page.location, origin: site, frame: site, embedded: false, resource: .camera))
+            session.request(request, on: page) { _ in }
+            session.answer(try #require(session.prompt(for: page)), on: page, allow: false)
+            #expect(Array(session.lastPrompt.keys) == [site])
+            session.reset(site)
+            #expect(session.lastPrompt.isEmpty)
+            session.request(request, on: page) { _ in }
+            session.cancel(page)
+            now += .seconds(6)
+        }
+    }
+
     /// A meeting site rewrites its address while its own question is open.
     @Test(arguments: [DeviceRequest.Resource.microphone, .both])
     func `An address change in the same document keeps the question`(resource: DeviceRequest.Resource) throws {

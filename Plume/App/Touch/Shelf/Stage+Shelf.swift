@@ -14,8 +14,48 @@ extension Stage {
         }
     }
 
-    /// The shelf in use, with every site in its place.
-    var restLayout: TouchShelfLayout { TouchShelf.layout(pins.map(\.id), at: shelf.place, held: nil) }
+    /// The pinned sites in their saved order, without their names and pictures.
+    private var pinIDs: [UUID] {
+        browser.tabs.session.tabs.prefix(while: \.pinned).filter { $0.savedAddress ?? $0.address != nil }.map(\.id)
+    }
+
+    /// The shelf in use, with every site of its page in its place.
+    var restLayout: TouchShelfLayout { TouchShelf.layout(pinIDs, at: shelf.place, held: nil, page: shelf.page) }
+
+    /// Shows another page of the shelf.
+    ///
+    /// - Parameter step: One forward, or minus one back.
+    /// - Returns: False at the first or last page.
+    @discardableResult func turnShelf(by step: Int) -> Bool {
+        let rest = restLayout, next = rest.page + step
+        guard step != 0, (0..<rest.pages).contains(next) else { return false }
+        ticks += 1
+        // The direction first, so the page that leaves goes the right way too.
+        shelf.turnsForward = step > 0
+        animate(Feel.page) { shelf.page = next }
+        return true
+    }
+
+    /// Turns the page while a moved site rests at the side of the shelf.
+    private func turnAtSide(_ held: TouchShelf.Held, rest: TouchShelfLayout) {
+        var step = 0
+        if held.mode == .moving, held.point.x < rest.plate.minX + Feel.shelfSide { step = -1 }
+        if held.mode == .moving, held.point.x > rest.plate.maxX - Feel.shelfSide { step = 1 }
+        guard rest.pages > 1, (0..<rest.pages).contains(rest.page + step), step != 0 else {
+            shelf.turning?.cancel()
+            shelf.turning = nil
+            return
+        }
+        guard shelf.turning == nil else { return }
+        shelf.turning = Task {
+            while !Task.isCancelled {
+                do { try await Task.sleep(for: Feel.shelfTurn) } catch { return }
+                guard shelf.held?.mode == .moving, turnShelf(by: step) else { return }
+                let rest = restLayout
+                shelf.held?.slot = rest.before + (step > 0 ? 0 : max(0, rest.pins.count - 1))
+            }
+        }
+    }
 
     /// Follows the finger on the shelf.
     ///
@@ -70,8 +110,9 @@ extension Stage {
         if held.mode == .moving, away > Feel.shelfRemove { held.mode = .removing }
         if held.mode == .removing, away < Feel.shelfRemove - 24 { held.mode = held.slot == nil ? .lifted : .moving }
         if held.mode == .moving, let near = rest.pin(at: held.point, current: nil) {
-            held.slot = rest.pins.firstIndex(of: near)
+            held.slot = rest.pins.firstIndex(of: near).map { $0 + rest.before }
         }
+        turnAtSide(held, rest: rest)
         if held.mode == .lifted, away < Feel.shelfLift - 14 { held.mode = .popped }
         if held.mode == .popped, held.hasMoved, let pin = rest.pin(at: held.point, current: held.pin) { held.pin = pin }
         if held.mode != before.mode {
@@ -106,7 +147,17 @@ extension Stage {
     /// - Parameter finger: The finger, as it left.
     func shelfUp(_ finger: Finger) {
         shelf.holding?.cancel()
+        shelf.turning?.cancel()
+        shelf.turning = nil
         guard let held = shelf.held, let pin = pins.first(where: { $0.id == held.pin }) else { return shelfLost() }
+        // A quick push sideways turns the page. A slower slide chooses the site under the finger, as with one page.
+        if held.mode == .popped, held.hasMoved, restLayout.pages > 1, abs(finger.push) > Feel.shelfPush,
+            abs(finger.location.x - finger.start.x) > 2 * abs(finger.location.y - finger.start.y)
+        {
+            shelfLost()
+            turnShelf(by: finger.push < 0 ? 1 : -1)
+            return
+        }
         let center = shelfKey(held).center
         switch held.mode {
         case .removing: removePin(pin, at: center)
@@ -136,6 +187,8 @@ extension Stage {
     /// Everything goes back to its place.
     func shelfLost() {
         shelf.holding?.cancel()
+        shelf.turning?.cancel()
+        shelf.turning = nil
         animate(Feel.drop) { shelf.held = nil }
     }
 
@@ -159,10 +212,13 @@ extension Stage {
         others.remove(at: index)
         let next = others.indices.contains(index + step) ? others[index + step] : nil
         animate(Feel.drop) { browser.tabs.move(pin.id, before: next, pinned: true) }
+        // Follow it to the page before or after.
+        if !restLayout.pins.contains(pin.id) { turnShelf(by: step) }
     }
 
-    /// Opens the card of a pinned site.
+    /// Opens the card of a pinned site, unless this window can’t save a change to it.
     func editPin(_ pin: ShelfPin) {
+        guard pin.editable else { return shelfLost() }
         open(.pin(pin.id))
         shelfLost()
     }

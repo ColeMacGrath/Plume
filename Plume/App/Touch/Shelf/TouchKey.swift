@@ -15,10 +15,10 @@ struct TouchKey: View {
     @State private var last: TouchShelf.Held?
 
     var body: some View {
-        let layout = TouchShelf.layout(pins.map(\.id), at: place, held: nil)
-        if let shown = held ?? last, let pin = pins.first(where: { $0.id == shown.pin }),
-            let slot = layout.center(of: pin.id)
-        {
+        let layout = TouchShelf.layout(pins.map(\.id), at: place, held: nil, page: stage.shelf.page)
+        if let shown = held ?? last, let pin = pins.first(where: { $0.id == shown.pin }) {
+            // A site carried to another page has no place on this one yet.
+            let slot = layout.center(of: pin.id) ?? CGPoint(x: layout.plate.midX, y: layout.plate.midY)
             let key = held.map { stage.shelfKey($0) } ?? DropFrame(slot.x, slot.y, 40, 40),
                 center = place.frame.local(key.center)
             GlassDrop(

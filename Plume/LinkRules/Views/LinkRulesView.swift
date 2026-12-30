@@ -82,7 +82,10 @@ struct LinkRulesView: View {
                 Text("Choose a browser from the destination menu.").foregroundStyle(theme.muted)
             }
             if model.failed {
-                Text("Couldn’t save or read link rules. Reopen to try again.")
+                HStack {
+                    Text("Couldn’t save or read link rules. Reopen to try again.")
+                    if model.isUnreadable { UnreadableRules(model: model) }
+                }
             } else if duplicate {
                 Text("Remove the existing rule first.")
             } else if !domain.isEmpty && host == nil {

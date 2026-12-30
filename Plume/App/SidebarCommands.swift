@@ -1,201 +1,182 @@
 import SwiftUI
 
-/// Actions belonging to the focused browser window, independent of the key view.
-struct SidebarActions {
-    /// Whether another presentation owns the window, including permission and quit decisions.
-    let suspended: Bool
-    /// Whether ordinary tab and page commands must stay unavailable.
-    var blocked: Bool { suspended || browser?.navigation.showingScripts == true }
-
-    /// The ready document that may reload, including from its own site controls.
-    var reloadTarget: BrowserModel? {
-        guard !suspended, let browser, browser.phase == .ready, !browser.navigation.isLoading else { return nil }
-        if browser.navigation.showingScripts && browser.navigation.scriptSite == nil { return nil }
-        return browser
-    }
-
-    /// Whether a sidebar column is reserved.
-    let fixed: Bool
-    /// The current tab list.
-    let tabs: TabsModel
-    /// The selected page, if open.
-    let browser: BrowserModel?
-    /// Adds or removes the reserved column.
-    let toggle: () -> Void
-    /// Whether the column shows the names of the tabs.
-    var full = true
-    /// Changes between the full sidebar and its icons.
-    var flip: (() -> Void)?
-    /// Opens the address field without changing the document width.
-    let edit: () -> Void
-    /// Opens the list for arrow-key selection.
-    let browse: () -> Void
-    /// Returns to the source shelf when no history entry precedes the page.
-    var returnToShelf: (() -> Void)?
-    /// Opens the command bar even with the sidebar hidden.
-    var newTab: (() -> Void)?
-    /// Whether Command-T can dismiss this window's visible command field.
-    var commandPresented = false
-    /// Reveals the native start page without closing open documents.
-    var showStartPage: (() -> Void)?
-    /// Shows a space’s library, optionally starting a bookmark.
-    var library: ((LibraryCollection, Bool) -> Void)?
-    /// Opens the directory in an ordinary window.
-    var spaces: (() -> Void)?
-    /// Moves one space in display order.
-    var advanceSpace: ((Int) -> Void)?
-    /// Toggles the selected window's card grid when no other command has priority.
-    var showOverview: (() -> Void)?
-    /// Offers the verified playing page a compact window.
-    var floatVideo: (() -> Void)?
-    /// Opens the current private window's own transfer sheet, even when empty.
-    var privateTransfers: (() -> Void)?
-}
-
-extension FocusedValues {
-    /// The keyboard commands for the active browser window.
-    @Entry var sidebarActions: SidebarActions?
-}
-
-/// Keeps a single set of commands in the menu bar across sidebar presentations.
+/// The browser menus for the focused Mac or iPad window.
 struct SidebarCommands: Commands {
-    @Environment(\.openWindow) private var openWindow
-    @Environment(\.openSettings) private var openSettings
-    @FocusedValue(\.sidebarActions) private var actions
-    @FocusedValue(\.locationPrompt) private var locationPrompt
-
     /// User-selected bindings shared by all browser windows.
     let preferences: SettingsModel
 
-    private var active: SidebarActions? { actions?.blocked == false ? actions : nil }
-    private var tabs: TabsModel? { active?.tabs }
-    /// Whether the address can be read and changed, which doesn’t wait for the page.
-    private var editable: Bool { active?.browser.map { $0.phase != .failed } == true }
-    private var page: BrowserModel? { active?.browser?.phase == .ready ? active?.browser : nil }
+    #if os(macOS)
+        @Environment(\.openWindow) private var openWindow
+        @Environment(\.openSettings) private var openSettings
+        @FocusedValue(\.sidebarActions) private var actions
+        @FocusedValue(\.locationPrompt) private var locationPrompt
+
+        private var active: SidebarActions? { actions?.blocked == false ? actions : nil }
+        private var tabs: TabsModel? { active?.tabs }
+        /// Whether the address can be read and changed, which doesn’t wait for the page.
+        private var editable: Bool { active?.browser.map { $0.phase != .failed } == true }
+        private var page: BrowserModel? { active?.browser?.phase == .ready ? active?.browser : nil }
+
+    #else
+        @FocusedValue(Stage.self) private var stage
+        @FocusedValue(\.dismissBrowserWindow) private var dismissWindow
+        private var active: Stage? { stage?.commandTarget }
+        private var tabs: TabsModel? { active?.browser.tabs }
+        private var tab: TouchTab? { active?.browser.tab }
+    #endif
 
     var body: some Commands {
-        CommandGroup(replacing: .appInfo) {
-            Button("About Plume") { openWindow(id: "about") }
-        }
-        CommandGroup(replacing: .newItem) {
-            Button("New Window") { openWindow(id: "ordinary") }.keyboardShortcut("n")
-            Button("New Private Window") { openWindow(id: "private") }
-                .keyboardShortcut("n", modifiers: [.command, .shift])
-            Button("New tab") {
-                if actions?.commandPresented == true { actions?.newTab?() } else { active?.newTab?() }
+        let openTabs = tabs?.openTabs ?? []
+        #if os(macOS)
+            CommandGroup(replacing: .appInfo) {
+                Button("About Plume") { openWindow(id: "about") }
             }
-            .keyboardShortcut("t")
-            .disabled(
-                actions?.commandPresented != true
-                    && (active?.newTab == nil || (tabs?.session.tabs.count ?? 1000) >= 1000)
-            )
-            if actions?.privateTransfers != nil {
-                Button("Downloads") { active?.privateTransfers?() }
-                    .disabled(active?.privateTransfers == nil)
+            CommandGroup(replacing: .newItem) {
+                Button("New Window") { openWindow(id: "ordinary") }.keyboardShortcut("n")
+                Button("New Private Window") { openWindow(id: "private") }
+                    .keyboardShortcut("n", modifiers: [.command, .shift])
+                Button("New tab") {
+                    if actions?.commandPresented == true { actions?.newTab?() } else { active?.newTab?() }
+                }
+                .keyboardShortcut("t")
+                .disabled(
+                    actions?.commandPresented != true
+                        && (active?.newTab == nil || (tabs?.session.tabs.count ?? 1000) >= 1000)
+                )
+                if actions?.privateTransfers != nil {
+                    Button("Downloads") { active?.privateTransfers?() }
+                        .disabled(active?.privateTransfers == nil)
+                }
+                closeCommands
             }
-            Button("Close tab") { tabs?.closeSelected() }
-                .keyboardShortcut(preferences.keys(.close))
-                .disabled(tabs?.session.selection == nil)
-            if actions != nil {
-                Button("Close Window") { NSApplication.shared.keyWindow?.performClose(nil) }
-                    .keyboardShortcut("w", modifiers: [.command, .shift])
+        #else
+            CommandGroup(after: .appSettings) {
+                Button("Browser Settings…") { active?.sheet = .settings }
+                    .disabled(active == nil)
+                Button("Site permissions") { active?.sheet = .setting(.permissions) }
                     .disabled(active == nil)
             }
-        }
-        CommandGroup(after: .undoRedo) {
-            Button("Undo Close Tab") {
-                if tabs?.canReopen == true { tabs?.undoClose() } else { tabs?.reopenPin() }
+            CommandGroup(after: .newItem) {
+                Button("New tab") {
+                    if stage?.card == .search, stage?.acceptsCommands == true {
+                        stage?.closeCard()
+                    } else if let active {
+                        active.newSearch(from: active.commandOrigin)
+                    }
+                }
+                .keyboardShortcut("t")
+                .disabled(!canSearch)
+                Button("New private tab") {
+                    if let active { active.newPrivateTab(from: active.commandOrigin) }
+                }
+                .keyboardShortcut("n", modifiers: [.command, .shift])
+                .disabled(active == nil)
+                Button("Downloads") { active?.sheet = .downloads }
+                    .disabled(active == nil)
             }
-            .keyboardShortcut("t", modifiers: [.shift, .command])
-            .disabled(
-                tabs == nil || (tabs?.canReopen != true && tabs?.session.selection != nil)
-                    || (tabs?.session.tabs.count ?? 0) >= 1000)
-            Button("Redo Close Tab") { tabs?.redoClose() }
+            CommandGroup(replacing: .saveItem) {
+                Button("Close") { active?.closeShortcut(dismissWindow) }
+                    .keyboardShortcut("w")
+                    .disabled(active == nil)
+                closeCommands
+                Button("Close all tabs", role: .destructive) { active?.isClosingAll = true }
+                    .disabled(openTabs.count < 2)
+            }
+        #endif
+        CommandGroup(after: .undoRedo) {
+            Button("Undo Close Tab", action: undoClose)
+                .keyboardShortcut("t", modifiers: [.shift, .command])
+                .disabled(!canUndo || (tabs?.session.tabs.count ?? 0) >= 1000)
+            Button("Redo Close Tab", action: redoClose)
                 .disabled(tabs?.canReclose != true)
         }
         CommandMenu("Page") {
-            Button("Show Start Page") { active?.showStartPage?() }
+            Button("Show Start Page", action: startPage)
                 .keyboardShortcut("h", modifiers: [.control, .command])
-                .disabled(active?.showStartPage == nil)
-
-            if let locationPrompt {
-                Button("Allow Location Once", systemImage: "location") {
-                    guard let page = actions?.browser?.navigation,
-                        let model = page.devices as? SitePanelModel, !model.showingQuitWarning,
-                        model.prompt(for: page) == locationPrompt, page.canAnswerDevice
-                    else { return }
-                    model.allowLocation(locationPrompt, on: page, for: .once)
-                }
-                .keyboardShortcut("a", modifiers: [.shift, .command])
-            }
-            Button("Edit address") { active?.edit() }
-                .keyboardShortcut("l")
-                .disabled(!editable && active?.tabs.usesStartPage != true)
-            Button("Back") {
-                if page?.navigation.canGoBack == true { page?.perform(.back) } else { active?.returnToShelf?() }
-            }
-            .keyboardShortcut(.leftArrow, modifiers: [.option, .command])
-            .disabled(page?.navigation.canGoBack != true && active?.returnToShelf == nil)
-            Button("Forward") { page?.perform(.forward) }
-                .keyboardShortcut(.rightArrow, modifiers: [.option, .command])
-                .disabled(page?.navigation.canGoForward != true)
-            Button("Reload") {
-                if let file = tabs?.localPage { file.reload() } else { actions?.reloadTarget?.perform(.reload) }
-            }
-            .keyboardShortcut("r").disabled(actions?.reloadTarget == nil && tabs?.localPage == nil)
-            Button("Stop") { page?.perform(.stop) }
-                .keyboardShortcut(".").disabled(page?.navigation.isLoading != true)
-            Divider()
-            #if !PLUME_STORE
-                Button {
-                    page?.swapEngine()
-                } label: {
-                    if page?.navigation.engine == .chromium { Text("Open in WebKit") } else { Text("Open in Chromium") }
-                }
-                .keyboardShortcut("e", modifiers: [.option, .command])
-                .disabled(page?.canSwapEngine != true)
-                Picker(
-                    "Engine for This Site",
-                    selection: Binding(get: { page?.siteEngine }, set: { page?.setSiteEngine($0) })
-                ) {
-                    if let parent = page?.inheritedEngine {
-                        Text("Same as \(parent.site)").tag(EngineKind?.none)
-                    } else {
-                        Text("Same as Space").tag(EngineKind?.none)
+                .disabled(!canStart)
+            #if os(macOS)
+                if let locationPrompt {
+                    Button("Allow Location Once", systemImage: "location") {
+                        guard let page = actions?.browser?.navigation,
+                            let model = page.devices as? SitePanelModel, !model.showingQuitWarning,
+                            model.prompt(for: page) == locationPrompt, page.canAnswerDevice
+                        else { return }
+                        model.allowLocation(locationPrompt, on: page, for: .once)
                     }
-                    ForEach(EngineKind.allCases, id: \.self) { kind in
-                        Text(kind.title).tag(EngineKind?.some(kind))
-                    }
+                    .keyboardShortcut("a", modifiers: [.shift, .command])
                 }
-                .disabled(page?.navigation.secureSite == nil || page?.navigation.engines?.available != true)
-                Divider()
             #endif
-            Button("Website JavaScript") { page?.navigation.showingScripts.toggle() }
-                .keyboardShortcut("j", modifiers: [.option, .command])
-                .disabled(page?.navigation.siteDetailsSite == nil || page?.phase != .ready)
-            Button("Float video window") { active?.floatVideo?() }
-                .disabled(!videoAvailable || active?.floatVideo == nil)
-            Button("Full-screen video") { page?.navigation.video.begin() }
-                .disabled(!videoAvailable)
+            Button("Edit address", action: edit)
+                .keyboardShortcut("l").disabled(!canEdit)
+            Button("Back", action: back)
+                .keyboardShortcut(.leftArrow, modifiers: [.option, .command]).disabled(!canGoBack)
+            Button("Forward", action: forward)
+                .keyboardShortcut(.rightArrow, modifiers: [.option, .command]).disabled(!canGoForward)
+            Button("Reload", action: reload)
+                .keyboardShortcut("r").disabled(!canReload)
+            Button("Stop", action: stop)
+                .keyboardShortcut(".").disabled(!isLoading)
+            Divider()
+            #if os(macOS)
+                #if !PLUME_STORE
+                    Button {
+                        page?.swapEngine()
+                    } label: {
+                        if page?.navigation.engine == .chromium {
+                            Text("Open in WebKit")
+                        } else {
+                            Text("Open in Chromium")
+                        }
+                    }
+                    .keyboardShortcut("e", modifiers: [.option, .command])
+                    .disabled(page?.canSwapEngine != true)
+                    Picker(
+                        "Engine for This Site",
+                        selection: Binding(get: { page?.siteEngine }, set: { page?.setSiteEngine($0) })
+                    ) {
+                        if let parent = page?.inheritedEngine {
+                            Text("Same as \(parent.site)").tag(EngineKind?.none)
+                        } else {
+                            Text("Same as Space").tag(EngineKind?.none)
+                        }
+                        ForEach(EngineKind.allCases, id: \.self) { kind in
+                            Text(kind.title).tag(EngineKind?.some(kind))
+                        }
+                    }
+                    .disabled(page?.navigation.secureSite == nil || page?.navigation.engines?.available != true)
+                    Divider()
+                #endif
+                Button("Website JavaScript") { page?.navigation.showingScripts.toggle() }
+                    .keyboardShortcut("j", modifiers: [.option, .command])
+                    .disabled(page?.navigation.siteDetailsSite == nil || page?.phase != .ready)
+                Button("Float video window") { active?.floatVideo?() }
+                    .disabled(!videoAvailable || active?.floatVideo == nil)
+                Button("Full-screen video") { page?.navigation.video.begin() }
+                    .disabled(!videoAvailable)
+
+            #else
+                Button("Site settings") { active?.open(.site) }
+                    .keyboardShortcut("j", modifiers: [.option, .command])
+                    .disabled(tab?.isBlank != false)
+            #endif
         }
         CommandMenu("Spaces") {
-            Button("Manage spaces") { active?.spaces?() }
+            Button("Manage spaces", action: manageSpaces)
                 .keyboardShortcut("m", modifiers: [.control, .command])
-                .disabled(active?.spaces == nil)
-            Button("Previous space") { active?.advanceSpace?(-1) }
+                .disabled(!canManage)
+            Button("Previous space") { advanceSpace(-1) }
                 .keyboardShortcut(.leftArrow, modifiers: [.control, .option, .command])
-                .disabled(active?.advanceSpace == nil)
-            Button("Next space") { active?.advanceSpace?(1) }
+                .disabled(!canAdvance)
+            Button("Next space") { advanceSpace(1) }
                 .keyboardShortcut(.rightArrow, modifiers: [.control, .option, .command])
-                .disabled(active?.advanceSpace == nil)
+                .disabled(!canAdvance)
         }
         CommandMenu("Tabs") {
             Menu("Switch to tab") {
                 if let tabs {
-                    let items = tabs.openTabs
-                    ForEach(Array(items.enumerated()), id: \.element.id) { index, tab in
+                    ForEach(openTabs.enumerated(), id: \.element.id) { index, tab in
                         let command = Button {
-                            guard tabs.openTabs.contains(where: { $0.id == tab.id }) else { return }
+                            guard self.tabs === tabs, tabs.openTabs.contains(where: { $0.id == tab.id }) else { return }
                             tabs.select(tab.id)
                         } label: {
                             if tab.id == tabs.session.selection {
@@ -204,27 +185,35 @@ struct SidebarCommands: Commands {
                                 Text(verbatim: tabs.caption(for: tab))
                             }
                         }
-                        if let number = TabsModel.openTabShortcut(at: index, count: items.count) {
+                        if let number = TabsModel.openTabShortcut(at: index, count: openTabs.count) {
                             command.keyboardShortcut(KeyEquivalent(Character(String(number))))
                         } else {
                             command
                         }
                     }
+                    #if os(iOS)
+                        if !openTabs.isEmpty, openTabs.count < 9 {
+                            Divider()
+                            Button("Last tab") { self.tabs?.selectOpenTab(9) }.keyboardShortcut("9")
+                        }
+                    #endif
                 }
             }
-            .disabled(tabs?.openTabs.isEmpty != false)
+            .disabled(openTabs.isEmpty)
+            #if os(iOS)
+                Button("Next tab") { active?.cycleTab(1) }
+                    .keyboardShortcut(.tab, modifiers: .control)
+                    .disabled(openTabs.count < 2)
+                Button("Previous tab") { active?.cycleTab(-1) }
+                    .keyboardShortcut(.tab, modifiers: [.shift, .control])
+                    .disabled(openTabs.count < 2)
+            #endif
             Divider()
-            Button {
-                if tabs?.grouped == true {
-                    tabs?.separate()
-                } else {
-                    tabs?.beginSplit()
-                }
-            } label: {
+            Button(action: toggleSplit) {
                 if tabs?.grouped == true { Text("Leave split view") } else { Text("Split view") }
             }
             .keyboardShortcut("2", modifiers: [.command, .control])
-            .disabled(tabs?.grouped != true && tabs?.canStartGroup != true)
+            .disabled(tabs?.grouped != true && !canSplit)
             Button("Swap sides") { tabs?.swapSides() }
                 .disabled(tabs?.grouped != true)
             Button("Switch sides") {
@@ -232,18 +221,16 @@ struct SidebarCommands: Commands {
             }
             .keyboardShortcut("1", modifiers: [.command, .control])
             .disabled(tabs?.pair == nil)
-            Button("All tabs") { actions?.showOverview?() }
+            Button("All tabs", action: overview)
                 .keyboardShortcut("\\", modifiers: [.command, .shift])
-                .disabled(actions?.showOverview == nil)
-            Button("Focus tabs") { active?.browse() }
-                .keyboardShortcut(preferences.keys(.focus)).disabled(tabs == nil)
-            Button {
-                tabs?.togglePin()
-            } label: {
-                if tabs?.selected?.pinned == true { Text("Unpin tab") } else { Text("Pin tab") }
+                .disabled(!canShowOverview)
+            Button("Focus tabs", action: focusTabs)
+                .keyboardShortcut(preferences.keys(.focus)).disabled(!canFocusTabs)
+            Button(action: pin) {
+                if pinned { Text("Unpin tab") } else { Text("Pin tab") }
             }
             .keyboardShortcut(preferences.keys(.pin))
-            .disabled(tabs?.session.selection == nil || tabs?.selected?.transient == true)
+            .disabled(!canPin || tabs?.selected?.transient == true)
             Button {
                 tabs?.toggleAwake()
             } label: {
@@ -252,61 +239,205 @@ struct SidebarCommands: Commands {
             .disabled(tabs?.session.selection == nil || tabs?.selected?.transient == true)
         }
         CommandMenu("Library") {
-            Button("History") { actions?.library?(.history, false) }
+            Button("History") { library(.history) }
                 .keyboardShortcut(preferences.keys(.history))
-                .disabled(actions?.blocked != false || actions?.library == nil)
-            Button("Bookmarks") { actions?.library?(.bookmarks, false) }
+                .disabled(!hasLibrary)
+            Button("Bookmarks") { library(.bookmarks) }
                 .keyboardShortcut(preferences.keys(.bookmarks))
-                .disabled(actions?.blocked != false || actions?.library == nil)
-            Button("Tab notifications") { page?.navigation.showingAlerts = true }
-                .disabled(
-                    actions?.library == nil
-                        || !(page?.navigation.canStartAlerts == true || page?.navigation.alertsActive == true))
-            Button("Link rules") { show(.links) }
-                .disabled(actions?.blocked != false || actions?.library == nil)
-            Button("Archived tabs") { actions?.library?(.archive, false) }
-                .disabled(actions?.blocked != false || actions?.library == nil)
-            Button("Add bookmark") { actions?.library?(.bookmarks, true) }
-                .keyboardShortcut("d")
-                .disabled(actions?.blocked != false || actions?.library == nil)
+                .disabled(!hasLibrary)
+            #if os(macOS)
+                Button("Tab notifications") { page?.navigation.showingAlerts = true }
+                    .disabled(
+                        actions?.library == nil
+                            || !(page?.navigation.canStartAlerts == true || page?.navigation.alertsActive == true))
+            #endif
+            Button("Link rules", action: links).disabled(!hasLibrary)
+            Button("Archived tabs") { library(.archive) }.disabled(!hasLibrary)
+            Button("Add bookmark", action: bookmark)
+                .keyboardShortcut("d").disabled(!canBookmark)
         }
-        CommandGroup(after: .windowArrangement) {
-            Button("Extensions") { show(.extensions) }
-            #if !PLUME_STORE
-                Button("Proxy & Kill Switch") {
-                    preferences.selectPrivacy(.proxy)
+        #if os(macOS)
+            CommandGroup(after: .windowArrangement) {
+                Button("Extensions") { show(.extensions) }
+                #if !PLUME_STORE
+                    Button("Proxy & Kill Switch") {
+                        preferences.selectPrivacy(.proxy)
+                        openSettings()
+                    }
+                #endif
+                Button("Location Access") {
+                    preferences.selectPrivacy(.sites)
                     openSettings()
                 }
-            #endif
-            Button("Location Access") {
-                preferences.selectPrivacy(.sites)
-                openSettings()
             }
-        }
+        #endif
         CommandGroup(after: .sidebar) {
-            Button {
-                actions?.toggle()
-            } label: {
-                if actions?.fixed == true { Text("Hide Sidebar") } else { Text("Show Sidebar") }
+            Button(action: toggleSidebar) {
+                if sidebarShown { Text("Hide Sidebar") } else { Text("Show Sidebar") }
             }
             .keyboardShortcut(preferences.keys(.sidebar))
-            .disabled(actions?.blocked != false)
-            Button {
-                active?.flip?()
-            } label: {
-                if actions?.full != false { Text("Show Icons Only") } else { Text("Show Full Sidebar") }
-            }
-            .disabled(active?.flip == nil)
+            .disabled(!canToggleSidebar)
+            #if os(macOS)
+                Button {
+                    active?.flip?()
+                } label: {
+                    if actions?.full != false { Text("Show Icons Only") } else { Text("Show Full Sidebar") }
+                }
+                .disabled(active?.flip == nil)
+            #else
+                Button("Layout") { active?.open(.layout) }.disabled(active?.canUseMac != true)
+            #endif
         }
     }
 
-    private func show(_ pane: SettingsModel.Pane) {
-        preferences.pane = pane
-        openSettings()
-    }
-
-    private var videoAvailable: Bool {
-        guard tabs?.grouped != true, let page, case .web = page.navigation.location else { return false }
-        return !page.navigation.isLoading && page.navigation.failure == nil
+    @ViewBuilder private var closeCommands: some View {
+        Button("Close tab", action: closeTab)
+            .keyboardShortcut(preferences.keys(.close))
+            .disabled(tabs?.session.selection == nil)
+        if hasWindow {
+            Button("Close Window", action: closeWindow)
+                .keyboardShortcut("w", modifiers: [.command, .shift])
+                .disabled(active == nil)
+        }
     }
 }
+
+#if os(macOS)
+    extension SidebarCommands {
+        private var hasWindow: Bool { actions != nil }
+        private func closeTab() { tabs?.closeSelected() }
+        private func closeWindow() { NSApplication.shared.keyWindow?.performClose(nil) }
+        private var canUndo: Bool { tabs?.canReopen == true || (tabs != nil && tabs?.session.selection == nil) }
+        private func undoClose() {
+            if tabs?.canReopen == true { tabs?.undoClose() } else { tabs?.reopenPin() }
+        }
+        private func redoClose() { tabs?.redoClose() }
+        private var canStart: Bool { active?.showStartPage != nil }
+        private func startPage() { active?.showStartPage?() }
+        private var canEdit: Bool { editable || tabs?.usesStartPage == true }
+        private func edit() { active?.edit() }
+        private var canGoBack: Bool { page?.navigation.canGoBack == true || active?.returnToShelf != nil }
+        private func back() {
+            if page?.navigation.canGoBack == true { page?.perform(.back) } else { active?.returnToShelf?() }
+        }
+        private var canGoForward: Bool { page?.navigation.canGoForward == true }
+        private func forward() { page?.perform(.forward) }
+        private var canReload: Bool { actions?.reloadTarget != nil || tabs?.localPage != nil }
+        private func reload() {
+            if let file = tabs?.localPage { file.reload() } else { actions?.reloadTarget?.perform(.reload) }
+        }
+        private var isLoading: Bool { page?.navigation.isLoading == true }
+        private func stop() { page?.perform(.stop) }
+        private var canManage: Bool { active?.spaces != nil }
+        private func manageSpaces() { active?.spaces?() }
+        private var canAdvance: Bool { active?.advanceSpace != nil }
+        private func advanceSpace(_ direction: Int) { active?.advanceSpace?(direction) }
+        private var canSplit: Bool { tabs?.canStartGroup == true }
+        private func toggleSplit() {
+            if tabs?.grouped == true { tabs?.separate() } else { tabs?.beginSplit() }
+        }
+        private var canShowOverview: Bool { actions?.showOverview != nil }
+        private func overview() { actions?.showOverview?() }
+        private var canFocusTabs: Bool { tabs != nil }
+        private func focusTabs() { active?.browse() }
+        private var pinned: Bool { tabs?.selected?.pinned == true }
+        private var canPin: Bool { tabs?.session.selection != nil }
+        private func pin() { tabs?.togglePin() }
+        private var hasLibrary: Bool { active?.library != nil }
+        private func library(_ collection: LibraryCollection) { active?.library?(collection, false) }
+        private var canBookmark: Bool { hasLibrary }
+        private func bookmark() { active?.library?(.bookmarks, true) }
+        private func links() { show(.links) }
+        private var sidebarShown: Bool { actions?.fixed == true }
+        private var canToggleSidebar: Bool { active != nil }
+        private func toggleSidebar() { active?.toggle() }
+
+        private func show(_ pane: SettingsModel.Pane) {
+            preferences.pane = pane
+            openSettings()
+        }
+
+        private var videoAvailable: Bool {
+            guard tabs?.grouped != true, let page, case .web = page.navigation.location else { return false }
+            return !page.navigation.isLoading && page.navigation.failure == nil
+        }
+    }
+#else
+    extension SidebarCommands {
+        private var hasWindow: Bool { dismissWindow != nil }
+        private func closeTab() {
+            if let active { active.closeTab(active.browser.tab, from: active.commandOrigin) }
+        }
+        private func closeWindow() {
+            if active != nil { dismissWindow?() }
+        }
+        private var canSearch: Bool {
+            if stage?.card == .search { return stage?.acceptsCommands == true }
+            return (tabs?.session.tabs.count ?? 1000) < 1000
+        }
+        private var canUndo: Bool { tabs?.canReopen == true && active?.browser.space.isPrivate == false }
+        private func undoClose() {
+            guard let active, canUndo else { return }
+            if active.browser.closed != nil { active.undoClose(from: active.commandOrigin) } else { tabs?.undoClose() }
+        }
+        private func redoClose() { active?.browser.redoClose() }
+        private var canStart: Bool { canSearch && tab?.isBlank == false }
+        private func startPage() { if let active { active.newTab(from: active.commandOrigin) } }
+        private var canEdit: Bool { active != nil }
+        private func edit() { active?.open(.search) }
+        private var canGoBack: Bool { tab?.canGoBack == true }
+        private func back() { if let active { active.goBack(from: active.commandOrigin) } }
+        private var canGoForward: Bool { tab?.canGoForward == true }
+        private func forward() { if let active { active.goForward(from: active.commandOrigin) } }
+        private var canReload: Bool { tab?.isBlank == false && !isLoading }
+        private func reload() { if let active { active.reload(from: active.commandOrigin) } }
+        private var isLoading: Bool { tab?.isLoading == true }
+        private func stop() { tab?.stop() }
+        private var canManage: Bool { active != nil }
+        private func manageSpaces() { active?.sheet = .spaces }
+        private var canAdvance: Bool {
+            guard let browser = active?.browser else { return false }
+            return !browser.space.isPrivate && browser.root.directory.listings.count > 1
+        }
+        private func advanceSpace(_ direction: Int) { active?.advanceSpace(direction) }
+        private var canSplit: Bool { active?.canSplitPage == true }
+        private func toggleSplit() {
+            if active?.browser.pair != nil { active?.leaveSplit() } else { active?.splitPage() }
+        }
+        private var canShowOverview: Bool {
+            guard let stage, stage.acceptsCommands, !stage.isMac, stage.card == nil else { return false }
+            return stage.isGridOpen || !stage.isGridShown
+        }
+        private func overview() {
+            guard canShowOverview else { return }
+            if stage?.isGridOpen == true { stage?.closeGrid() } else { stage?.openGrid() }
+        }
+        private var canFocusTabs: Bool { canToggleSidebar }
+        private func focusTabs() {
+            guard let active, active.isMac else { return }
+            active.animate(Feel.page) { active.isSidebarShown = true }
+            active.tabFocusRequest += 1
+        }
+        private var pinned: Bool { tab?.isPinnedHere == true }
+        private var canPin: Bool { hasLibrary && tab?.canPin == true }
+        private func pin() { if canPin, let tab { active?.togglePin(tab) } }
+        private var hasLibrary: Bool { active?.browser.space.isPrivate == false }
+        private func library(_ collection: LibraryCollection) {
+            guard hasLibrary else { return }
+            active?.sheet =
+                switch collection {
+                case .history: .history
+                case .bookmarks: .bookmarks
+                case .archive: .archive
+                }
+        }
+        private var canBookmark: Bool { hasLibrary && tab?.page?.secureSite != nil }
+        private func bookmark() { if let tab { active?.addBookmark(tab) } }
+        private func links() { if hasLibrary { active?.sheet = .setting(.links) } }
+        private var sidebarShown: Bool { canToggleSidebar && active?.isSidebarShown == true }
+        private var canToggleSidebar: Bool { active?.isMac == true }
+        private func toggleSidebar() {
+            if let active, active.isMac { active.animate(Feel.page) { active.isSidebarShown.toggle() } }
+        }
+    }
+#endif

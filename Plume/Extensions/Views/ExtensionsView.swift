@@ -13,6 +13,9 @@ struct ExtensionsView: View {
         var openChromeSettings: (ChromeExtension) -> Bool = { _ in false }
         /// Opens the Chrome Web Store in the last ordinary window.
         var browseStore: () -> Void = {}
+        /// Decides how Plume may reach the store.
+        var proxy: ProxyController?
+        @State private var reviewing = false
     #endif
     /// The last ordinary space that owns these grants.
     var spaceName: String?
@@ -103,11 +106,18 @@ struct ExtensionsView: View {
                 )
                 .foregroundStyle(theme.muted)
             }
+            ChromeStoreNotice(store: chrome)
             ForEach(chrome.items) { item in
-                ChromeExtensionCard(item: item, store: chrome, openSettings: openChromeSettings)
-                    .transition(.opacity)
+                ChromeExtensionCard(item: item, store: chrome, openSettings: openChromeSettings) {
+                    chrome.request(item.id, proxy: proxy)
+                    reviewing = true
+                }
+                .transition(.opacity)
             }
-            if chrome.items.isEmpty {
+            // Settings has no browser window behind it that could show this.
+            .sheet(isPresented: $reviewing) { ChromeInstallView(store: chrome) }
+            .onChange(of: chrome.phase) { _, phase in if phase == .idle { reviewing = false } }
+            if chrome.items.isEmpty, !chrome.unreadable {
                 Text("Open an extension’s page in the store, then choose Add to Plume.")
                     .foregroundStyle(theme.muted)
             }

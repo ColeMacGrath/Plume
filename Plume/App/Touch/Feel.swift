@@ -24,6 +24,12 @@ enum Feel {
     static let shelfLift: CGFloat = 26
     /// How far from the shelf letting go removes a site.
     static let shelfRemove: CGFloat = 72
+    /// A push this fast across the shelf, in points per second, turns its page.
+    static let shelfPush: CGFloat = 650
+    /// A moved site this close to the side of the shelf turns its page after a moment.
+    static let shelfSide: CGFloat = 22
+    /// That moment.
+    static let shelfTurn = Duration.milliseconds(650)
     /// A tab dragged this far from the buttons comes out of the strip, for a split.
     static let carryStart: CGFloat = 190
     /// A pinned site this close to an edge of the page opens on that half, as a part of the page.
@@ -50,6 +56,16 @@ enum Feel {
     static let undoTime = Duration.milliseconds(4500)
     /// How long a short message stays.
     static let toastTime = Duration.milliseconds(1400)
+    /// Side of the button for a file on its way.
+    static let download: CGFloat = 44
+    /// Side of the ring in it.
+    static let downloadRing: CGFloat = 26
+    /// The widest that button gets while it names the file.
+    static let downloadOpen: CGFloat = 300
+    /// Its least height then.
+    static let downloadTall: CGFloat = 54
+    /// How far a new file rises before it falls into that button.
+    static let flightLift: CGFloat = 90
     /// The longest time between two taps that belong together.
     static let doubleTap = Duration.milliseconds(360)
     /// Glass closer than this flows together.
@@ -63,14 +79,14 @@ enum Feel {
 
     /// The glass of the bar.
     static let drop = Animation.spring(response: 0.42, dampingFraction: 0.72)
+    /// The address returns once the last row of More has faded out.
+    static let addressReturn = Animation.easeOut(duration: 0.10).delay(0.18)
+    /// A chosen item returning to its button.
+    static let flight = Animation.spring(response: 0.46, dampingFraction: 0.86)
     /// The item that pops out under the finger.
     static let key = Animation.spring(response: 0.26, dampingFraction: 0.72)
     /// Something that hangs on the finger.
     static let follow = Animation.interactiveSpring(response: 0.16, dampingFraction: 0.86)
-    /// The color of glass that moves.
-    ///
-    /// A spring would go on for twice as long with nothing left to see.
-    static let tint = Animation.easeOut(duration: 0.28)
     /// A page that travels.
     static let page = Animation.spring(response: 0.44, dampingFraction: 0.86)
     /// The circle that opens the next page.

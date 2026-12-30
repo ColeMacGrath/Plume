@@ -19,7 +19,7 @@ import Testing
         "about:blank", "blob:https://example.com/id", "ssh://example.com", "smb://server/share", "afp://server",
         "x-man-page://ls", "shortcuts://run-shortcut?name=x", "x-apple.systempreferences:com.apple.Passwords",
         "x-apple-helpviewer://x", "applescript://x", "vnc://host", "app://user:secret@host", "a://short",
-        "1app://numeric-first", "plume://internal",
+        "1app://numeric-first", "plume://internal", "plume:play",
     ])
     func `Web, file, script, share, terminal and automation links stay excluded`(text: String) {
         #expect(AppLink(URL(string: text)) == nil)

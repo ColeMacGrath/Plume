@@ -2,6 +2,7 @@
 from datetime import datetime, timedelta, timezone
 import os
 from pathlib import Path
+import runpy
 import subprocess
 import sys
 import tempfile
@@ -14,35 +15,65 @@ from cloud_release import production, validate_profile, verify_claims
 class SigningKeychainTests(unittest.TestCase):
     """Runs the real script's keychain lines with a pretend security tool, on success and on failure."""
 
-    def test_own_keychains_return(self):
+    def run_script(self, own, status, broken=""):
         script = (Path(__file__).resolve().parent / "release").read_text()
         start, end = script.index("work=$(mktemp"), script.index("trap restore EXIT\n")
         lines = script[start:end] + "trap restore EXIT\n"
-        signing = 'security list-keychains -d user -s "$chain"\n'
-        self.assertIn(signing, script[end:])
+        signing = 'touch "$chain"\nsecurity list-keychains -d user -s "$chain"\n'
+        self.assertIn(signing.splitlines()[1], script[end:])
         pretend = """#!/bin/bash
+# A broken command fails only while cleaning up: deleting, or putting the own list back.
+if [[ " $BROKEN " == *" $1 "* && ( "$1" == delete-keychain || ( "${4:-}" == -s && "$5" != *signing* ) ) ]]; then
+    echo "/private/secret" >&2; exit 1
+fi
 case "$1" in
 list-keychains)
     if [[ "${4:-}" == -s ]]; then shift 4; : > "$LISTED"; for item in "$@"; do echo "    \\"$item\\"" >> "$LISTED"; done
     else cat "$LISTED"; fi ;;
-delete-keychain) grep -vF "$2" "$LISTED" > "$LISTED.new"; mv "$LISTED.new" "$LISTED" ;;
+delete-keychain) rm "$2"; grep -vF "$2" "$LISTED" > "$LISTED.new"; mv "$LISTED.new" "$LISTED" ;;
 esac
 """
+        with tempfile.TemporaryDirectory() as folder:
+            tool, listed = Path(folder, "security"), Path(folder, "listed")
+            tool.write_text(pretend)
+            tool.chmod(0o700)
+            before = "".join(f'    "{item}"\n' for item in own)
+            listed.write_text(before)
+            finished = subprocess.run(
+                ["/bin/bash", "-c", "set -euo pipefail\n" + lines + signing + f"exit {status}"],
+                env={"PATH": folder + os.pathsep + "/usr/bin:/bin", "RUNNER_TEMP": folder, "LISTED": str(listed),
+                     "BROKEN": broken}, capture_output=True, text=True, check=False)
+            left = [path.name for path in Path(folder).glob("plume-sign.*")]
+            return finished, listed.read_text() == before, left
+
+    def test_own_keychains_return(self):
         for own, status in (["/one/login.keychain-db"], 0), (["/a b/login.keychain-db", "/other"], 3), ([], 1):
-            with self.subTest(own=own, status=status), tempfile.TemporaryDirectory() as folder:
-                tool, listed = Path(folder, "security"), Path(folder, "listed")
-                tool.write_text(pretend)
-                tool.chmod(0o700)
-                before = "".join(f'    "{item}"\n' for item in own)
-                listed.write_text(before)
-                finished = subprocess.run(
-                    ["/bin/bash", "-c", "set -euo pipefail\n" + lines + signing + f"exit {status}"],
-                    env={"PATH": folder + os.pathsep + "/usr/bin:/bin", "RUNNER_TEMP": folder, "LISTED": str(listed)},
-                    capture_output=True, check=False)
+            with self.subTest(own=own, status=status):
+                finished, restored, left = self.run_script(own, status)
                 self.assertEqual(finished.returncode, status)
-                self.assertEqual(listed.read_text(), before)
+                self.assertTrue(restored)
                 if own:
-                    self.assertEqual(list(Path(folder).glob("plume-sign.*")), [])
+                    self.assertEqual((left, finished.stderr), ([], ""))
+
+    def test_nothing_runs_after_an_incomplete_cleanup(self):
+        """A key that may still be reachable fails the step, without hiding an earlier failure or showing a path."""
+        for broken in ("delete-keychain", "list-keychains", "delete-keychain list-keychains"):
+            for status in (0, 3):
+                with self.subTest(broken=broken, status=status):
+                    finished, _, left = self.run_script(["/one/login.keychain-db"], status, broken)
+                    self.assertEqual(finished.returncode, status or 1)
+                    self.assertIn("not removed completely", finished.stderr)
+                    self.assertNotIn("/private/", finished.stderr + finished.stdout)
+                    self.assertEqual(left, [])
+
+    def test_the_browser_check_shows_no_path_on_a_runner(self):
+        tool = Path(__file__).resolve().parent / "browser-check"
+        failure = runpy.run_path(str(tool))["failure"]
+        for error in (ValueError("Inspect /private/secret/test.log"), KeyError("IDENTITY"),
+                      subprocess.CalledProcessError(1, ["/private/secret"])):
+            self.assertNotIn("secret", failure(error, hosted=True))
+            self.assertNotIn("IDENTITY", failure(error, hosted=True))
+        self.assertIn("/private/secret/test.log", failure(ValueError("Inspect /private/secret/test.log"), hosted=False))
 
 
 class CloudReleaseTests(unittest.TestCase):

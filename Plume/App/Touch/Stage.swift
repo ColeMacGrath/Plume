@@ -1,3 +1,4 @@
+// plume-allow: the system’s own copy of a page is a UIView. SnapshotView shows it.
 import SwiftUI
 
 /// Everything the finger can change: the bar, its strips, the drops and the cards.
@@ -42,6 +43,52 @@ import SwiftUI
     var reduceMotion = false
     /// Whether the sidebar of the Mac style is on screen.
     var isSidebarShown = true
+    /// Each request moves keyboard focus to the sidebar, even if it was hidden.
+    var tabFocusRequest = 0
+    /// Private tabs must remain inaccessible until the owner unlocks them.
+    private(set) var privateLocked = false
+    /// Whether the lock found no passcode to ask for and says so.
+    private(set) var hasNoPasscode = false
+
+    /// What the system answered when Plume asked who is there.
+    enum Unlock { case confirmed, noPasscode, refused }
+
+    /// Covers private browsing and puts away what was open over it.
+    ///
+    /// A half-typed address belongs to the private session. It must not wait there for the next space.
+    func lockPrivate() {
+        privateLocked = true
+        hasNoPasscode = false
+        guard browser.space.isPrivate else { return }
+        isClosingAll = false
+        finishReveal()
+        sheet = nil
+        game = nil
+        toast = nil
+        if card != .question { card = nil }
+        searchHeight = 0
+    }
+
+    /// Uncovers private browsing after a yes.
+    ///
+    /// Without a passcode the system has nobody to ask. The tabs then wait for a tap by someone who read why.
+    ///
+    /// - Parameters:
+    ///   - result: The system’s answer.
+    ///   - byHand: Whether a person tapped the button.
+    func unlockPrivate(_ result: Unlock, byHand: Bool) {
+        switch result {
+        case .confirmed: endLock()
+        case .noPasscode: if byHand, hasNoPasscode { endLock() } else { hasNoPasscode = true }
+        case .refused: hasNoPasscode = false
+        }
+    }
+
+    /// Lifts the lock once nothing private is left behind it.
+    func endLock() {
+        privateLocked = false
+        hasNoPasscode = false
+    }
 
     // MARK: The finger
 
@@ -144,6 +191,24 @@ import SwiftUI
     var hasCopiedSite = false
     /// Looks at the clipboard once.
     @ObservationIgnored var clipboardCheck: Task<Void, Never>?
+    /// The drop that was let go.
+    ///
+    /// It flies back into the bar.
+    var flying: Flight?
+
+    /// A drop on its way home.
+    struct Flight: Equatable {
+        /// Tells one from the next.
+        let id = UUID()
+        /// Where it is.
+        var frame: DropFrame
+        /// Its picture, by its system name.
+        let symbol: String
+        /// The selected space's letter or emoji, in place of the fallback symbol.
+        let letter: String?
+        /// The color of the space.
+        let color: Color
+    }
 
     // MARK: The bar
 
@@ -151,16 +216,23 @@ import SwiftUI
     var isBarHidden = false
     /// A short message in the main button.
     var toast: String?
-    /// The page of the app that a tap on the message opens, such as Downloads.
-    var toastSheet: StageSheet?
     /// What the main button has grown into.
     var card: StageCard?
     /// The height that a card’s own content asked for.
     var cardHeight: CGFloat = 220
+    /// The tabs that Close all tabs asks about.
+    ///
+    /// The answer counts for these only. A link can bring another space to the screen while the question waits.
+    private(set) var closingAll: TabsModel?
     /// Whether Close all tabs waits for a yes.
-    var isClosingAll = false
+    var isClosingAll: Bool {
+        get { closingAll != nil && closingAll === browser.tabs }
+        set { closingAll = newValue ? browser.tabs : nil }
+    }
     /// A page of the app over everything, such as the history.
     var sheet: StageSheet?
+    /// The feather game over everything, and whether it is kept.
+    var game: GameMode?
     /// How far the page scrolled in one direction.
     @ObservationIgnored var scrollRun: CGFloat = 0
     /// The bar was brought back by hand, so a page that is still coasting doesn’t hide it again.
@@ -207,6 +279,8 @@ import SwiftUI
     var edge: EdgePull?
     /// The circle that opens into the next page.
     var reveal: Reveal?
+    /// Waits for the next page before the circle opens.
+    @ObservationIgnored var revealWait: Task<Void, Never>?
     /// How far the circle is open.
     var revealRadius: CGFloat = 0
     /// Where the page was last touched.
@@ -289,10 +363,16 @@ import SwiftUI
 /// What the main button grows into.
 enum StageCard: Hashable { case search, site, more, question, layout, size, pin(UUID) }
 
+/// Settings destinations that can also open directly from the iPad menu bar.
+enum SettingsPage: Hashable {
+    /// Space permissions or the rules for incoming links.
+    case permissions, links
+}
+
 /// A page of the app that needs the whole screen.
 enum StageSheet: Identifiable, Hashable {
     /// The pages.
-    case downloads, history, bookmarks, archive, spaces, settings, share(URL)
+    case downloads, history, bookmarks, archive, spaces, settings, setting(SettingsPage), share(URL)
 
     /// The page itself.
     var id: Self { self }

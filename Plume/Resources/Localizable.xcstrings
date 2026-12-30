@@ -1,6 +1,905 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "" : {
+      "shouldTranslate" : false
+    },
+    "A link rule opens it in that space. Your call ends when this window changes spaces." : {
+      "comment" : "Explains why opening a link would end a call.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Una regla de enlaces lo abre en ese espacio. Tu llamada termina cuando esta ventana cambia de espacio."
+          }
+        }
+      }
+    },
+    "A user script can read and change everything on the sites this extension reaches, including passwords you type and pages where you’re signed in. The Chrome Web Store doesn’t check these scripts. Add only scripts you trust. Open Chromium pages reload now, so finish forms and calls first." : {
+      "comment" : "Warning before allowing user scripts.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un script de usuario puede leer y cambiar todo en los sitios a los que llega esta extensión, incluidas las contraseñas que escribas y las páginas donde hayas iniciado sesión. Chrome Web Store no revisa estos scripts. Añade solo los que te den confianza. Las páginas abiertas de Chromium se recargarán ahora, así que termina antes formularios y llamadas."
+          }
+        }
+      }
+    },
+    "Add HTTP exception in %@?" : {
+      "comment" : "Alert title with the name of a space.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Agregar excepción HTTP en %@?"
+          }
+        }
+      }
+    },
+    "Added %lld rules." : {
+      "comment" : "Feedback after adding proxy rules.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Added %lld rule."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Added %lld rules."
+                }
+              }
+            }
+          }
+        },
+        "es" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Se agregó %lld regla."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Se agregaron %lld reglas."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Added %lld rules. Skipped: %@" : {
+      "comment" : "Feedback when some proxy rules were skipped.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Added %1$lld rule. Skipped: %2$@"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Added %1$lld rules. Skipped: %2$@"
+                }
+              }
+            }
+          }
+        },
+        "es" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Se agregó %1$lld regla. Omitidas: %2$@"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Se agregaron %1$lld reglas. Omitidas: %2$@"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Allow Local Network for Plume in System Settings" : {
+      "comment" : "Result of testing a proxy server that macOS blocked.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Permite Red local para Plume en Ajustes del Sistema"
+          }
+        }
+      }
+    },
+    "Backup operation completed. Saved windows left out because they belong to no open space: %lld" : {
+      "comment" : "Terminal message after an export. The number counts saved windows that no space lists.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copia de seguridad completada. Ventanas guardadas omitidas porque no pertenecen a ningún espacio abierto: %lld"
+          }
+        }
+      }
+    },
+    "Choose an action" : {
+      "comment" : "Shown for a new proxy rule after its server was removed.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elige una acción"
+          }
+        }
+      }
+    },
+    "Chromium didn’t confirm that it received the list. Plume offers it again when Chromium next starts." : {
+      "comment" : "State of Chromium’s security list.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chromium no confirmó que recibió la lista. Plume se la ofrece de nuevo cuando Chromium vuelva a iniciarse."
+          }
+        }
+      }
+    },
+    "Couldn’t keep Plume’s sealed files out of this device’s backup. Close and open Plume to try again." : {
+      "comment" : "Notice on iPhone and iPad when the system refused to leave the app’s encrypted files out of backups.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudieron excluir los archivos cifrados de Plume de la copia de seguridad. Cierra y abre Plume para intentarlo de nuevo."
+          }
+        }
+      }
+    },
+    "Couldn’t remove a permission from storage. Plume no longer uses it. Try again." : {
+      "comment" : "Settings, remembered local files, after a failed removal.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudo borrar un permiso del almacenamiento. Plume ya no lo usa. Inténtalo de nuevo."
+          }
+        }
+      }
+    },
+    "Couldn’t save the last choice. That file opens restricted." : {
+      "comment" : "Settings, remembered local files, after a failed save.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudo guardar la última opción. Ese archivo se abre con restricciones."
+          }
+        }
+      }
+    },
+    "Couldn’t save this permission. Try again or allow once." : {
+      "comment" : "Local file permission sheet after a failed save.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudo guardar este permiso. Inténtalo de nuevo o permite una vez."
+          }
+        }
+      }
+    },
+    "Couldn’t save to Files. Plume kept the file here." : {
+      "comment" : "Download row and notice on iPhone and iPad when the finished file could not be copied to the Files folder.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudo guardar en Archivos. Plume conservó el archivo aquí."
+          }
+        }
+      }
+    },
+    "Couldn’t save to the chosen folder. Plume kept the file." : {
+      "comment" : "Download row and notice on the Mac when the finished file could not be copied to the chosen folder.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudo guardar en la carpeta elegida. Plume conservó el archivo."
+          }
+        }
+      }
+    },
+    "Couldn’t save to the chosen place. Plume kept this file and the earlier one." : {
+      "comment" : "Download row when a file with the same name could not be replaced. Both files still exist.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudo guardar en el lugar elegido. Plume conservó este archivo y el anterior."
+          }
+        }
+      }
+    },
+    "Data cleared, but a saved choice for this site may remain. Try again." : {
+      "comment" : "Result of Forget Site when one of its choices could not be removed.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Datos borrados, pero puede quedar una opción guardada de este sitio. Inténtalo de nuevo."
+          }
+        }
+      }
+    },
+    "Don’t open" : {
+      "comment" : "Alert button that ignores a link from another app.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No abrir"
+          }
+        }
+      }
+    },
+    "Edit %@" : {
+      "comment" : "VoiceOver name of the pencil beside a space. The placeholder is the name of the space.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Editar %@"
+          }
+        }
+      }
+    },
+    "End call and open" : {
+      "comment" : "Alert button that ends a call and opens a link.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Terminar llamada y abrir"
+          }
+        }
+      }
+    },
+    "Fingerprint ends in %@" : {
+      "comment" : "Tells apart two work certificates with the same name. The value is the end of a certificate’s digest.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La huella termina en %@"
+          }
+        }
+      }
+    },
+    "It happened twice in a row. Your tabs are still here, and each one waits until you open it." : {
+      "comment" : "Alert message at launch on iPhone and iPad.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ocurrió dos veces seguidas. Tus pestañas siguen aquí y cada una espera a que la abras."
+          }
+        }
+      }
+    },
+    "It keeps what it saved. Open Chromium pages reload now, so finish forms and calls first." : {
+      "comment" : "Before turning off a Chrome extension.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conserva lo que guardó. Las páginas abiertas de Chromium se recargarán ahora, así que termina antes formularios y llamadas."
+          }
+        }
+      }
+    },
+    "It stopped again. Close this tab, or continue in a new one." : {
+      "comment" : "Explanation after a second stop. No further retry is offered.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se detuvo otra vez. Cierra esta pestaña o continúa en una nueva."
+          }
+        }
+      }
+    },
+    "It works in Chromium tabs in every space, never in private windows or WebKit tabs. Open Chromium pages reload now, so finish forms and calls first." : {
+      "comment" : "Review of a Chrome extension’s access.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Funciona en las pestañas de Chromium de todos los espacios, nunca en ventanas privadas ni en pestañas de WebKit. Las páginas de Chromium abiertas se recargan ahora, así que termina antes formularios y llamadas."
+          }
+        }
+      }
+    },
+    "New best: %lld" : {
+      "comment" : "A lost feather game with the highest score so far.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nuevo récord: %lld"
+          }
+        }
+      }
+    },
+    "New in this version:" : {
+      "comment" : "Introduces only the access that a newer version of a Chrome extension adds.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nuevo en esta versión:"
+          }
+        }
+      }
+    },
+    "No longer used" : {
+      "comment" : "Marks a removed file permission that is still in storage.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ya no se usa"
+          }
+        }
+      }
+    },
+    "No newer version confirmed" : {
+      "comment" : "About window, when the signed update information is too old.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se confirmó una versión más nueva"
+          }
+        }
+      }
+    },
+    "None of them run until you decide. The file stays as it is." : {
+      "comment" : "The list of Chrome extensions can’t be read.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ninguna funciona hasta que decidas. El archivo se queda como está."
+          }
+        }
+      }
+    },
+    "Not chosen" : {
+      "comment" : "Value of the default search engine menu while the saved choice can’t be read.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sin elegir"
+          }
+        }
+      }
+    },
+    "Not tested · Kill switch" : {
+      "comment" : "Result of testing a proxy server while the kill switch is on.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sin probar · Corte armado"
+          }
+        }
+      }
+    },
+    "Off. Plume hasn’t finished removing it. Choose Remove again." : {
+      "comment" : "A Chrome extension whose removal didn’t complete.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Desactivada. Plume no ha terminado de eliminarla. Elige Eliminar otra vez."
+          }
+        }
+      }
+    },
+    "Open Chromium pages reload now, so finish forms and calls first." : {
+      "comment" : "Before restarting Chromium.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Las páginas abiertas de Chromium se recargarán ahora, así que termina antes formularios y llamadas."
+          }
+        }
+      }
+    },
+    "Open this link in %@?" : {
+      "comment" : "Alert title. A link from another app belongs to another space, and changing spaces ends a call.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Abrir este enlace en %@?"
+          }
+        }
+      }
+    },
+    "Pages of pinned sites" : {
+      "comment" : "VoiceOver name of the dots below the pinned sites on iPhone and iPad. Its value is the page, such as 2 of 4.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Páginas de sitios fijados"
+          }
+        }
+      }
+    },
+    "Plume can run up to 256 Chrome extensions. Turn one off or remove one first." : {
+      "comment" : "A Chrome extension wasn’t added or turned on.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plume puede usar hasta 256 extensiones de Chrome. Desactiva o elimina una primero."
+          }
+        }
+      }
+    },
+    "Plume can’t read its list of Chrome extensions" : {
+      "comment" : "Title of a notice in Settings.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plume no puede leer su lista de extensiones de Chrome"
+          }
+        }
+      }
+    },
+    "Plume can’t read the search engine you chose, so it didn’t search. You can change this later in Settings." : {
+      "comment" : "Explains the question about the search engine.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plume no puede leer el buscador que elegiste, así que no buscó. Puedes cambiarlo después en Ajustes."
+          }
+        }
+      }
+    },
+    "Plume can’t read the search engine you chose. Choose one to search again." : {
+      "comment" : "Note in Settings above the search engines.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plume no puede leer el buscador que elegiste. Elige uno para volver a buscar."
+          }
+        }
+      }
+    },
+    "Plume can’t read them, so links already open in the current space. You can add rules again." : {
+      "comment" : "Explains what removing unreadable link rules means.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plume no puede leerlas, así que los enlaces ya se abren en el espacio actual. Puedes volver a añadir reglas."
+          }
+        }
+      }
+    },
+    "Plume couldn’t save a change" : {
+      "comment" : "Title of a notice in Settings.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plume no pudo guardar un cambio"
+          }
+        }
+      }
+    },
+    "Plume hasn’t finished removing it" : {
+      "comment" : "The visible store page’s extension waits for its removal.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plume no ha terminado de eliminarla"
+          }
+        }
+      }
+    },
+    "Plume sets the old file aside and doesn’t delete it. Add your extensions again from the store." : {
+      "comment" : "Explains starting again with Chrome extensions.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plume aparta el archivo antiguo y no lo borra. Vuelve a añadir tus extensiones desde la tienda."
+          }
+        }
+      }
+    },
+    "Plume stopped while opening your last page." : {
+      "comment" : "Alert title at launch on iPhone and iPad.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plume se detuvo al abrir tu última página."
+          }
+        }
+      }
+    },
+    "Remove all link rules on this device?" : {
+      "comment" : "Title of the question before unreadable link rules are removed.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Eliminar todas las reglas de enlaces de este dispositivo?"
+          }
+        }
+      }
+    },
+    "Remove Incomplete File" : {
+      "comment" : "Menu item that tries again to delete the partial file of a stopped download.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eliminar archivo incompleto"
+          }
+        }
+      }
+    },
+    "Remove rules" : {
+      "comment" : "Confirms the removal of unreadable link rules.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eliminar reglas"
+          }
+        }
+      }
+    },
+    "Remove unreadable rules…" : {
+      "comment" : "Button that asks before removing link rules this device can’t open.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eliminar reglas ilegibles…"
+          }
+        }
+      }
+    },
+    "Retry with hardened browsing" : {
+      "comment" : "Button that opens a stopped page again with the Hardened browsing setting on for its site.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reintentar con navegación reforzada"
+          }
+        }
+      }
+    },
+    "Review saved tabs" : {
+      "comment" : "Alert button at launch. Shows all tabs without loading them.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Revisar las pestañas guardadas"
+          }
+        }
+      }
+    },
+    "Review Update…" : {
+      "comment" : "Downloads a newer version of a Chrome extension that asks for more access, to show what it adds.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Revisar actualización…"
+          }
+        }
+      }
+    },
+    "Show Earlier File in Finder" : {
+      "comment" : "Menu item that selects the file a failed replacement moved aside.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostrar archivo anterior en Finder"
+          }
+        }
+      }
+    },
+    "Some settings of a deleted space are still on this device. Plume removes them when it opens again." : {
+      "comment" : "Note in the list of spaces after a deletion that could not be completed.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Algunos ajustes de un espacio eliminado siguen en este dispositivo. Plume los eliminará cuando se abra de nuevo."
+          }
+        }
+      }
+    },
+    "Start over" : {
+      "comment" : "Begins a new feather game instead of the waiting one.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Empezar de nuevo"
+          }
+        }
+      }
+    },
+    "Start Over" : {
+      "comment" : "Sets an unreadable list of Chrome extensions aside.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Empezar de nuevo"
+          }
+        }
+      }
+    },
+    "Start Over…" : {
+      "comment" : "Asks before setting an unreadable list of Chrome extensions aside.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Empezar de nuevo…"
+          }
+        }
+      }
+    },
+    "Start with a new tab" : {
+      "comment" : "Alert button at launch. Nothing saved loads.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Empezar con una pestaña nueva"
+          }
+        }
+      }
+    },
+    "Start with an empty list?" : {
+      "comment" : "Question before setting an unreadable list of Chrome extensions aside.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Empezar con una lista vacía?"
+          }
+        }
+      }
+    },
+    "That didn’t work. Check the free space on this Mac and try again." : {
+      "comment" : "A repeated attempt to save the list of Chrome extensions failed.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No funcionó. Comprueba el espacio libre de este Mac e inténtalo de nuevo."
+          }
+        }
+      }
+    },
+    "The Chrome Web Store withdrew an extension. It is off and stays off, but the saved list doesn’t say so yet." : {
+      "comment" : "A refusal of a Chrome extension that isn’t in the saved list.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chrome Web Store retiró una extensión. Está desactivada y seguirá así, pero la lista guardada aún no lo dice."
+          }
+        }
+      }
+    },
+    "The version you’re using has a serious security problem that this update fixes." : {
+      "comment" : "About window.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La versión que usas tiene un problema de seguridad grave que esta actualización corrige."
+          }
+        }
+      }
+    },
+    "These choices belong to %@. Private tabs never save any." : {
+      "comment" : "Site permissions opened from a private window. The placeholder is the name of the ordinary space.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Estas opciones son de %@. Las pestañas privadas nunca guardan ninguna."
+          }
+        }
+      }
+    },
+    "This deletes the extension and everything it saved, in every space. Open Chromium pages reload now, so finish forms and calls first." : {
+      "comment" : "Asks before removing a Chrome extension.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se borrará la extensión y todo lo que guardó, en todos los espacios. Las páginas de Chromium abiertas se recargan ahora, así que termina antes formularios y llamadas."
+          }
+        }
+      }
+    },
+    "This device can’t draw it right now." : {
+      "comment" : "Explains why the feather game can’t start.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este dispositivo no puede dibujarlo en este momento."
+          }
+        }
+      }
+    },
+    "This device has no passcode, so Plume can’t check who is there. Anyone holding it can show these tabs." : {
+      "comment" : "Shown over locked private tabs on a device without a passcode.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este dispositivo no tiene código, así que Plume no puede comprobar quién está ahí. Cualquiera que lo tenga en la mano puede mostrar estas pestañas."
+          }
+        }
+      }
+    },
+    "This page stopped unexpectedly." : {
+      "comment" : "Heading of the page shown when a website's process ended.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esta página se detuvo de forma inesperada."
+          }
+        }
+      }
+    },
+    "Unreachable" : {
+      "comment" : "Result of testing a proxy server.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sin respuesta"
+          }
+        }
+      }
+    },
+    "Update Extension" : {
+      "comment" : "Button that agrees to a newer version of a Chrome extension with more access.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Actualizar extensión"
+          }
+        }
+      }
+    },
+    "Update “%@”?" : {
+      "comment" : "Title of the review of a newer version of a Chrome extension.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Actualizar “%@”?"
+          }
+        }
+      }
+    },
+    "Version %@. A newer one asks for more access." : {
+      "comment" : "The value is the installed version of a Chrome extension.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Versión %@. Una más nueva pide más acceso."
+          }
+        }
+      }
+    },
+    "Which search engine should Plume use?" : {
+      "comment" : "Title of the question after someone searched while the saved search engine can’t be read.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Qué buscador debe usar Plume?"
+          }
+        }
+      }
+    },
+    "You can close this tab or try opening the page again." : {
+      "comment" : "Explanation under the heading of a stopped page.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Puedes cerrar esta pestaña o intentar abrir la página de nuevo."
+          }
+        }
+      }
+    },
+    "You can close this tab or try opening the page with extra protection." : {
+      "comment" : "Explanation under the heading. The button next to it retries with hardened browsing.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Puedes cerrar esta pestaña o intentar abrir la página con protección adicional."
+          }
+        }
+      }
+    },
+    "Your proxy rules changed during the download, so Plume stopped it. Try again." : {
+      "comment" : "A Chrome extension wasn’t added.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tus reglas de proxy cambiaron durante la descarga, así que Plume la detuvo. Inténtalo de nuevo."
+          }
+        }
+      }
+    },
+    "Your scripts stay saved in the extension but no longer run. Open Chromium pages reload now, so finish forms and calls first." : {
+      "comment" : "Before stopping user scripts.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tus scripts siguen guardados en la extensión, pero dejan de ejecutarse. Las páginas abiertas de Chromium se recargarán ahora, así que termina antes formularios y llamadas."
+          }
+        }
+      }
+    },
     "“%@” on" : {
       "comment" : "Switch that turns a Chrome extension on.",
       "localizations" : {
@@ -8,6 +907,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "“%@” activada"
+          }
+        }
+      }
+    },
+    "“%@” saved" : {
+      "comment" : "VoiceOver announcement. The value is a file name.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” guardado"
           }
         }
       }
@@ -22,6 +932,21 @@
           }
         }
       }
+    },
+    "“%@” wasn’t saved" : {
+      "comment" : "VoiceOver announcement. The value is a file name.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” no se guardó"
+          }
+        }
+      }
+    },
+    "%@, %@" : {
+      "comment" : "VoiceOver value of the download button: the file name, then its state.",
+      "shouldTranslate" : false
     },
     "%@ · Plume PID %@" : {
       "comment" : "Local MCP assistant controls and setup.",
@@ -57,6 +982,7 @@
       }
     },
     "%@, Asleep" : {
+      "comment" : "VoiceOver, a tab’s name and state. The tab is loaded again when it is chosen.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -67,6 +993,7 @@
       }
     },
     "%@, Closed" : {
+      "comment" : "VoiceOver, a pinned site’s name and state. Its page is not open.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -139,6 +1066,58 @@
         }
       }
     },
+    "%lld feathers are waiting." : {
+      "comment" : "A paused feather game. The number is the size of the flock.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld feather is waiting."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld feathers are waiting."
+                }
+              }
+            }
+          }
+        },
+        "es" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld pluma te espera."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld plumas te esperan."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld files" : {
+      "comment" : "Title of the notice for several downloads. Always more than one.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld archivos"
+          }
+        }
+      }
+    },
     "%lld matching tabs · Use ↑ and ↓ to browse" : {
       "comment" : "Recent tabs and local text search in the current window.",
       "localizations" : {
@@ -146,6 +1125,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%lld pestañas con coincidencias · Usa ↑ y ↓ para explorar"
+          }
+        }
+      }
+    },
+    "%lld more…" : {
+      "comment" : "Countdown while someone taps the version in Settings. The number is the taps that are left.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld más…"
           }
         }
       }
@@ -173,8 +1163,9 @@
       }
     },
     "A new field guide is ready." : {
-      "comment" : "Offline Debug screen gallery.",
-      "extractionState" : "stale",
+      "comment" : "Offline Debug screen gallery on Mac.",
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -191,17 +1182,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Una ruta que usa un proxy envía todo su sitio web por ese proxy. Una ruta bloqueada bloquea solo esa ruta."
-          }
-        }
-      }
-    },
-    "A user script can read and change everything on the sites this extension reaches, including passwords you type and pages where you’re signed in. The Chrome Web Store doesn’t check these scripts. Add only scripts you trust. Open Chromium pages reload now." : {
-      "comment" : "Warning before allowing user scripts.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Un script de usuario puede leer y cambiar todo en los sitios a los que llega esta extensión, incluidas las contraseñas que escribas y las páginas donde hayas iniciado sesión. Chrome Web Store no revisa estos scripts. Añade solo los que te den confianza. Las páginas abiertas de Chromium se recargarán ahora."
           }
         }
       }
@@ -251,6 +1231,7 @@
       }
     },
     "Across Plume" : {
+      "comment" : "Heading. Rules that apply to the whole app, not to one space.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -283,8 +1264,9 @@
       }
     },
     "Active camera" : {
-      "comment" : "Example in the offline Debug gallery.",
-      "extractionState" : "stale",
+      "comment" : "Offline Debug screen gallery on Mac.",
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -317,8 +1299,14 @@
       }
     },
     "Actual Size (%lld%%)" : {
-      "comment" : "Current layout percentage before reset.",
+      "comment" : "View menu command to reset zoom. The integer is the current zoom percentage.",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Actual Size (%lld percent)"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -460,6 +1448,7 @@
       }
     },
     "Add Search Engine…" : {
+      "comment" : "Settings, search engines.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -536,39 +1525,12 @@
       }
     },
     "Add your Safe Browsing key in Privacy." : {
+      "comment" : "State of the Safe Browsing check of a page.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Añade tu clave de Navegación segura en Privacidad."
-          }
-        }
-      }
-    },
-    "Added %lld rule(s)." : {
-      "comment" : "Feedback after adding proxy rules.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Se agregaron %lld regla(s)."
-          }
-        }
-      }
-    },
-    "Added %lld rule(s). Skipped: %@" : {
-      "comment" : "Feedback when some proxy rules were skipped.",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Added %1$lld rule(s). Skipped: %2$@"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Se agregaron %lld regla(s). Omitidas: %@"
           }
         }
       }
@@ -596,6 +1558,7 @@
       }
     },
     "additional content" : {
+      "comment" : "VoiceOver, name of a part of a website: beside the main content. Lowercase.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -628,6 +1591,7 @@
       }
     },
     "Advisory provided by Google" : {
+      "comment" : "The page that replaces a website Plume stopped or could not open.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -638,6 +1602,7 @@
       }
     },
     "All Chromium sites in %@ will sign out and lose saved website data. WebKit, bookmarks, history and files stay." : {
+      "comment" : "Settings, Chromium engine.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -648,7 +1613,9 @@
       }
     },
     "All drawings" : {
-      "comment" : "Name of an example in the Debug window of test screens.",
+      "comment" : "Offline Debug screen gallery on Mac.",
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -670,6 +1637,7 @@
       }
     },
     "All spaces" : {
+      "comment" : "Heading. Rules for every space together.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -779,6 +1747,7 @@
       }
     },
     "Allow automatic browsing" : {
+      "comment" : "Question before an assistant may browse.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -789,6 +1758,7 @@
       }
     },
     "Allow autoplay" : {
+      "comment" : "Site information, autoplay.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -799,6 +1769,7 @@
       }
     },
     "Allow browsing and JavaScript" : {
+      "comment" : "Question before an assistant may browse.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -853,6 +1824,7 @@
       }
     },
     "Allow internet access" : {
+      "comment" : "Question about the access of a local HTML file.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -929,6 +1901,7 @@
       }
     },
     "Allow Once" : {
+      "comment" : "Button. Gives a local HTML file its access until its tab closes.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -945,30 +1918,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Permitir ventanas emergentes en esta pestaña"
-          }
-        }
-      }
-    },
-    "Allow scripts on all WebKit sites until you end this session. Scripts can send network requests." : {
-      "comment" : "Local assistant controls and review.",
-      "extractionState" : "stale",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Permite scripts en todos los sitios de WebKit hasta que cierres esta sesión. Los scripts pueden enviar solicitudes de red."
-          }
-        }
-      }
-    },
-    "Allow session" : {
-      "comment" : "Local assistant controls and review.",
-      "extractionState" : "stale",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Permitir sesión"
           }
         }
       }
@@ -1084,8 +2033,9 @@
       }
     },
     "Appearance" : {
-      "comment" : "Offline Debug screen gallery.",
-      "extractionState" : "stale",
+      "comment" : "Offline Debug screen gallery on Mac.",
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -1096,6 +2046,7 @@
       }
     },
     "Apple manages iCloud encryption and recovery. With Advanced Data Protection, only trusted devices hold the keys for this collection. Keep your recovery method up to date." : {
+      "comment" : "Settings, iCloud sync.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -1106,6 +2057,7 @@
       }
     },
     "Apple may see your network address. The kill switch still pauses sync." : {
+      "comment" : "Settings, Proxy.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -1127,6 +2079,7 @@
       }
     },
     "Applies to all ordinary spaces. Restore tabs from Library → Archived tabs." : {
+      "comment" : "Settings.",
       "localizations" : {
         "en" : {
           "variations" : {
@@ -1201,11 +2154,23 @@
       }
     },
     "Approve a new visit to resume. Session scripts are off." : {
+      "comment" : "Window an assistant browses in.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Aprueba una nueva visita para reanudar. Los scripts de sesión están desactivados."
+          }
+        }
+      }
+    },
+    "Apps, installers and scripts still ask." : {
+      "comment" : "Note below the switch Save files without asking.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Las apps, los instaladores y los scripts siguen preguntando."
           }
         }
       }
@@ -1244,23 +2209,12 @@
       }
     },
     "article" : {
+      "comment" : "VoiceOver, name of a part of a website. Lowercase, it follows other words.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "artículo"
-          }
-        }
-      }
-    },
-    "Ask every time" : {
-      "comment" : "Local assistant controls and review.",
-      "extractionState" : "stale",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Preguntar siempre"
           }
         }
       }
@@ -1309,18 +2263,6 @@
         }
       }
     },
-    "Asleep" : {
-      "comment" : "A background tab waiting to reload.",
-      "extractionState" : "stale",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "En reposo"
-          }
-        }
-      }
-    },
     "Authenticated" : {
       "comment" : "Accessibility label for a proxy server with stored Keychain credentials.",
       "localizations" : {
@@ -1355,6 +2297,7 @@
       }
     },
     "Automatic reading" : {
+      "comment" : "Controls of the window an assistant browses in.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -1365,6 +2308,7 @@
       }
     },
     "Automatic route" : {
+      "comment" : "Choice in a menu. Plume picks the way by the other rules.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -1386,6 +2330,7 @@
       }
     },
     "Autoplay is off for all sites." : {
+      "comment" : "Settings, saved choices for sites.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -1396,6 +2341,7 @@
       }
     },
     "Autoplay is unavailable on this Mac." : {
+      "comment" : "Site information, autoplay.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -1407,7 +2353,8 @@
     },
     "Available in Release" : {
       "comment" : "Debug does not register schemes",
-      "extractionState" : "stale",
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -1430,7 +2377,8 @@
     },
     "Back after a failure" : {
       "comment" : "Example in the offline Debug gallery.",
-      "extractionState" : "stale",
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -1474,11 +2422,23 @@
       }
     },
     "banner" : {
+      "comment" : "VoiceOver, name of a part of a website: the header at the top, not an advertisement. Lowercase.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "encabezado"
+          }
+        }
+      }
+    },
+    "Best %lld" : {
+      "comment" : "The highest score so far, under the current one in the feather game.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Récord %lld"
           }
         }
       }
@@ -1539,6 +2499,7 @@
       }
     },
     "Block third-party cookies in Chromium" : {
+      "comment" : "Settings, Chromium engine.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -1637,6 +2598,7 @@
       }
     },
     "Both engines pause calls when they can’t verify the proxy route. Changing protection can close active pages. Save edits first." : {
+      "comment" : "Settings, Proxy.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -1670,6 +2632,7 @@
       }
     },
     "Browser" : {
+      "comment" : "Noun. A group in the privacy settings: choices of the app itself.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -1690,12 +2653,37 @@
         }
       }
     },
+    "Browser Settings…" : {
+      "comment" : "Keyboard menu command on iPad.",
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ajustes del navegador…"
+          }
+        }
+      }
+    },
     "Browsing paused" : {
+      "comment" : "Window an assistant browses in.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Navegación en pausa"
+          }
+        }
+      }
+    },
+    "Brush" : {
+      "comment" : "Tool in the feather game. Its paint slows the ink.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pincel"
           }
         }
       }
@@ -1723,6 +2711,7 @@
       }
     },
     "Calls and screen sharing" : {
+      "comment" : "Settings, Proxy.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -1733,6 +2722,7 @@
       }
     },
     "Calls are paused because Plume can’t verify the WebRTC route." : {
+      "comment" : "Site information, proxy.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -1743,6 +2733,7 @@
       }
     },
     "Calls are paused by your proxy settings." : {
+      "comment" : "Site information, proxy.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -1786,6 +2777,7 @@
       }
     },
     "Camera blocked by macOS" : {
+      "comment" : "Site information. The system does not let Plume use the camera, whatever the site was allowed. Other words on iPhone and iPad.",
       "localizations" : {
         "en" : {
           "variations" : {
@@ -1927,7 +2919,8 @@
     },
     "Capture stopped" : {
       "comment" : "Device capture recovery.",
-      "extractionState" : "stale",
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -1983,7 +2976,8 @@
     },
     "Certificate rejected" : {
       "comment" : "Example in the offline Debug gallery.",
-      "extractionState" : "stale",
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -2016,6 +3010,7 @@
       }
     },
     "Changes apply to new pages. Temporary sign-ins end when the engine closes. Switching back restores saved data. Private windows block third-party cookies." : {
+      "comment" : "Settings, Chromium engine.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -2060,7 +3055,8 @@
     },
     "Check Camera in System Settings under Privacy & Security." : {
       "comment" : "Offline Debug screen gallery.",
-      "extractionState" : "stale",
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -2082,6 +3078,7 @@
       }
     },
     "Check removal" : {
+      "comment" : "Button. Checks again whether Chromium deleted its data.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -2136,6 +3133,7 @@
       }
     },
     "Check This Page" : {
+      "comment" : "Main window.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -2168,6 +3166,7 @@
       }
     },
     "Check your original iCloud account." : {
+      "comment" : "Settings, iCloud sync.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -2178,6 +3177,7 @@
       }
     },
     "Checking file" : {
+      "comment" : "State of a finished download while Plume verifies it.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -2210,6 +3210,7 @@
       }
     },
     "Checking with Google…" : {
+      "comment" : "Main window.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -2253,6 +3254,7 @@
       }
     },
     "Choose a PNG, JPEG or HEIC image up to 8 MB." : {
+      "comment" : "Editing a pinned site.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -2263,6 +3265,7 @@
       }
     },
     "Choose asset folder…" : {
+      "comment" : "Main window.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -2284,6 +3287,7 @@
       }
     },
     "Choose Image…" : {
+      "comment" : "Editing a pinned site.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -2305,6 +3309,7 @@
       }
     },
     "Choose project folder…" : {
+      "comment" : "Question about the access of a local HTML file.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -2315,6 +3320,7 @@
       }
     },
     "Choose the folder that contains this HTML file." : {
+      "comment" : "Question about the access of a local HTML file.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -2358,6 +3364,7 @@
       }
     },
     "Chromium could not confirm removal." : {
+      "comment" : "Site information, privacy.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -2599,6 +3606,7 @@
       }
     },
     "Clear WebKit site data…" : {
+      "comment" : "Site information, privacy.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -3180,7 +4188,8 @@
     },
     "Couldn’t open the tab in this space." : {
       "comment" : "Native temporary link preview and mini window.",
-      "extractionState" : "stale",
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -3191,6 +4200,7 @@
       }
     },
     "Couldn’t open this HTML file" : {
+      "comment" : "Question about the access of a local HTML file.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -3212,6 +4222,7 @@
       }
     },
     "Couldn’t reach Google Safe Browsing." : {
+      "comment" : "State of the Safe Browsing check of a page.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -3244,6 +4255,7 @@
       }
     },
     "Couldn’t save autoplay. Check this setting before quitting." : {
+      "comment" : "Site information, autoplay.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -3439,6 +4451,7 @@
       }
     },
     "Couldn’t sync. Try again in a moment." : {
+      "comment" : "Settings, iCloud sync.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -3449,6 +4462,7 @@
       }
     },
     "Couldn’t sync. Try again when online." : {
+      "comment" : "Settings, iCloud sync.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -3459,6 +4473,7 @@
       }
     },
     "Couldn’t update HTTP exceptions. Check site controls before trying again." : {
+      "comment" : "Warning before a site without encryption.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -3469,6 +4484,7 @@
       }
     },
     "Couldn’t update HTTP exceptions. No exceptions will be used until this is resolved." : {
+      "comment" : "Site information, privacy.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -3479,6 +4495,7 @@
       }
     },
     "Couldn’t verify Google’s response." : {
+      "comment" : "State of the Safe Browsing check of a page.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -3511,6 +4528,7 @@
       }
     },
     "Couldn’t verify this permission. Choose the folder again or allow once." : {
+      "comment" : "Question about the access of a local HTML file.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -3575,17 +4593,6 @@
         }
       }
     },
-    "Current space" : {
-      "comment" : "VoiceOver value of the space in use.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Espacio actual"
-          }
-        }
-      }
-    },
     "Cut" : {
       "comment" : "Browser engine settings and native page controls.",
       "localizations" : {
@@ -3599,7 +4606,8 @@
     },
     "Dark" : {
       "comment" : "Offline Debug screen gallery.",
-      "extractionState" : "stale",
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -3633,7 +4641,8 @@
     },
     "Debug" : {
       "comment" : "Offline Debug screen gallery.",
-      "extractionState" : "stale",
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -3655,6 +4664,7 @@
       }
     },
     "Default (paused)" : {
+      "comment" : "Choice in a menu. This is the default, and it pauses calls.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -3665,6 +4675,7 @@
       }
     },
     "Default (verified route)" : {
+      "comment" : "Choice in a menu. This is the default, and it allows calls only over the checked proxy.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -3697,6 +4708,7 @@
       }
     },
     "Default search engine" : {
+      "comment" : "Settings, search engines.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -3905,6 +4917,7 @@
       }
     },
     "Disconnect folder" : {
+      "comment" : "Main window.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -3992,6 +5005,7 @@
       }
     },
     "Download Linked File" : {
+      "comment" : "Menu of a link on a page. Saves the file it leads to.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -4034,17 +5048,6 @@
         }
       }
     },
-    "Downloading" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Descargando"
-          }
-        }
-      }
-    },
     "Downloading extension…" : {
       "comment" : "Chrome Web Store installation.",
       "localizations" : {
@@ -4068,11 +5071,23 @@
       }
     },
     "Downloads" : {
+      "comment" : "Noun. Title of a window, a button and a command. Everything that was saved.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Descargas"
+          }
+        }
+      }
+    },
+    "Downloads without asking" : {
+      "comment" : "Heading of the list of sites that may save files.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Descargas sin preguntar"
           }
         }
       }
@@ -4111,6 +5126,7 @@
       }
     },
     "Edit" : {
+      "comment" : "Verb, a button or menu item that changes something, such as a pinned site.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -4143,6 +5159,7 @@
       }
     },
     "Edit Pin" : {
+      "comment" : "Title. Changing a pinned site.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -4153,6 +5170,7 @@
       }
     },
     "Edit Pin…" : {
+      "comment" : "Command. Opens the editor of a pinned site.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -4197,7 +5215,8 @@
     },
     "Embedded site" : {
       "comment" : "Example in the offline Debug gallery.",
-      "extractionState" : "stale",
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -4209,7 +5228,8 @@
     },
     "Empty tab" : {
       "comment" : "Example in the offline Debug gallery.",
-      "extractionState" : "stale",
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -4473,11 +5493,45 @@
       }
     },
     "Failed" : {
+      "comment" : "State of a download that stopped with an error.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Error"
+          }
+        }
+      }
+    },
+    "Failed. Tap to retry" : {
+      "comment" : "Button for a failed download on iPhone and iPad.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Falló. Toca para reintentar"
+          }
+        }
+      }
+    },
+    "Feather game" : {
+      "comment" : "Window title and VoiceOver name of the small game with a flock of feathers.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Juego de las plumas"
+          }
+        }
+      }
+    },
+    "Feathers: %lld. Score: %lld" : {
+      "comment" : "VoiceOver value of the feather game: the size of the flock and the score.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plumas: %1$lld. Puntos: %2$lld"
           }
         }
       }
@@ -4494,11 +5548,23 @@
       }
     },
     "File permissions" : {
+      "comment" : "Title and command. What a local HTML file may read and load.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Permisos de archivos"
+          }
+        }
+      }
+    },
+    "Files saved" : {
+      "comment" : "VoiceOver announcement for several downloads.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Archivos guardados"
           }
         }
       }
@@ -4603,6 +5669,7 @@
       }
     },
     "Finish calls, edits and downloads before reopening this page." : {
+      "comment" : "Question before a Chromium page is opened again in WebKit.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -4635,6 +5702,7 @@
       }
     },
     "Focus tabs" : {
+      "comment" : "Command. Moves the keyboard to the list of tabs.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -4678,6 +5746,7 @@
       }
     },
     "For personal, noncommercial use. Google receives short address hash prefixes and your connection’s IP for eligible HTTPS pages, including in private windows. Checks can miss threats or flag safe sites by mistake." : {
+      "comment" : "Settings, Google Safe Browsing key.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -4703,7 +5772,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "new",
+            "state" : "translated",
             "value" : "Force via %1$@ (%2$@) · Fail-closed"
           }
         },
@@ -4727,6 +5796,7 @@
       }
     },
     "Forget Key" : {
+      "comment" : "Button that confirms. Deletes the saved Safe Browsing key.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -4737,6 +5807,7 @@
       }
     },
     "Forget Key…" : {
+      "comment" : "Button. Asks first, then deletes the saved Safe Browsing key.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -4758,6 +5829,7 @@
       }
     },
     "Forget the Safe Browsing key on this Mac?" : {
+      "comment" : "Settings, Google Safe Browsing key.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -4774,6 +5846,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Adelante"
+          }
+        }
+      }
+    },
+    "Fountain pen" : {
+      "comment" : "Tool in the feather game. Its lances pass through ink.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pluma fuente"
           }
         }
       }
@@ -4812,6 +5895,7 @@
       }
     },
     "General" : {
+      "comment" : "A tab of the Settings window.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -4888,6 +5972,7 @@
       }
     },
     "Google rejected the request. Check the key and Safe Browsing API access." : {
+      "comment" : "State of the Safe Browsing check of a page.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -4898,6 +5983,7 @@
       }
     },
     "Google Safe Browsing" : {
+      "comment" : "Settings, Proxy.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -4908,6 +5994,7 @@
       }
     },
     "Google Safe Browsing in Chromium" : {
+      "comment" : "Settings, Google Safe Browsing key.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -4918,6 +6005,7 @@
       }
     },
     "Google Safe Browsing is temporarily unavailable." : {
+      "comment" : "State of the Safe Browsing check of a page.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -4939,6 +6027,7 @@
       }
     },
     "Google’s Safe Browsing quota was reached. Try again later." : {
+      "comment" : "State of the Safe Browsing check of a page.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -5026,6 +6115,7 @@
       }
     },
     "Hide the gap" : {
+      "comment" : "Command. The space between the two pages of a split view.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -5036,6 +6126,7 @@
       }
     },
     "Hide the gap in split view" : {
+      "comment" : "Settings.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -5090,6 +6181,7 @@
       }
     },
     "HTTP exceptions" : {
+      "comment" : "Site information, privacy.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -5111,6 +6203,7 @@
       }
     },
     "HTTPS didn’t connect. Anyone on the network could read or change this page. Don’t enter passwords or personal information." : {
+      "comment" : "Warning before a site without encryption.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -5132,6 +6225,7 @@
       }
     },
     "HTTPS search URL" : {
+      "comment" : "Settings, search engines.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -5154,7 +6248,8 @@
     },
     "HTTPS upgrade" : {
       "comment" : "Site privacy and data removal.",
-      "extractionState" : "stale",
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -5199,7 +6294,8 @@
     },
     "In Debug, all choices end at quit." : {
       "comment" : "Clarifies the lifetime of settings in the development app.",
-      "extractionState" : "stale",
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -5232,6 +6328,7 @@
       }
     },
     "Includes subfolders and HTML files added later." : {
+      "comment" : "Question about the access of a local HTML file.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -5241,9 +6338,32 @@
         }
       }
     },
+    "Ink cannon" : {
+      "comment" : "Tool in the feather game. Its balls throw the ink back.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cañón de tinta"
+          }
+        }
+      }
+    },
+    "Ink is coming" : {
+      "comment" : "Heading before the first feather game.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se acerca la tinta"
+          }
+        }
+      }
+    },
     "Insecure connection" : {
       "comment" : "Example in the offline Debug gallery.",
-      "extractionState" : "stale",
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -5265,6 +6385,7 @@
       }
     },
     "Internet access" : {
+      "comment" : "What a saved permission allows: the HTML file may load from the internet.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -5318,17 +6439,6 @@
         }
       }
     },
-    "It keeps what it saved. Open Chromium pages reload now, so finish any forms first." : {
-      "comment" : "Before turning off a Chrome extension.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Conserva lo que guardó. Las páginas abiertas de Chromium se recargarán ahora, así que termina antes cualquier formulario."
-          }
-        }
-      }
-    },
     "It needs a newer version of Chromium. Update Plume and try again." : {
       "comment" : "Chrome Web Store installation.",
       "localizations" : {
@@ -5351,17 +6461,6 @@
         }
       }
     },
-    "It stopped responding. Your other tabs are still open. Reload this page when you’re ready." : {
-      "comment" : "Explanation below the playful heading of a browser page.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dejó de responder. Las otras pestañas siguen abiertas. Vuelve a cargar esta página cuando quieras."
-          }
-        }
-      }
-    },
     "It wants to control connections or site settings, which Plume keeps under your control." : {
       "comment" : "Chrome Web Store installation.",
       "localizations" : {
@@ -5380,17 +6479,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Se creó para un sistema de extensiones antiguo que Chrome tampoco ejecuta ya."
-          }
-        }
-      }
-    },
-    "It works in Chromium tabs in every space, never in private windows or WebKit tabs. Open Chromium pages reload now, so finish any forms first." : {
-      "comment" : "Review of a Chrome extension’s access.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Funciona en las pestañas de Chromium de todos los espacios, nunca en ventanas privadas ni en pestañas de WebKit. Las páginas de Chromium abiertas se recargan ahora, así que termina antes cualquier formulario."
           }
         }
       }
@@ -5612,6 +6700,7 @@
       }
     },
     "Key added. Checks start on the next navigation." : {
+      "comment" : "Settings, Google Safe Browsing key.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -5655,6 +6744,7 @@
       }
     },
     "Large" : {
+      "comment" : "Size of the icons on the Shelf.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -5698,11 +6788,25 @@
       }
     },
     "Last synced %@" : {
+      "comment" : "The date and time of the last successful sync.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Última sincronización %@"
+          }
+        }
+      }
+    },
+    "Last tab" : {
+      "comment" : "Keyboard menu command on iPad.",
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Última pestaña"
           }
         }
       }
@@ -5719,6 +6823,7 @@
       }
     },
     "Learn about unsafe sites" : {
+      "comment" : "The page that replaces a website Plume stopped or could not open.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -5785,7 +6890,8 @@
     },
     "Leave warning" : {
       "comment" : "Example in the offline Debug gallery.",
-      "extractionState" : "stale",
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -5840,6 +6946,7 @@
       }
     },
     "Let iCloud use the Mac’s connection" : {
+      "comment" : "Settings, Proxy.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -5895,7 +7002,8 @@
     },
     "Light" : {
       "comment" : "Offline Debug screen gallery.",
-      "extractionState" : "stale",
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -5928,6 +7036,7 @@
       }
     },
     "Links" : {
+      "comment" : "Noun. A tab of the Settings window: which space opens which link.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -5950,7 +7059,8 @@
     },
     "Load failed" : {
       "comment" : "Example in the offline Debug gallery.",
-      "extractionState" : "stale",
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -5962,7 +7072,8 @@
     },
     "Loading" : {
       "comment" : "Example in the offline Debug gallery.",
-      "extractionState" : "stale",
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -5984,6 +7095,7 @@
       }
     },
     "Local HTML" : {
+      "comment" : "In the place of a site’s name, for an HTML file from this device.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -6105,7 +7217,8 @@
     },
     "Long message" : {
       "comment" : "Example in the offline Debug gallery.",
-      "extractionState" : "stale",
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -6117,7 +7230,8 @@
     },
     "Look for the small shorebirds beside the water. " : {
       "comment" : "Offline Debug screen gallery.",
-      "extractionState" : "stale",
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -6173,7 +7287,8 @@
     },
     "Mac permission denied" : {
       "comment" : "Example in the offline Debug gallery.",
-      "extractionState" : "stale",
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -6195,6 +7310,7 @@
       }
     },
     "macOS blocked the camera. In System Settings → Privacy & Security → Camera, allow Plume, then retry the call." : {
+      "comment" : "Notice over a page.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -6205,6 +7321,7 @@
       }
     },
     "macOS blocked the microphone. In System Settings → Privacy & Security → Microphone, allow Plume, then retry the call." : {
+      "comment" : "Notice over a page.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -6215,6 +7332,7 @@
       }
     },
     "macOS blocked your location. In System Settings → Privacy & Security → Location Services, allow Plume, then reload the page." : {
+      "comment" : "Notice over a page.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -6225,6 +7343,7 @@
       }
     },
     "main content" : {
+      "comment" : "VoiceOver, name of a part of a website. Lowercase.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -6247,6 +7366,7 @@
     },
     "Make Default…" : {
       "comment" : "Requests system consent for web links",
+      "extractionState" : "manual",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -6279,6 +7399,7 @@
       }
     },
     "Manage exceptions in Settings → Privacy." : {
+      "comment" : "Warning before a site without encryption.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -6306,18 +7427,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Administrar espacios"
-          }
-        }
-      }
-    },
-    "Manual kill switch is armed. Zero traffic leaves this Mac." : {
-      "comment" : "Site panel detail when manual kill switch is active.",
-      "extractionState" : "stale",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "El interruptor de corte manual está armado. No sale tráfico de esta Mac."
           }
         }
       }
@@ -6411,6 +7520,7 @@
       }
     },
     "Microphone blocked by macOS" : {
+      "comment" : "Site information. The system does not let Plume use the microphone, whatever the site was allowed. Other words on iPhone and iPad.",
       "localizations" : {
         "en" : {
           "variations" : {
@@ -6475,7 +7585,8 @@
     },
     "Mini window" : {
       "comment" : "Native temporary link preview and mini window.",
-      "extractionState" : "stale",
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -6486,6 +7597,7 @@
       }
     },
     "Missing proxy" : {
+      "comment" : "Choice in a menu. A rule names a server that was deleted.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -6535,6 +7647,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Más"
+          }
+        }
+      }
+    },
+    "More ways to save" : {
+      "comment" : "Accessibility label of the arrow beside Save and don’t ask again.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Más formas de guardar"
           }
         }
       }
@@ -6651,7 +7774,8 @@
     },
     "Name this observation." : {
       "comment" : "Offline Debug screen gallery.",
-      "extractionState" : "stale",
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -6673,6 +7797,7 @@
       }
     },
     "navigation" : {
+      "comment" : "VoiceOver, name of a part of a website: its menu of links. Lowercase.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -6715,6 +7840,17 @@
         }
       }
     },
+    "New private tab" : {
+      "comment" : "Open a blank tab in private browsing from the address bar or the tab overview.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nueva pestaña privada"
+          }
+        }
+      }
+    },
     "New Private Window" : {
       "comment" : "Opens a separate temporary browser session",
       "localizations" : {
@@ -6733,17 +7869,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nuevo espacio"
-          }
-        }
-      }
-    },
-    "New private tab" : {
-      "comment" : "Open a blank tab in private browsing from the address bar or the tab overview.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nueva pestaña privada"
           }
         }
       }
@@ -6836,6 +7961,19 @@
         }
       }
     },
+    "Next tab" : {
+      "comment" : "Keyboard menu command on iPad.",
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pestaña siguiente"
+          }
+        }
+      }
+    },
     "No assistants connected" : {
       "comment" : "Local MCP assistant controls and setup.",
       "localizations" : {
@@ -6859,6 +7997,7 @@
       }
     },
     "No downloads yet." : {
+      "comment" : "Shown when the list of downloads is empty.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -6891,6 +8030,7 @@
       }
     },
     "No HTTP exceptions in this space." : {
+      "comment" : "Settings, saved choices for sites.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -7033,6 +8173,7 @@
       }
     },
     "No remembered files or projects in this space." : {
+      "comment" : "Settings, saved choices for sites.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -7109,6 +8250,7 @@
       }
     },
     "No session scripts" : {
+      "comment" : "Controls of the window an assistant browses in.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -7151,19 +8293,8 @@
         }
       }
     },
-    "No stored data found for this site." : {
-      "comment" : "Site panel or secure connection error.",
-      "extractionState" : "stale",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No se encontraron datos de este sitio."
-          }
-        }
-      }
-    },
     "No verified update check yet." : {
+      "comment" : "About window, updates.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -7174,6 +8305,7 @@
       }
     },
     "No WebKit data found for this site." : {
+      "comment" : "Site information, privacy.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -7294,6 +8426,7 @@
       }
     },
     "Off" : {
+      "comment" : "State. The size of the Shelf does not change, or an extension is turned off.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -7304,6 +8437,7 @@
       }
     },
     "Off in ordinary and private Chromium windows. WebKit fraud warnings are separate." : {
+      "comment" : "Settings, Google Safe Browsing key.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -7348,7 +8482,8 @@
     },
     "Offline" : {
       "comment" : "Example in the offline Debug gallery.",
-      "extractionState" : "stale",
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -7371,7 +8506,8 @@
     },
     "Offline simulation" : {
       "comment" : "Offline Debug screen gallery.",
-      "extractionState" : "stale",
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -7426,6 +8562,7 @@
       }
     },
     "One file" : {
+      "comment" : "What a saved permission covers: only one HTML file.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -7458,6 +8595,7 @@
       }
     },
     "Only the ordinary Command Bar sends eligible phrases to Google, and only when Google is the default." : {
+      "comment" : "Settings.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -7588,18 +8726,8 @@
         }
       }
     },
-    "Open Chromium pages reload now, so finish any forms first." : {
-      "comment" : "Before restarting Chromium.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Las páginas abiertas de Chromium se recargarán ahora, así que termina antes cualquier formulario."
-          }
-        }
-      }
-    },
     "Open downloaded PDFs in Preview" : {
+      "comment" : "Settings, downloads.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -7654,6 +8782,7 @@
       }
     },
     "Open in Preview" : {
+      "comment" : "Menu of a saved download.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -7665,7 +8794,8 @@
     },
     "Open in space" : {
       "comment" : "Native temporary link preview and mini window.",
-      "extractionState" : "stale",
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -7787,7 +8917,8 @@
     },
     "Open the field guide?" : {
       "comment" : "Offline Debug screen gallery.",
-      "extractionState" : "stale",
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -7907,6 +9038,17 @@
         }
       }
     },
+    "Out of feathers" : {
+      "comment" : "Heading after a lost feather game.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Te quedaste sin plumas"
+          }
+        }
+      }
+    },
     "Page" : {
       "comment" : "Main menu for the active page",
       "localizations" : {
@@ -7919,6 +9061,7 @@
       }
     },
     "page information" : {
+      "comment" : "VoiceOver, name of a part of a website: the footer with its owner and legal text. Lowercase.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -7941,6 +9084,8 @@
     },
     "Page not found" : {
       "comment" : "Name of an example in the Debug window of test screens.",
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -7952,7 +9097,8 @@
     },
     "Page restored" : {
       "comment" : "Offline Debug screen gallery.",
-      "extractionState" : "stale",
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -7964,7 +9110,8 @@
     },
     "Page stopped" : {
       "comment" : "Example in the offline Debug gallery.",
-      "extractionState" : "stale",
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -8107,6 +9254,7 @@
       }
     },
     "Pause and close page" : {
+      "comment" : "Controls of the window an assistant browses in.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -8117,6 +9265,7 @@
       }
     },
     "Pause while protected" : {
+      "comment" : "Choice in a menu. A service stops while a proxy or the kill switch is in use.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -8127,6 +9276,7 @@
       }
     },
     "Paused" : {
+      "comment" : "State of a download that waits to continue.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -8148,6 +9298,7 @@
       }
     },
     "Personal" : {
+      "comment" : "Name of the first space, which exists from the beginning. The person can change it.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -8180,6 +9331,7 @@
       }
     },
     "Pin name" : {
+      "comment" : "Label of a text field. The name of a pinned site.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -8233,6 +9385,28 @@
         }
       }
     },
+    "Play" : {
+      "comment" : "Starts the feather game.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jugar"
+          }
+        }
+      }
+    },
+    "Play a game" : {
+      "comment" : "Quiet button on pages that can’t load. Opens the feather game.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jugar un rato"
+          }
+        }
+      }
+    },
     "Play a video on this page first." : {
       "comment" : "No playing video found in the main document.",
       "localizations" : {
@@ -8256,6 +9430,7 @@
       }
     },
     "Plume accepts encrypted backups only. Your files were left unchanged." : {
+      "comment" : "Result of restoring a backup in Terminal.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -8267,7 +9442,8 @@
     },
     "Plume allowed this site. Your Mac still blocks the camera." : {
       "comment" : "Offline Debug screen gallery.",
-      "extractionState" : "stale",
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -8432,6 +9608,7 @@
       }
     },
     "Plume couldn’t update the key. Check Keychain access and try again." : {
+      "comment" : "Settings, Google Safe Browsing key.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -8564,6 +9741,7 @@
       }
     },
     "Plume opens it without your cookies or JavaScript. Redirects stay blocked." : {
+      "comment" : "Warning before a site without encryption.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -8702,6 +9880,7 @@
       }
     },
     "Plume stopped this page because it may contain malware or try to steal information. Google may miss threats or flag safe sites by mistake." : {
+      "comment" : "The page that replaces a website Plume stopped or could not open.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -8712,6 +9891,7 @@
       }
     },
     "Plume syncs with iCloud" : {
+      "comment" : "Notice shown once, before the first sync.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -8756,7 +9936,8 @@
     },
     "Pop-up blocked" : {
       "comment" : "Example in the offline Debug gallery.",
-      "extractionState" : "stale",
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -8767,6 +9948,7 @@
       }
     },
     "Preview unavailable" : {
+      "comment" : "State of a download. Preview is the Mac app, which could not open the file.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -8820,6 +10002,19 @@
         }
       }
     },
+    "Previous tab" : {
+      "comment" : "Keyboard menu command on iPad.",
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pestaña anterior"
+          }
+        }
+      }
+    },
     "Print" : {
       "comment" : "Card action.",
       "localizations" : {
@@ -8843,6 +10038,7 @@
       }
     },
     "Privacy" : {
+      "comment" : "A tab of the Settings window, and a heading on iPhone and iPad.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -8853,6 +10049,7 @@
       }
     },
     "Privacy and security" : {
+      "comment" : "Site information, privacy.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -8951,6 +10148,7 @@
       }
     },
     "Project and subfolders" : {
+      "comment" : "What a saved permission covers: a folder and everything in it.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -8971,18 +10169,6 @@
         }
       }
     },
-    "Protocol" : {
-      "comment" : "Label for proxy scheme picker.",
-      "extractionState" : "stale",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Protocolo"
-          }
-        }
-      }
-    },
     "Proxied · Kill switch armed" : {
       "comment" : "Status label when a site is routed through a forced proxy.",
       "localizations" : {
@@ -8999,7 +10185,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "new",
+            "state" : "translated",
             "value" : "Proxied via %1$@ (%2$@) · Fail-closed"
           }
         },
@@ -9012,6 +10198,7 @@
       }
     },
     "Proxy" : {
+      "comment" : "Noun. A group in the privacy settings.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -9039,6 +10226,19 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Proxy e interruptor de corte"
+          }
+        }
+      }
+    },
+    "Proxy kill switch" : {
+      "comment" : "Offline Debug screen gallery on Mac.",
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Interruptor de corte del proxy"
           }
         }
       }
@@ -9149,6 +10349,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Llave de acceso resistente a la computación cuántica"
+          }
+        }
+      }
+    },
+    "Quill" : {
+      "comment" : "First tool in the feather game.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pluma"
           }
         }
       }
@@ -9276,6 +10487,7 @@
       }
     },
     "Read related files in this folder" : {
+      "comment" : "Question about the access of a local HTML file.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -9352,23 +10564,12 @@
       }
     },
     "Related files" : {
+      "comment" : "What a saved permission allows: reading pictures and styles beside the HTML file.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Archivos relacionados"
-          }
-        }
-      }
-    },
-    "Related tab" : {
-      "comment" : "A child tab in the list.",
-      "extractionState" : "stale",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pestaña relacionada"
           }
         }
       }
@@ -9418,6 +10619,7 @@
       }
     },
     "Reload to apply autoplay changes." : {
+      "comment" : "Site information, autoplay.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -9450,6 +10652,7 @@
       }
     },
     "Remember File" : {
+      "comment" : "Question about the access of a local HTML file.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -9460,6 +10663,7 @@
       }
     },
     "Remember for all HTML files in this project" : {
+      "comment" : "Question about the access of a local HTML file.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -9470,6 +10674,7 @@
       }
     },
     "Remember Project" : {
+      "comment" : "Question about the access of a local HTML file.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -9479,19 +10684,8 @@
         }
       }
     },
-    "Remembered sites" : {
-      "comment" : "Heading for remembered website location permissions.",
-      "extractionState" : "stale",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sitios guardados"
-          }
-        }
-      }
-    },
     "Removal pending. Close Chromium tabs, restart Plume and check again. New pages use temporary storage." : {
+      "comment" : "Settings, Chromium engine.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -9502,6 +10696,7 @@
       }
     },
     "Remove" : {
+      "comment" : "Verb, a button. Removes one item from a list.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -9573,17 +10768,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Eliminar reglas anteriores"
-          }
-        }
-      }
-    },
-    "Remove exceptions in Site information on any secure page in this space." : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Elimina las excepciones desde Información del sitio en cualquier página segura de este espacio."
           }
         }
       }
@@ -9754,6 +10938,7 @@
       }
     },
     "Reopen in WebKit" : {
+      "comment" : "Button that confirms. WebKit is Apple’s browser engine.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -9764,6 +10949,7 @@
       }
     },
     "Reopen in WebKit?" : {
+      "comment" : "Title of a question. WebKit is Apple’s browser engine.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -9774,6 +10960,7 @@
       }
     },
     "Reopen in WebKit…" : {
+      "comment" : "Button that opens the question. WebKit is Apple’s browser engine.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -9795,6 +10982,7 @@
       }
     },
     "Replace Key…" : {
+      "comment" : "Button. Shows a field for another Safe Browsing key.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -9817,7 +11005,8 @@
     },
     "Replay" : {
       "comment" : "Offline Debug screen gallery.",
-      "extractionState" : "stale",
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -9872,6 +11061,7 @@
       }
     },
     "Requests additional WebKit tracking protection for ordinary HTTPS pages. Site choices still apply. Reload open pages to use the new default." : {
+      "comment" : "Settings.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -9893,6 +11083,7 @@
       }
     },
     "Requires a Plume build signed for iCloud." : {
+      "comment" : "Settings, iCloud sync.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -9903,6 +11094,7 @@
       }
     },
     "Reset" : {
+      "comment" : "Verb, a button. Returns a picture or the saved Chromium data to the beginning.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -9946,6 +11138,7 @@
       }
     },
     "Reset saved Chromium data?" : {
+      "comment" : "Settings, Chromium engine.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -9956,6 +11149,7 @@
       }
     },
     "Reset saved Chromium data…" : {
+      "comment" : "Settings, Chromium engine.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -10197,6 +11391,7 @@
       }
     },
     "Routing changed. Reload to use the new protection." : {
+      "comment" : "The page that replaces a website Plume stopped or could not open.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -10295,6 +11490,7 @@
       }
     },
     "Safe Browsing API key" : {
+      "comment" : "Settings, Google Safe Browsing key.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -10305,6 +11501,7 @@
       }
     },
     "Safe Browsing paused by routing rules." : {
+      "comment" : "State of the Safe Browsing check of a page.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -10315,6 +11512,7 @@
       }
     },
     "Safe Browsing unavailable" : {
+      "comment" : "Main window.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -10325,6 +11523,7 @@
       }
     },
     "Safe Browsing unavailable. Plume can’t check this page for phishing or malware right now." : {
+      "comment" : "Notice over a page.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -10356,30 +11555,6 @@
         }
       }
     },
-    "Sample page" : {
-      "comment" : "Offline Debug screen gallery.",
-      "extractionState" : "stale",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Página de ejemplo"
-          }
-        }
-      }
-    },
-    "Sample page opened" : {
-      "comment" : "Offline Debug screen gallery.",
-      "extractionState" : "stale",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Página de ejemplo abierta"
-          }
-        }
-      }
-    },
     "Save" : {
       "comment" : "In the local history and bookmarks library.",
       "localizations" : {
@@ -10387,6 +11562,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Guardar"
+          }
+        }
+      }
+    },
+    "Save and don’t ask again" : {
+      "comment" : "Button that saves a file and trusts the site from now on.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Guardar y no volver a preguntar"
           }
         }
       }
@@ -10413,6 +11599,17 @@
         }
       }
     },
+    "Save files without asking" : {
+      "comment" : "Switch in the site information.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Guardar archivos sin preguntar"
+          }
+        }
+      }
+    },
     "Save Full Page as PDF…" : {
       "comment" : "Export a paginated PDF.",
       "localizations" : {
@@ -10425,6 +11622,7 @@
       }
     },
     "Save Image" : {
+      "comment" : "Menu of a picture on a page.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -10441,6 +11639,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Guardar cuenta"
+          }
+        }
+      }
+    },
+    "Save only this time" : {
+      "comment" : "Menu item that saves one file without trusting the site.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Guardar solo esta vez"
           }
         }
       }
@@ -10468,7 +11677,7 @@
       }
     },
     "Saved" : {
-      "extractionState" : "stale",
+      "comment" : "A download is complete.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -10512,6 +11721,7 @@
       }
     },
     "Saved only in this Mac’s Keychain. The key never goes to Chromium." : {
+      "comment" : "Settings, Google Safe Browsing key.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -10533,11 +11743,45 @@
       }
     },
     "Saved permissions unavailable. Local files open restricted." : {
+      "comment" : "Settings, saved choices for sites.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Los permisos guardados no están disponibles. Los archivos locales se abren con restricciones."
+          }
+        }
+      }
+    },
+    "Saved to %@" : {
+      "comment" : "A download is complete. The value is the name of a folder.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Guardado en %@"
+          }
+        }
+      }
+    },
+    "Saved. Tap to open" : {
+      "comment" : "Button for one saved file on iPhone and iPad.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Guardado. Toca para abrir"
+          }
+        }
+      }
+    },
+    "Saved. Tap to see them" : {
+      "comment" : "Button for several saved files on iPhone and iPad.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Guardados. Toca para verlos"
           }
         }
       }
@@ -10549,6 +11793,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Programar tareas en segundo plano"
+          }
+        }
+      }
+    },
+    "Score: %lld" : {
+      "comment" : "The result of a lost feather game.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Puntos: %lld"
           }
         }
       }
@@ -10577,7 +11832,8 @@
     },
     "Scripts blocked" : {
       "comment" : "Example in the offline Debug gallery.",
-      "extractionState" : "stale",
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -10588,6 +11844,7 @@
       }
     },
     "Scripts can send requests. Pause closes the page and may discard unsaved changes. Chromium stays script-free." : {
+      "comment" : "Question before an assistant may browse.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -10609,6 +11866,7 @@
       }
     },
     "Search" : {
+      "comment" : "Verb. Label of the empty address button, and of a match that searches the web.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -10619,6 +11877,7 @@
       }
     },
     "search area" : {
+      "comment" : "VoiceOver, name of a part of a website: where its search is. Lowercase.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -10629,35 +11888,12 @@
       }
     },
     "Search destination" : {
+      "comment" : "Settings, search engines.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Destino de la búsqueda"
-          }
-        }
-      }
-    },
-    "Search Google" : {
-      "comment" : "Command for a submitted search.",
-      "extractionState" : "stale",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Buscar en Google"
-          }
-        }
-      }
-    },
-    "Search Google or enter an address" : {
-      "comment" : "Address field placeholder and accessibility label.",
-      "extractionState" : "stale",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Buscar en Google o ingresar una dirección"
           }
         }
       }
@@ -10707,6 +11943,7 @@
       }
     },
     "Search suggestions" : {
+      "comment" : "Settings, Proxy.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -10772,6 +12009,7 @@
       }
     },
     "Security issue confirmed in this Chromium build. WebKit is recommended." : {
+      "comment" : "Question before a Chromium page is opened again in WebKit.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -10837,6 +12075,7 @@
       }
     },
     "Services while using a proxy" : {
+      "comment" : "Settings, Proxy.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -11023,6 +12262,7 @@
       }
     },
     "Shelf icon size" : {
+      "comment" : "Settings.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -11033,6 +12273,7 @@
       }
     },
     "Shelf magnification" : {
+      "comment" : "Settings.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -11044,7 +12285,8 @@
     },
     "Short message" : {
       "comment" : "Example in the offline Debug gallery.",
-      "extractionState" : "stale",
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -11055,6 +12297,7 @@
       }
     },
     "Shortcut without the colon" : {
+      "comment" : "Placeholder of a field. The letters that choose a search engine, such as g in :g.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -11065,6 +12308,7 @@
       }
     },
     "Shortcuts" : {
+      "comment" : "Noun. A tab of the Settings window: keyboard shortcuts.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -11207,6 +12451,7 @@
       }
     },
     "Show Start Page" : {
+      "comment" : "Command and button. Opens the page with the search field and the pinned sites.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -11217,6 +12462,7 @@
       }
     },
     "Show the gap" : {
+      "comment" : "Command. The space between the two pages of a split view.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -11244,6 +12490,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Mostrar tus pestañas privadas"
+          }
+        }
+      }
+    },
+    "Shows the sidebar" : {
+      "comment" : "Accessibility hint of the floating Downloads button.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Muestra la barra lateral"
           }
         }
       }
@@ -11337,6 +12594,7 @@
       }
     },
     "Signed feed verified %@" : {
+      "comment" : "The date and time when Plume last verified the signed list of updates.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -11445,7 +12703,8 @@
     },
     "Site permission denied" : {
       "comment" : "Example in the offline Debug gallery.",
-      "extractionState" : "stale",
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -11456,6 +12715,7 @@
       }
     },
     "Site permissions" : {
+      "comment" : "Title and command. What websites were allowed to use, such as the camera.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -11500,7 +12760,8 @@
     },
     "Site unreachable" : {
       "comment" : "Example in the offline Debug gallery.",
-      "extractionState" : "stale",
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -11522,6 +12783,7 @@
       }
     },
     "Sites" : {
+      "comment" : "Noun. A group in the privacy settings, and the list of websites an extension can reach.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -11554,6 +12816,7 @@
       }
     },
     "Small" : {
+      "comment" : "Size of the icons on the Shelf.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -11586,6 +12849,7 @@
       }
     },
     "Some protections are off" : {
+      "comment" : "Site information. A choice of the person turned off part of the protection for this site.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -11706,6 +12970,7 @@
       }
     },
     "Split view" : {
+      "comment" : "Noun. Two pages side by side. A command and a title.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -11716,6 +12981,7 @@
       }
     },
     "Standard" : {
+      "comment" : "Size of the icons on the Shelf, and how much it grows under the pointer.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -11737,6 +13003,7 @@
       }
     },
     "Start Page" : {
+      "comment" : "Noun. The page with the search field and the pinned sites.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -11812,6 +13079,17 @@
         }
       }
     },
+    "Stop the ink on the left. On the right, gates grow your flock and letters bring stronger tools." : {
+      "comment" : "Explains the feather game before it starts. The lanes are always left and right.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Detén la tinta a la izquierda. A la derecha, las puertas aumentan tu bandada y las cartas traen mejores herramientas."
+          }
+        }
+      }
+    },
     "Stop unfinished downloads?" : {
       "comment" : "In the downloads window or its quit confirmation.",
       "localizations" : {
@@ -11868,6 +13146,7 @@
       }
     },
     "Strong" : {
+      "comment" : "How much the Shelf grows under the pointer: the largest choice.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -11906,6 +13185,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Intercambiar"
+          }
+        }
+      }
+    },
+    "Swipe up for the right lane with gates and letters, or down for the left lane with ink." : {
+      "comment" : "VoiceOver hint of the feather game.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Desliza hacia arriba para el carril derecho, con puertas y cartas, o hacia abajo para el izquierdo, con tinta."
           }
         }
       }
@@ -11955,6 +13245,7 @@
       }
     },
     "Switch to tab" : {
+      "comment" : "Menu that lists the open tabs.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -11965,6 +13256,7 @@
       }
     },
     "Sync now" : {
+      "comment" : "Settings, iCloud sync.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -11975,6 +13267,7 @@
       }
     },
     "Sync paused by your proxy settings in Privacy." : {
+      "comment" : "Settings, iCloud sync.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -11985,6 +13278,7 @@
       }
     },
     "Sync paused to protect your data." : {
+      "comment" : "Settings, iCloud sync.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -11995,6 +13289,7 @@
       }
     },
     "Sync paused. The previous iCloud copy is missing." : {
+      "comment" : "Settings, iCloud sync.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -12005,6 +13300,7 @@
       }
     },
     "Sync spaces, pins including custom names and icons, bookmarks and space link rules. History, private windows and site permissions stay on this Mac." : {
+      "comment" : "Settings, iCloud sync.",
       "localizations" : {
         "en" : {
           "variations" : {
@@ -12057,6 +13353,7 @@
       }
     },
     "Sync starts after you decide about your saved proxy rules." : {
+      "comment" : "Settings, iCloud sync. Saved proxy rules could not be read, and sync waits for the answer.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -12067,6 +13364,7 @@
       }
     },
     "Sync with iCloud" : {
+      "comment" : "Settings, iCloud sync.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -12077,6 +13375,7 @@
       }
     },
     "Syncing…" : {
+      "comment" : "Settings, iCloud sync.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -12087,6 +13386,7 @@
       }
     },
     "Tab %lld, %@" : {
+      "comment" : "VoiceOver. The place of a tab in the list, then its title.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -12249,6 +13549,7 @@
       }
     },
     "Temporary Chromium storage" : {
+      "comment" : "Settings, Chromium engine.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -12282,7 +13583,8 @@
     },
     "Test Screens" : {
       "comment" : "Offline Debug screen gallery.",
-      "extractionState" : "stale",
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -12455,19 +13757,8 @@
         }
       }
     },
-    "The client can browse and share page content with its provider without asking. Saved changes still need approval." : {
-      "comment" : "Local assistant controls and review.",
-      "extractionState" : "stale",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "El cliente puede navegar y compartir contenido con su proveedor sin preguntar. Los cambios guardados requieren aprobación."
-          }
-        }
-      }
-    },
     "The client can read across sites and share content with its provider. Pages may contain misleading instructions. Saved changes still need approval." : {
+      "comment" : "Question before an assistant may browse.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -12499,6 +13790,17 @@
         }
       }
     },
+    "The download stopped. Not saved." : {
+      "comment" : "A download failed.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La descarga se detuvo. No se guardó."
+          }
+        }
+      }
+    },
     "The full address is saved, including any query." : {
       "comment" : "In the local history and bookmarks library.",
       "localizations" : {
@@ -12521,6 +13823,17 @@
         }
       }
     },
+    "The game can’t start" : {
+      "comment" : "The device can’t draw the feather game.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El juego no puede empezar"
+          }
+        }
+      }
+    },
     "The kill switch is on, but Plume couldn’t save it. Free up disk space and turn it on again before you quit." : {
       "comment" : "Shown when the kill switch works but its state could not be stored.",
       "localizations" : {
@@ -12533,6 +13846,7 @@
       }
     },
     "The kill switch is on. Plume blocks external browsing requests." : {
+      "comment" : "Site information, proxy.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -12565,6 +13879,7 @@
       }
     },
     "The open page stays. The pin uses this address the next time it opens." : {
+      "comment" : "Editing a pinned site.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -12609,6 +13924,7 @@
     },
     "The unread count increased in your open tab." : {
       "comment" : "Opt-in Mac alerts from a verified ordinary tab.",
+      "extractionState" : "manual",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -12652,6 +13968,7 @@
       }
     },
     "This address can’t be checked." : {
+      "comment" : "State of the Safe Browsing check of a page.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -12662,6 +13979,7 @@
       }
     },
     "This build keeps the key in memory until you quit Plume." : {
+      "comment" : "Settings, Google Safe Browsing key.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -12829,6 +14147,7 @@
       }
     },
     "This collection is too large to sync." : {
+      "comment" : "Settings, iCloud sync.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -12839,6 +14158,7 @@
       }
     },
     "This connection would be public" : {
+      "comment" : "Warning before a site without encryption.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -12859,35 +14179,13 @@
         }
       }
     },
-    "This deletes the extension and everything it saved, in every space. Open Chromium pages reload now." : {
-      "comment" : "Asks before removing a Chrome extension.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Se borrará la extensión y todo lo que guardó, en todos los espacios. Las páginas de Chromium abiertas se recargan ahora."
-          }
-        }
-      }
-    },
     "This does not enable sync. The kill switch always pauses Plume’s iCloud requests." : {
+      "comment" : "Settings, Proxy.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Esto no activa la sincronización. El bloqueo de tráfico siempre pausa las solicitudes de Plume a iCloud."
-          }
-        }
-      }
-    },
-    "This example never requests device access." : {
-      "comment" : "Offline Debug screen gallery.",
-      "extractionState" : "stale",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Este ejemplo nunca solicita acceso a dispositivos."
           }
         }
       }
@@ -12914,18 +14212,6 @@
         }
       }
     },
-    "This link uses HTTP. Plume can try HTTPS instead. If it fails, the site stays closed." : {
-      "comment" : "Site privacy and data removal.",
-      "extractionState" : "stale",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Este enlace usa HTTP. Plume puede intentar usar HTTPS. Si falla, el sitio no se abrirá."
-          }
-        }
-      }
-    },
     "This page asked for protected playback, which Chromium in Plume can’t provide. WebKit might play it, but that isn’t certain." : {
       "comment" : "Protected playback means DRM video or music.",
       "localizations" : {
@@ -12948,17 +14234,6 @@
         }
       }
     },
-    "This page came undone." : {
-      "comment" : "Playful heading of a browser page below a drawing. The sentence after it explains the problem. Shown when a page stopped responding, above a feather that lost some barbs.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Esta página se deshilachó."
-          }
-        }
-      }
-    },
     "This page can’t leave now" : {
       "comment" : "Short notice when a page still waits for an answer.",
       "localizations" : {
@@ -12971,6 +14246,7 @@
       }
     },
     "This page could send private project files over the internet." : {
+      "comment" : "Question about the access of a local HTML file.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -13003,6 +14279,7 @@
       }
     },
     "This page hasn’t been checked." : {
+      "comment" : "State of the Safe Browsing check of a page.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -13013,6 +14290,7 @@
       }
     },
     "This pin changed. Reopen the editor to try again." : {
+      "comment" : "Editing a pinned site.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -13078,6 +14356,7 @@
       }
     },
     "This site may be dangerous." : {
+      "comment" : "The page that replaces a website Plume stopped or could not open.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -13252,18 +14531,6 @@
         }
       }
     },
-    "Try a secure connection?" : {
-      "comment" : "Site privacy and data removal.",
-      "extractionState" : "stale",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "¿Intentar una conexión segura?"
-          }
-        }
-      }
-    },
     "Try again" : {
       "comment" : "Retry the last destination in this tab after an opening failure.",
       "localizations" : {
@@ -13282,18 +14549,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Reintentar"
-          }
-        }
-      }
-    },
-    "Try HTTPS" : {
-      "comment" : "Site privacy and data removal.",
-      "extractionState" : "stale",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Intentar HTTPS"
           }
         }
       }
@@ -13409,6 +14664,7 @@
       }
     },
     "Unavailable until you add your own Safe Browsing API key." : {
+      "comment" : "Settings, Google Safe Browsing key.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -13441,6 +14697,7 @@
       }
     },
     "Unencrypted HTTP connection to %@." : {
+      "comment" : "VoiceOver in the address bar. %@ is the site.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -13512,17 +14769,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Desfijada"
-          }
-        }
-      }
-    },
-    "Unreachable · Kill switch" : {
-      "comment" : "Probe status when proxy server is down.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Inalcanzable · Corte activo"
           }
         }
       }
@@ -13605,6 +14851,7 @@
       }
     },
     "Updates and security notices" : {
+      "comment" : "Settings, Proxy.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -13637,6 +14884,7 @@
       }
     },
     "Updates paused by routing rules." : {
+      "comment" : "Settings, Proxy.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -13669,6 +14917,7 @@
       }
     },
     "Use :g, :d or :b before a phrase to search once with Google, DuckDuckGo or Brave Search." : {
+      "comment" : "Settings, search engines.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -13690,6 +14939,7 @@
       }
     },
     "Use a unique shortcut with lowercase letters or digits and one %s in the URL." : {
+      "comment" : "Settings, search engines.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -13700,6 +14950,7 @@
       }
     },
     "Use iCloud outside the browsing proxy?" : {
+      "comment" : "Settings, Proxy.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -13710,6 +14961,7 @@
       }
     },
     "Use Key" : {
+      "comment" : "Button. Saves the Safe Browsing key that was typed. A key here is a code, not one on the keyboard.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -13720,6 +14972,7 @@
       }
     },
     "Use Mac’s Connection" : {
+      "comment" : "Settings, Proxy.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -13752,6 +15005,7 @@
       }
     },
     "Use the lock beside an address to manage that site’s permissions and data." : {
+      "comment" : "Settings, saved choices for sites.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -13773,6 +15027,7 @@
       }
     },
     "Use up to 64 characters." : {
+      "comment" : "Editing a pinned site.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -13783,6 +15038,7 @@
       }
     },
     "Use verified route" : {
+      "comment" : "Choice in a menu. Calls go only over the proxy that Plume checked.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -13793,6 +15049,7 @@
       }
     },
     "Use Website Icon" : {
+      "comment" : "Editing a pinned site.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -14012,6 +15269,7 @@
       }
     },
     "Visit once" : {
+      "comment" : "Button. Opens a site without encryption a single time.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -14154,6 +15412,7 @@
       }
     },
     "WebKit JavaScript on" : {
+      "comment" : "Controls of the window an assistant browses in.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -14163,18 +15422,8 @@
         }
       }
     },
-    "WebKit pauses peer connections when it can’t verify the proxy route. Site permissions still apply." : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "WebKit pausa las conexiones entre pares si no puede verificar la ruta del proxy. Se mantienen los permisos de cada sitio."
-          }
-        }
-      }
-    },
     "WebKit requests this page again. Sign-ins and form edits stay with Chromium." : {
+      "comment" : "Question before a Chromium page is opened again in WebKit.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -14197,7 +15446,8 @@
     },
     "Website confirmation" : {
       "comment" : "Example in the offline Debug gallery.",
-      "extractionState" : "stale",
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -14242,7 +15492,8 @@
     },
     "Website reply" : {
       "comment" : "Example in the offline Debug gallery.",
-      "extractionState" : "stale",
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -14491,18 +15742,8 @@
         }
       }
     },
-    "Your scripts stay saved in the extension but no longer run. Open Chromium pages reload now, so finish any forms first." : {
-      "comment" : "Before stopping user scripts.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tus scripts siguen guardados en la extensión, pero dejan de ejecutarse. Las páginas abiertas de Chromium se recargarán ahora, así que termina antes cualquier formulario."
-          }
-        }
-      }
-    },
     "Your spaces, pinned sites, bookmarks and link rules travel through your own iCloud account to your other devices. You can change this in Settings." : {
+      "comment" : "Notice shown once, before the first sync.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -14557,5 +15798,5 @@
       }
     }
   },
-  "version" : "1.1"
+  "version" : "1.3"
 }

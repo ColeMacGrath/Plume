@@ -11,7 +11,7 @@ struct ShelfRow: View {
     var isFocused: FocusState<Bool>.Binding
 
     /// Total space reserved for the shelf, including room for the largest icon and its floating title.
-    static let size = CGSize(width: 748, height: 176)
+    static let size = CGSize(width: 748, height: 196)
     /// Height of the translucent plate behind the icons, in points.
     static let plateHeight = 100.0
     /// Distance between the bottom of the icons and the bottom of the plate, in points.

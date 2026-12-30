@@ -59,6 +59,13 @@ extension Stage {
         if !isAdded { say(String(localized: "This space is full")) }
     }
 
+    /// Shows the start page with the address field ready for typing.
+    /// - Parameter point: Where the page opens.
+    func newSearch(from point: CGPoint) {
+        newTab(from: point)
+        if browser.tab.isBlank { open(.search) }
+    }
+
     /// Opens a private start page from either strip, closing the grid if necessary.
     /// - Parameter point: Where the private page opens.
     func newPrivateTab(from point: CGPoint) {
@@ -121,7 +128,10 @@ extension Stage {
     /// Closes every open tab of the space.
     ///
     /// Pins stay on the shelf.
-    func closeAll() {
+    ///
+    /// - Parameter tabs: The tabs the person was asked about. Nothing closes once others are on screen.
+    func closeAll(of tabs: TabsModel) {
+        guard tabs === browser.tabs else { return }
         closing?.cancel()
         thuds += 1
         if isGridShown {
@@ -157,6 +167,9 @@ extension Stage {
     ///   - point: Where the circle opens.
     ///   - change: Chooses the other tab. It runs at once.
     func change(from point: CGPoint, _ change: () -> Void) {
+        // The bar returns first. SwiftUI draws what changed before an animation starts, so a button that depends on the
+        // tab and on the bar would draw once too early and keep its folded place.
+        setBarHidden(false)
         finishReveal()
         let old = browser.tab, overGrid = isGridShown
         reveal = Reveal(old: overGrid ? .grid : .tab(old), center: point)
@@ -167,7 +180,6 @@ extension Stage {
         scrollRun = 0
         change()
         guard browser.tab !== old || overGrid else { return finishReveal() }
-        animate(Feel.drop) { isBarHidden = false }
         guard !reduceMotion else { return finishReveal() }
         grow(after: nil)
     }
@@ -212,7 +224,8 @@ extension Stage {
     private func cover(_ tab: TouchTab, from point: CGPoint) {
         finishReveal()
         setBarHidden(false)
-        guard !reduceMotion, tab === browser.tab else { return }
+        // Nothing copies a private page, not even for a moment.
+        guard !reduceMotion, tab === browser.tab, !browser.space.isPrivate || tab.isBlank else { return }
         let pane = pane(of: tab)
         if tab.isBlank {
             reveal = Reveal(old: .start(pane), center: point)
@@ -232,10 +245,11 @@ extension Stage {
     /// - Parameter tab: The tab that loads, or nil when its page is already there.
     func grow(after tab: TouchTab?) {
         guard let id = reveal?.id else { return }
-        Task {
+        revealWait?.cancel()
+        revealWait = Task {
             await nextFrame()
             if let tab { await waitForContent(of: tab) }
-            guard reveal?.id == id else { return }
+            guard !Task.isCancelled, reveal?.id == id else { return }
             animate(Feel.circle) {
                 revealRadius = fullRadius
             } done: { [self] in
@@ -247,7 +261,7 @@ extension Stage {
     private func waitForContent(of tab: TouchTab) async {
         for step in 0..<40 {
             if tab.isBlank || tab.failed || (step > 6 && tab.progress > 0.4) || (step > 6 && !tab.isLoading) { return }
-            try? await Task.sleep(for: .milliseconds(16))
+            do { try await Task.sleep(for: .milliseconds(16)) } catch { return }
         }
     }
 
@@ -256,6 +270,8 @@ extension Stage {
     /// Ends the change of pages at once.
     func finishReveal() {
         if leaving != nil { leaving = nil }
+        revealWait?.cancel()
+        revealWait = nil
         guard let reveal else { return }
         if case .grid = reveal.old { isGridShown = false }
         self.reveal = nil
@@ -280,7 +296,9 @@ extension Stage {
     /// - Parameter text: What a person typed.
     func go(to text: String) {
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return closeCard() }
-        guard let address = SearchProviders.shared.resolve(text)?.address else {
+        guard let address = SearchProviders.shared.submitted(text) else {
+            // The window asks for a search engine instead.
+            if SearchProviders.shared.lacksEngine(for: text) { return }
             return say(String(localized: "Check the address"))
         }
         go(to: address)
@@ -297,6 +315,14 @@ extension Stage {
         navigate(from: point) { [self] tab in
             if !tab.open(address) { say(String(localized: "This page can’t leave now")) }
         }
+    }
+
+    /// Opens the feather game over the window.
+    ///
+    /// Private browsing leaves nothing behind.
+    func play() {
+        closeCard()
+        game = browser.space.isPrivate ? .forgotten : .saved
     }
 
     /// Whether ``visit(_:)`` has a tab for a page: an empty one on screen, or room for another.

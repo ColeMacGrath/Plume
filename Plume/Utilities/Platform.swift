@@ -15,7 +15,7 @@ import SwiftUI
         var isAsking: Bool { attachedSheet != nil }
     }
 #else
-    // plume-allow: names the image and color types that WebKit and the picture decoder share on iPhone and iPad.
+    // plume-allow: WebKit and the picture decoder hand over a UIView, a UIWindow and a UIImage on iPhone and iPad.
     import UIKit
 
     /// The system's native view, such as the one that draws a web page.
@@ -95,6 +95,29 @@ enum FrontWindow {
             UIScene.didActivateNotification
         #endif
     }
+
+    /// The window that shows a view.
+    ///
+    /// - Parameter view: The view of a page.
+    /// - Returns: Nil for a view outside every window.
+    static func of(_ view: PlatformView) -> PlatformWindow? {
+        #if os(macOS)
+            // AppKit clears this reference itself, and it is read at once on the main actor.
+            unsafe view.window
+        #else
+            view.window
+        #endif
+    }
+
+    #if os(iOS)
+        /// Whether a view stands in a window on screen, also next to the one that the person is using.
+        ///
+        /// - Parameter view: The view of a page.
+        /// - Returns: False for a page outside every window or in the background.
+        static func shows(_ view: PlatformView) -> Bool {
+            view.window?.windowScene?.activationState == .foregroundActive
+        }
+    #endif
 
     /// Whether a view stands in the window that the person is using.
     ///

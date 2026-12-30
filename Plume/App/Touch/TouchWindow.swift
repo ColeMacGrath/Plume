@@ -1,5 +1,10 @@
 import SwiftUI
 
+extension FocusedValues {
+    /// SwiftUI’s dismissal action from the browser window that owns the menu.
+    @Entry var dismissBrowserWindow: DismissWindowAction?
+}
+
 /// One window: a first picture at once, then the space with its tabs.
 struct TouchWindow: View {
     /// What opens the storage.
@@ -7,6 +12,7 @@ struct TouchWindow: View {
     @SceneStorage("windowID") private var windowID: String?
     @SceneStorage("spaceID") private var spaceID: String?
     @Environment(\.scenePhase) private var phase
+    @Environment(\.dismissWindow) private var dismissWindow
     @Environment(HomeActions.self) private var actions: HomeActions?
     @State private var restored = false
     @State private var stage: Stage?
@@ -15,29 +21,34 @@ struct TouchWindow: View {
     var body: some View {
         ZStack {
             if let stage {
+                WindowShortcuts(stage: stage)
                 StageView(stage: stage)
                     .modifier(StageSheets(stage: stage, sync: launch.sync))
                     .modifier(PageQuestions(stage: stage))
                     .modifier(Housekeeping(stage: stage))
-                    .modifier(StorageNotice(stage: stage))
+                    .modifier(StorageNotice(stage: stage, leavesBackups: launch.leavesBackups))
                     .modifier(SyncNotice(model: launch.sync, isActive: phase == .active))
+                    .modifier(SearchEngineQuestion())
                     .modifier(CloseAllQuestion(stage: stage))
+                    .modifier(RestoreQuestion(stage: stage, restores: launch.restores))
                     .modifier(ClipboardWatch(stage: stage))
                     .modifier(PrivateLock(stage: stage))
                     .onChange(of: stage.browser.space.id) {
+                        stage.isClosingAll = false
                         if !stage.browser.space.isPrivate { spaceID = stage.browser.space.id.uuidString }
                     }
             } else {
                 FirstPicture()
             }
         }
+        .focusedSceneValue(\.dismissBrowserWindow, dismissWindow)
         .environment(links)
         .onOpenURL { links.receive($0) }
         .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { links.continueBrowsing($0) }
         .task {
-            await launch.open()
-            guard stage == nil, let sessions = launch.sessions else { return }
-            let browser = TouchBrowser(sessions)
+            let sessions = await launch.open()
+            guard stage == nil, !Task.isCancelled else { return }
+            let browser = TouchBrowser(sessions, restores: launch.restores)
             stage = Stage(browser, settings: launch.settings)
             let id = await browser.open(windowID.flatMap(UUID.init), last: spaceID.flatMap(UUID.init))
             if let id { windowID = id.uuidString }
@@ -49,17 +60,32 @@ struct TouchWindow: View {
                     if let url = URL(string: words[index + 1]) { links.receive(url) }
                 }
                 if words.contains("-uitest-local-html") { links.receiveExample() }
+                // Pinned sites that nobody opened: -uitest-pins <number>.
+                if let index = words.firstIndex(of: "-uitest-pins"), index + 1 < words.count {
+                    for number in 0..<(Int(words[index + 1]) ?? 0) {
+                        guard let address = AddressInput.destination("pin\(number).example"),
+                            let id = browser.tabs.openTab(address, selecting: false)
+                        else { break }
+                        browser.tabs.togglePin(id)
+                        browser.tabs.close(id)
+                    }
+                }
                 // One screen of the app at once: -uitest-sheet <name>.
                 if let index = words.firstIndex(of: "-uitest-sheet"), index + 1 < words.count {
                     let sheets: [String: StageSheet] = [
                         "downloads": .downloads, "history": .history, "bookmarks": .bookmarks, "archive": .archive,
                         "spaces": .spaces, "settings": .settings,
                     ]
+                    // A page that arrives closes what is open, so the screen waits for the ones above.
+                    let limit = ContinuousClock.now + .seconds(5)
+                    while !links.pending.isEmpty, .now < limit {
+                        do { try await Task.sleep(for: .milliseconds(50)) } catch { return }
+                    }
                     stage?.sheet = sheets[words[index + 1]]
                 }
             #endif
         }
-        .modifier(IncomingPages(stage: stage, links: links))
+        .modifier(IncomingPages(stage: stage, links: links, isRestored: restored))
         .onChange(of: homeAction, initial: true) {
             guard homeAction != nil, let stage, let action = actions?.take() else { return }
             stage.perform(action)
@@ -67,85 +93,9 @@ struct TouchWindow: View {
     }
 
     private var homeAction: HomeAction? {
-        guard restored, phase == .active, stage?.browser.tabs.ready == true, links.pending.isEmpty else { return nil }
+        // It waits with the window while a question is open, so the choice isn’t lost.
+        guard restored, phase == .active, stage?.acceptsHomeAction == true, links.pending.isEmpty else { return nil }
         return actions?.pending
-    }
-}
-
-/// Opens links from other apps once the tabs are back.
-private struct IncomingPages: ViewModifier {
-    let stage: Stage?
-    let links: IncomingLinks
-
-    /// Each change looks at the waiting links again.
-    private struct Trigger: Equatable {
-        let space: UUID
-        let arrivals: Int
-    }
-
-    func body(content: Content) -> some View {
-        let isReady = stage?.browser.tabs.ready == true && !links.pending.isEmpty
-        content.task(id: isReady ? stage.map { Trigger(space: $0.browser.space.id, arrivals: links.arrivals) } : nil) {
-            guard isReady, let stage else { return }
-            // One pass opens them all. SwiftUI drops a trigger that changes too often within one frame.
-            while !Task.isCancelled, let next = links.pending.first {
-                guard await isPlaced(next, on: stage) else { return }
-                open(links.pending.removeFirst(), on: stage)
-            }
-        }
-    }
-
-    /// Brings the space of a link to the screen.
-    ///
-    /// - Parameters:
-    ///   - destination: The next link.
-    ///   - stage: The window.
-    /// - Returns: False when the link waits for another space, or nothing can be opened here.
-    private func isPlaced(_ destination: IncomingLinks.Destination, on stage: Stage) async -> Bool {
-        let browser = stage.browser
-        // Another app never opens anything in private browsing.
-        var space = browser.space.isPrivate ? browser.spaces.first?.id : nil
-        if case .web(let address) = destination {
-            let rules = browser.root.linkRules
-            await rules.load()
-            guard !Task.isCancelled else { return false }
-            // A rule that names a browser of a Mac has no meaning here.
-            if case .space(let id) = rules.match(address), browser.spaces.contains(where: { $0.id == id }) {
-                space = id
-            }
-        }
-        if let space, space != browser.space.id {
-            browser.select(space)
-            if browser.space.id == space { return false }
-        }
-        guard !browser.space.isPrivate else {
-            links.pending.removeAll()
-            links.rejected = true
-            return false
-        }
-        return true
-    }
-
-    private func open(_ destination: IncomingLinks.Destination, on stage: Stage) {
-        let middle = CGPoint(x: stage.window.size.width / 2, y: stage.window.size.height / 2)
-        switch destination {
-        case .web(let address):
-            if !links.pending.isEmpty {
-                // Only the last of several links is shown. The others are saved and load once they’re opened.
-                if !stage.browser.tabs.openTab(address, selecting: false) { links.rejected = true }
-            } else if stage.browser.tab.isBlank {
-                stage.go(to: address)
-            } else {
-                stage.newTab(address, from: middle)
-            }
-        case .file(let file):
-            let tabs = stage.browser.tabs
-            if !tabs.openFile(
-                file, proxy: stage.browser.sessions.space.proxyBridge, open: ExternalLinks.follow(in: tabs, links))
-            {
-                links.rejected = true
-            }
-        }
     }
 }
 
@@ -194,10 +144,6 @@ private struct PageQuestions: ViewModifier {
                         .onAppear { stage.ask(true) }
                         .onDisappear { stage.ask(false) }
                 }
-            }
-            .onChange(of: stage.downloads.arrival) { _, arrival in
-                guard let arrival, stage.downloads.consume(arrival) else { return }
-                stage.say(String(localized: "Download started"), opening: .downloads)
             }
     }
 }

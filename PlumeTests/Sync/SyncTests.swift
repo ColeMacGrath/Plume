@@ -9,7 +9,7 @@ import Testing
 #endif
 
 /// Exercises both replicas without an Apple account or live network.
-@MainActor struct SyncTests {
+@Suite(.timeLimit(.minutes(1))) @MainActor struct SyncTests {
     private final class Replica: SyncService {
         var owner = "first"
         var online = true
@@ -115,6 +115,7 @@ import Testing
         let id = UUID()
         let store = LocalStorage(temporary: true, initialSpace: id)
         try await store.updateAutoplay(["private.example"], in: id)
+        try await store.updateDownloads(["files.example"], in: id)
         try await store.updateScripts(["blocked.example"], in: id)
         try await store.append(
             [LibraryEntry(address: "https://history.example/", title: "Visit")], to: .history, in: id)
@@ -124,7 +125,8 @@ import Testing
         let stored = try await store.sharedItems(initial: id)
         let data = String(decoding: try JSONEncoder().encode(stored), as: UTF8.self)
         #expect(
-            !data.contains("history.example") && !data.contains("private.example") && !data.contains("blocked.example"))
+            !data.contains("history.example") && !data.contains("private.example") && !data.contains("blocked.example")
+                && !data.contains("files.example"))
         #expect(stored.first?.bookmarks.count == 1)
         #expect(stored.first?.bookmarks.first?.picture == nil)
         var edited = stored
@@ -134,6 +136,7 @@ import Testing
         #expect(try await store.sharedItems(initial: id) == edited)
         let space = try #require(try await store.spaces().first)
         #expect(space.autoplaySites == ["private.example"])
+        #expect(space.downloadSites == ["files.example"])
         #expect(space.blockedScripts == ["blocked.example"])
         await #expect(throws: SyncIssue.self) {
             try await store.installShared(initial: id, previous: stored, next: stored)
@@ -423,7 +426,7 @@ import Testing
         model.refresh()
         #expect(!model.enabled && !model.running && runs == 0)
         model.enable(true)
-        while model.running { await Task.yield() }
+        try await settle { !model.running }
         #expect(runs == 1 && model.last != nil)
         model.enable(false)
         model.refresh()
@@ -455,6 +458,35 @@ import Testing
         #expect(SyncIssue.report(CKError(.serverRejectedRequest)) == .busy)
     }
 
+    /// A wrong answer would use the consent and the checkpoint of another database.
+    @Test func `Only a clear profile names a database`() {
+        func profile(_ rights: String, head: String = "0\u{1}signed", tail: String = "tail") -> Data {
+            Data(
+                (head + "<?xml version=\"1.0\"?><plist version=\"1.0\"><dict><key>Entitlements</key><dict>" + rights
+                    + "</dict></dict></plist>" + tail).utf8)
+        }
+        func push(_ name: String) -> String { "<key>aps-environment</key><string>\(name)</string>" }
+        let databases = "<key>com.apple.developer.icloud-container-environment</key>"
+        let both = "<array><string>Development</string><string>Production</string></array>"
+        #expect(SyncEnvironment.named(in: profile(push("development"))) == .development)
+        #expect(SyncEnvironment.named(in: profile(push("production"))) == .production)
+        #expect(SyncEnvironment.named(in: profile(push("development") + databases + both)) == .development)
+        #expect(
+            SyncEnvironment.named(in: profile(push("production") + databases + "<string>Production</string>"))
+                == .production)
+        for unclear in [
+            "", push("sandbox"), push("Production"), "<key>aps-environment</key><true/>",
+            push("production") + databases + "<string>Development</string>",
+            push("development") + databases + "<array><string>Production</string></array>",
+            push("production") + databases + "<true/>", databases + both,
+        ] {
+            #expect(SyncEnvironment.named(in: profile(unclear)) == nil, "\(unclear)")
+        }
+        #expect(SyncEnvironment.named(in: Data("bplist00".utf8)) == nil)
+        #expect(SyncEnvironment.named(in: Data("</plist><plist".utf8)) == nil)
+        #expect(SyncEnvironment.named(in: Data(count: 1_048_576)) == nil)
+    }
+
     @Test func independentConsent() async throws {
         let suite = "sync-fixture-" + UUID().uuidString
         let prefs = try #require(UserDefaults(suiteName: suite))
@@ -473,7 +505,7 @@ import Testing
         app.changed()
         #expect(!app.running && runs == 0)
         app.confirm()
-        while app.running { await Task.yield() }
+        try await settle { !app.running }
         #expect(runs == 1 && app.last != nil && app.enabled && !app.needsNotice)
         let dev = SyncModel(defaults: prefs, environment: .development, scope: suite) {}
         let same = SyncModel(defaults: prefs, environment: .production, scope: suite) {}
@@ -490,7 +522,7 @@ import Testing
         let environment = SyncEnvironment.production
         let model = SyncModel(defaults: prefs, environment: environment, scope: suite) {}
         model.confirm()
-        while model.running { await Task.yield() }
+        try await settle { !model.running }
         let on = try #require(prefs.data(forKey: "protected." + environment.consentKey))
         model.enable(false)
         prefs.set(on, forKey: "protected." + environment.consentKey)
@@ -521,7 +553,7 @@ import Testing
         off.refresh()
         #expect(!off.enabled && !off.needsNotice && !off.running && runs == 0)
         off.enable(true)
-        while off.running { await Task.yield() }
+        try await settle { !off.running }
         let on = launch()
         #expect(on.enabled && !on.needsNotice && runs == 1)
         // A build without a database has nothing to say.
@@ -594,9 +626,8 @@ import Testing
         let defaults = UserDefaults.standard
         let key = environment.checkpointKey
         func reset() throws {
-            defaults.removeObject(forKey: key)
+            try DurableRecord.remove(key)
             defaults.removeObject(forKey: environment.dateKey)
-            try DecisionReceipt.remove(key)
         }
         try reset()
         defer { #expect(throws: Never.self) { try reset() } }
@@ -607,14 +638,23 @@ import Testing
         let older = try #require(defaults.data(forKey: key))
         #expect(try await store.syncHistory(for: environment).previous?.revision == first.revision)
         try await store.acknowledge(first, in: environment)
-        defaults.set(older, forKey: key)
-        await #expect(throws: SyncIssue.invalid) { try await store.syncHistory(for: environment) }
-        defaults.removeObject(forKey: key)
-        await #expect(throws: SyncIssue.invalid) { try await store.syncHistory(for: environment) }
+        // A power cut can leave the older value in the preferences. The committed copy replaces it.
+        let latest = try #require(defaults.data(forKey: key))
+        for value in [older, nil] {
+            defaults.set(value, forKey: key)
+            #expect(try await store.syncHistory(for: environment).previous?.revision == first.revision)
+            #expect(defaults.data(forKey: key) == latest)
+        }
+        // Without that copy, neither an older history nor a missing one may stand in for the last sync.
+        try FileManager.default.removeItem(at: URL.applicationSupportDirectory.appending(path: "Committed/" + key))
+        for value in [older, nil] {
+            defaults.set(value, forKey: key)
+            await #expect(throws: SyncIssue.invalid) { try await store.syncHistory(for: environment) }
+        }
         // Only the person turning sync on again may begin from nothing.
         let model = SyncModel(defaults: defaults, environment: environment, scope: UUID().uuidString) {}
         model.confirm()
-        while model.running { await Task.yield() }
+        try await settle { !model.running }
         model.enable(false)
         defaults.removeObject(forKey: environment.dateKey)
         #expect(try await store.syncHistory(for: environment).previous == nil)
@@ -639,7 +679,7 @@ import Testing
         }
         #expect(model.enabled && model.last == nil)
         model.refresh()
-        while model.running { await Task.yield() }
+        try await settle { !model.running }
         #expect(model.last != nil && model.issue == nil)
         #expect(cloud.firstFetch == true && cloud.writes == 2)
         let payload = try #require(cloud.payload)
@@ -682,8 +722,7 @@ import Testing
     }
 
     private func forgetCheckpoint(_ key: String) {
-        UserDefaults.standard.removeObject(forKey: SyncEnvironment.production.checkpointKey)
-        try? DecisionReceipt.remove(SyncEnvironment.production.checkpointKey)
+        try? DurableRecord.remove(SyncEnvironment.production.checkpointKey)
         UserDefaults.standard.removeObject(forKey: key)
     }
 
@@ -728,6 +767,58 @@ import Testing
         #expect(last.collection.profiles[0].pins.isEmpty)
         forgetCheckpoint(key)
         try await checkOpenWindows()
+        for value in [nil, [String](), ["damaged"], 7] as [Any?] {
+            for keepsWindow in [true, false] { try await checkLostList(value, keepsWindow: keepsWindow) }
+        }
+    }
+
+    /// A secondary space whose list of windows disappeared never deletes its pins from the other devices.
+    private func checkLostList(_ value: Any?, keepsWindow: Bool) async throws {
+        let id = UUID(), other = UUID(), key = "test-sync-" + UUID().uuidString
+        let list = "spaceWindows." + other.uuidString
+        forgetCheckpoint(key)
+        defer {
+            forgetCheckpoint(key)
+            UserDefaults.standard.removeObject(forKey: list)
+        }
+        let store = LocalStorage(temporary: true, initialSpace: id)
+        try await store.saveSpace(SpaceDetails(id: other, name: "Work", position: 1))
+        let cloud = Replica(), window = UUID()
+        let pin = Tab(address: AddressInput.destination("tides.example"), pinned: true, state: .closed)
+        try await store.writeWindow(TabSession(tabs: [pin], selection: nil), window: window, owner: other)
+        UserDefaults.standard.set([window.uuidString, WindowRegistry.shared], forKey: list)
+        let first = space(store, id, windows: [], key: key)
+        try await first.directory.synchronize(using: cloud, environment: .production)
+        #expect(first.directory.loaded)
+        func pins() throws -> [UUID] {
+            try SyncCheckpoint.decode(try #require(cloud.payload), account: cloud.owner).collection.profiles[1].pins
+                .map(\.id)
+        }
+        try #require(try pins() == [pin.id])
+        let writes = cloud.writes
+
+        UserDefaults.standard.set(value, forKey: list)
+        if !keepsWindow {
+            try await store.writeWindow(TabSession(tabs: [], selection: nil), window: window, owner: other)
+        }
+        let next = WindowSessions(key: key, store: store, secondary: id)
+        try await next.directory.synchronize(using: cloud, environment: .production)
+        #expect(next.directory.loaded)
+        #expect(try pins() == [pin.id] && cloud.writes == writes)
+        let found = WindowRegistry(saved: UserDefaults.standard.object(forKey: list))
+        #expect(!found.isLost && found.available.count == 1)
+        let own = try await store.readWindow(try #require(found.available.first), owner: other)
+        #expect(own?.closedPins.map(\.id) == [pin.id])
+
+        // A person who removes the last pin still removes it everywhere.
+        for id in found.available {
+            try await store.writeWindow(TabSession(tabs: [], selection: nil), window: id, owner: other)
+        }
+        UserDefaults.standard.set([WindowRegistry.shared], forKey: list)
+        let last = WindowSessions(key: key, store: store, secondary: id)
+        try await last.directory.synchronize(using: cloud, environment: .production)
+        #expect(last.directory.loaded)
+        #expect(try pins().isEmpty && cloud.writes == writes + 1)
     }
 
     /// Every open window sends and receives the same pins, and iCloud gets each of them once.

@@ -26,7 +26,7 @@ final class TouchTab: Identifiable {
     }
 
     /// The saved state of the tab, absent once it closed.
-    var record: Tab? { model.session.tabs.first { $0.id == id } }
+    var record: Tab? { model.tab(id) }
 
     /// The page, absent while the tab sleeps or shows a start page.
     var browser: BrowserModel? {
@@ -47,13 +47,18 @@ final class TouchTab: Identifiable {
     /// Whether Plume explains a problem instead of the page.
     var failed: Bool { browser.map { $0.phase == .failed || $0.navigation.failure != nil } ?? false }
 
-    /// The verified site, or the one that is opening.
-    var host: String {
-        guard let browser else { return record?.address?.authority ?? "" }
-        if let retry = browser.navigation.retryAddress, browser.navigation.failure != nil { return retry.authority }
-        if case .web(let address, _) = browser.navigation.location { return address.authority }
-        return browser.openingAuthority ?? record?.address?.authority ?? ""
+    /// The address of the page on screen, or of the one that is opening or failed to open.
+    ///
+    /// Until a page arrives, ``record`` still holds the address before it, or none in a new tab.
+    var address: WebAddress? {
+        guard let browser else { return record?.address }
+        if let retry = browser.navigation.retryAddress, browser.navigation.failure != nil { return retry }
+        if case .web(let address, _) = browser.navigation.location { return address }
+        return browser.openingAddress ?? record?.address
     }
+
+    /// The site of ``address``, or nothing without one.
+    var host: String { address?.authority ?? "" }
 
     /// Whether the page came over an open connection.
     var isInsecure: Bool {
@@ -68,6 +73,10 @@ final class TouchTab: Identifiable {
     var isPinned: Bool { record?.pinned == true }
     /// Whether the site on screen is the pinned one, not another that the pinned tab moved on to.
     var isPinnedHere: Bool { record.map { $0.pinned && !model.isAway($0) } == true }
+    /// Whether Pin or Unpin can do what it says.
+    ///
+    /// A pinned tab that moved on to another site needs room for a second one.
+    var canPin: Bool { record.map { $0.address != nil && (!model.isAway($0) || model.hasRoom) } == true }
     /// Whether the page can go back, or the shelf that opened it is still there.
     var canGoBack: Bool {
         guard let page else { return false }
@@ -124,7 +133,7 @@ final class TouchTab: Identifiable {
     /// - Returns: False if it can’t become a safe request.
     func open(_ text: String) -> Bool {
         if let browser { return browser.submit(text) }
-        guard let address = SearchProviders.shared.resolve(text)?.address else { return false }
+        guard let address = SearchProviders.shared.submitted(text) else { return false }
         return open(address)
     }
 

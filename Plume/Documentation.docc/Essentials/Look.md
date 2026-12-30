@@ -93,6 +93,7 @@ A standard question has up to 352 points for its content and margins. Website me
 - **Dragging a pin:** The held icon keeps its hover size and a small shadow under the pointer. The others make room with a 0.24 s spring. Off the glass the gap closes and a Remove capsule appears above the icon.
 - **Cloud:** 500 ms, white in both appearances with a thin gray outline, light from the upper left and a soft shadow. One full cloud grows for the first tenth, parts into four and then into twenty pieces that drift outward and shrink to nothing. The icon is gone before the cloud parts. Reduce Motion fades the pin instead.
 - **Sidebar:** A 0.30 s spring for the left edge and an eased slide of the same duration for the sidebar button and Command-S. Only a pointer reveal waits for the edge pause. The page reflows as the fixed column moves. Hover slides over an unchanged page. A dragged edge follows the pointer, then a 0.24 s spring and one trackpad tap mark the change to another size. Names and icons fade out before the other layout fades in, because they stand in different places. An icon grows by 8% under the pointer. Reduce Motion applies the final size immediately.
+- **Download:** 640 ms from the pointer to the Downloads button, with a small lift first. Up to five files leave 110 ms apart. The button gives way and springs back within 420 ms, and the notice grows out of it as long. On iPhone and iPad the file flies from the finger to its own button. Reduce Motion skips the flight and fades the notice.
 - Motion explains where things come from and go. It can be interrupted, never blocks input, and never runs at rest.
 
 ### Reading decisions
@@ -101,7 +102,7 @@ The requester and embedding site each have their own line. Long requesting domai
 
 ### Fingers
 
-The same colors, glass and spacing apply on iPhone and iPad. Text there uses the system’s text styles, so it follows the size the person chose, while the Mac keeps its fixed sizes. ``Theme`` holds both. A thing to touch is at least 44 points in both directions and answers up to its edge. See <doc:TouchInterface>.
+The same colors, glass and spacing apply on iPhone and iPad. Text there uses the system’s text styles, so it follows the size the person chose, while the Mac keeps its fixed sizes. ``Theme`` holds both. Quiet words, such as the headers and footers of lists, use the muted ink of ``Theme``, because the system’s secondary gray has only about 3.3:1. The colors of the spaces are made for glass. For words, symbols and controls they get lighter in dark and a little darker in light, so each has at least 4.5:1. A thing to touch is at least 44 points in both directions and answers up to its edge. See <doc:TouchInterface>.
 
 ### Always check
 

@@ -5,11 +5,15 @@ extension View {
     ///
     /// - Parameters:
     ///   - site: The pending host and port, cleared when the alert closes.
+    ///   - space: The name of the space, when the window shows something else.
     ///   - confirm: Revalidates the selection and saves only the displayed authority.
     /// - Returns: This view with a native confirmation alert.
-    func confirmHTTPException(_ site: Binding<String?>, confirm: @escaping (String) -> Void) -> some View {
+    func confirmHTTPException(
+        _ site: Binding<String?>, in space: String? = nil, confirm: @escaping (String) -> Void
+    ) -> some View {
         let visible = Binding(get: { site.wrappedValue != nil }, set: { if !$0 { site.wrappedValue = nil } })
-        return alert("Add HTTP exception?", isPresented: visible, presenting: site.wrappedValue) { authority in
+        let title = space.map { Text("Add HTTP exception in \($0)?") } ?? Text("Add HTTP exception?")
+        return alert(title, isPresented: visible, presenting: site.wrappedValue) { authority in
             Button("Cancel", role: .cancel) {}
             Button("Add Exception", role: .destructive) { confirm(authority) }
         } message: { authority in

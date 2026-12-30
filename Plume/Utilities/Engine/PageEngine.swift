@@ -1,3 +1,4 @@
+// plume-allow: WebKit’s menus, key flags and pictures are UIKit types on iPhone and iPad.
 import Foundation
 import WebKit
 #if DEBUG
@@ -180,6 +181,10 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         private var isLost = false
         /// When a lost page last loaded again by itself.
         private var recovered: ContinuousClock.Instant?
+        /// Whether the load in progress is that one.
+        private var isRecovering = false
+        /// When the page last came on screen.
+        private var appeared: ContinuousClock.Instant?
         private var activation: (any NSObjectProtocol)?
     #endif
     // A provisional navigation cancelled because it redirected to another app.
@@ -217,7 +222,7 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
     private var resume: Task<Void, Never>?
     private var position: (URL, CGPoint)?
     private let simulated: String?
-    private var loadingRules: Task<Void, Never>?
+    private var initialLoad: Task<Void, Never>?
     #if !PLUME_STORE
         private weak var pageColors: PageColors?
     #endif
@@ -623,7 +628,7 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         awaitingInitialRequest = true
         observe(view)
         if restoration?.address != nil {
-            loadingRules = Task { [weak self, weak view, starter] in
+            initialLoad = Task { [weak self, weak view, starter] in
                 let rules = await starter.rules()
                 guard let self, let view, !Task.isCancelled, self.page === view else { return }
                 guard let rules else { self.fail(view); return }
@@ -637,7 +642,13 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
                 self.begin(view)
             }
         } else {
-            begin(view)
+            // Let the window present its native controls before WebKit starts its content process.
+            initialLoad = Task { [weak self, weak view] in
+                guard let self, let view, !Task.isCancelled, page === view, self.report != nil,
+                    awaitingInitialRequest
+                else { return }
+                begin(view)
+            }
         }
         return view
     }
@@ -912,8 +923,8 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         locationBridge?.detach()
         locationBridge = nil
         unavailable = nil
-        loadingRules?.cancel()
-        loadingRules = nil
+        initialLoad?.cancel()
+        initialLoad = nil
         installedRules = false
         resume?.cancel()
         resume = nil
@@ -1250,11 +1261,24 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
             return .cancel
         }
         #if DEBUG
-            if let uploadExample, hasDisplayedPage || action.request.url != uploadExample.url {
+            // A file the page made itself never leaves it either. A tab that it opens shows an offline page too.
+            let own =
+                action.shouldPerformDownload && action.request.url?.scheme == "blob"
+                || simulated != nil && action.targetFrame == nil
+            if let uploadExample, !own, hasDisplayedPage || action.request.url != uploadExample.url {
                 return .cancel
             }
         #endif
         let main = action.targetFrame?.isMainFrame
+        #if os(iOS)
+            if main == true, isRecovering {
+                isRecovering = false
+                if !PageStop.mayRepeat(action.request, type: action.navigationType) {
+                    fail(webView, reason: .terminated)
+                    return .cancel
+                }
+            }
+        #endif
         if let visit = isolatedVisit {
             guard main == true, !action.shouldPerformDownload, !action.isContentRuleListRedirect,
                 let target = action.request.url
@@ -1895,12 +1919,12 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         pendingGeneratedID = admissionID
         pendingGenerated = WebTransfer(
             download, request: generated, in: webView,
-            admission: { [weak self, weak webView] transfer in
+            admission: { [weak self, weak webView] transfer, name, mime in
                 guard let self, let webView,
                     generatedDownloadSource(webView, source: generated.source, document: document)
                 else { return false }
                 if !verified {
-                    guard await status.confirmGeneratedDownload() else { return false }
+                    guard await status.confirmGeneratedDownload(name: name, mime: mime) else { return false }
                 }
                 guard generatedDownloadSource(webView, source: generated.source, document: document),
                     downloadOwner(for: webView) === receiver, pendingGenerated === transfer
@@ -2322,6 +2346,9 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
                     <label>Field notes<br><textarea rows="4" cols="32">A heron by the pond</textarea></label>
                     """
                 let embedded = CommandLine.arguments.contains("-uitest-embedded-form")
+                let search =
+                    CommandLine.arguments.contains("-uitest-search")
+                    ? "<label>Search <input type='search' autocomplete='off'></label>" : ""
                 // Keep the child on the permitted local blank document. An inline
                 // srcdoc frame navigates to a scheme the real policy denies.
                 let frame = "<iframe title='Notebook' width='360' height='180'></iframe>"
@@ -2331,7 +2358,7 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
                 let form = """
                     <!doctype html><html lang="en"><meta name="color-scheme" content="light dark">\(paint)
                     <title>Field notes</title><style>body{padding:2em;font:18px system-ui}textarea{font:inherit}</style>
-                    \(embedded ? frame : field)
+                    \(search)\(embedded ? frame : field)
                     """
                 active = webView.loadSimulatedRequest(URLRequest(url: url), responseHTML: form)
             } else if offlineForm, case .web(let address, _) = status.location, address.authority == "birds.example" {
@@ -2525,13 +2552,18 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
     #if os(iOS)
         /// Opens a page again whose process iOS ended to get memory back, which is ordinary here.
         ///
-        /// A hidden page waits until the person returns to it. One that ends again right away shows the usual error.
+        /// A hidden page waits until the person returns to it. One that ends in front of them, or again right away,
+        /// shows the error page. WebKit often reports a loss in the background only once the app is back, so a page
+        /// that just came on screen still counts as hidden.
         ///
         /// - Parameter view: The page that lost its process.
         /// - Returns: False when the error page must explain what happened.
         private func recover(_ view: WKWebView) -> Bool {
+            let isWatched =
+                FrontWindow.shows(view) && appeared.map({ $0.duration(to: .now) > .seconds(3) }) ?? true
             guard view === page, report != nil, isolatedVisit == nil, hasDisplayedPage, view.url != nil,
-                status.failure == nil, recovered.map({ $0.duration(to: .now) > .seconds(20) }) ?? true
+                !isWatched, status.failure == nil,
+                recovered.map({ $0.duration(to: .now) > .seconds(20) }) ?? true
             else { return false }
             status.dismissPanels()
             status.revoke()
@@ -2544,9 +2576,12 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
 
         /// Loads a lost page as soon as it is on screen in the app that the person uses.
         func returned() {
-            guard isLost, let page, FrontWindow.holds(page) else { return }
+            guard let page else { return }
+            if FrontWindow.shows(page) { appeared = .now }
+            guard isLost, FrontWindow.holds(page) else { return }
             isLost = false
             recovered = .now
+            isRecovering = true
             perform(.reload)
             // Nothing of the document is left to lose, so leaving it needs no question.
             hasDisplayedPage = false
@@ -2868,11 +2903,24 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         }
     }
 
+    /// Remembers which page stopped, before everything about it is cleared.
+    private func stopped() -> PageStop {
+        var stop = PageStop(address: pendingAddress, isRepeated: status.isReopened)
+        // Previews, sign-in windows and services on the local network keep their own rules.
+        guard isolatedVisit == nil, !assistant, !status.previewOnly, status.finishAuthentication == nil,
+            status.externalCallback == nil
+        else { return stop }
+        if case .web(let address, _) = status.location { stop.address = address }
+        if !stop.isRepeated { stop.harden = PageStop.hardening(status.secureSite, in: storage?.protection) }
+        return stop
+    }
+
     private func fail(_ view: WKWebView, reason: PageFailure = .unavailable) {
         guard view === page, report != nil else { return }
         status.decoration.hue = nil
         place.end()
         let savedProxy = status.proxyDecision
+        let stop = reason == .terminated ? stopped() : nil
         status.exitWebsite?()
         showExit(false, on: view)
         awaitingInitialRequest = false
@@ -2887,6 +2935,7 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
             status.retryAddress = pendingAddress
         }
         status.failure = reason
+        status.stop = stop
         let notify = report
         report = nil
         notify?(false)
@@ -3038,7 +3087,7 @@ extension WebKitPage: WKUIDelegate {
         -> Bool
     {
         if let edits {
-            if await edits.isClean(view, advancing: advancing) {
+            if await edits.isClean(view, leaving: true, advancing: advancing) {
                 return !advancing || (status.secureSite != nil && view.url == address.url && status.canAnswer())
             }
         } else if await canRuleOutEdits(view, forSleep: false) {

@@ -72,7 +72,7 @@ struct PinEditor: View {
             HStack(spacing: Theme.group) {
                 TabIcon(
                     badge: moved ? PageDecoration() : model.decoration(for: pin.id), site: site,
-                    pinTitle: Tab.cleanPinTitle(name) ?? fallback, artwork: artwork
+                    pinTitle: ShortName.clean(name) ?? fallback, artwork: artwork
                 )
                 .scaleEffect(2)
                 .frame(width: Theme.icon * 2, height: Theme.icon * 2)

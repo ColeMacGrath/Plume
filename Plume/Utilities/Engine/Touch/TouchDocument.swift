@@ -1,3 +1,4 @@
+// plume-allow: WebKit’s view scrolls and avoids the keyboard through UIKit.
 import WebKit
 
 extension ShieldedPage {

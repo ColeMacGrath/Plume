@@ -1,3 +1,4 @@
+// plume-allow: only the UIKit edge recognizer leaves taps and scrolling near the side to the website.
 import SwiftUI
 
 /// A swipe from the side of the screen: back from the left, forward from the right.

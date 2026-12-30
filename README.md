@@ -59,12 +59,12 @@ Plume is SwiftUI and AppKit all the way to the edge of the website. Its own cont
     <td valign="top">
       <br><img src="Plume/Documentation.docc/Resources/Readme/symbol-calls.svg" width="44" alt=""><br>
       <b>Calls you can see</b><br>
-      Each calling tab shows its microphone, camera or screen, and its own button to hang up.<br><br>
+      Each calling tab shows its microphone and camera, and its own button to hang up. In WebKit, stop sharing your screen in the meeting or in macOS.<br><br>
     </td>
     <td valign="top">
       <br><img src="Plume/Documentation.docc/Resources/Readme/symbol-extensions.svg" width="44" alt=""><br>
       <b>Extensions, reviewed first</b><br>
-      Plume lists what an extension can reach before it runs. You decide for each space.<br><br>
+      Plume lists what an extension can reach before it runs. You approve a Safari extension for each space. A Chrome extension works in all your ordinary spaces and keeps separate data in each.<br><br>
     </td>
   </tr>
   <tr>
@@ -111,7 +111,7 @@ With Google selected, the command bar asks for suggestions while you type two wo
 
 WebKit opens your pages. When one works better in Chromium, switch that tab, that site or the whole space. Your spaces, saved logins, passkeys and proxy rules work in both.
 
-Chromium starts only when a page needs it, in a separate app behind an XPC service. Plume checks the signature on the other side before it sends anything. Close the last Chromium page and the engine quits half a minute later.
+Chromium starts when a page needs it, or for a few seconds after you choose it for a tab, a site or a space, so that its first page opens sooner. It runs in a separate app behind an XPC service. Plume checks the signature on the other side before it sends anything. Close the last Chromium page and the engine quits half a minute later.
 
 ```mermaid
 flowchart LR
@@ -198,7 +198,7 @@ Every browser has limits. These are Plume’s, in plain words.
 - **Chromium’s main process runs outside the App Sandbox,** because CEF needs that. Its renderers use Chromium’s own sandbox. The Enhanced Security entitlements cover Plume and its services, not the prebuilt engine.
 - **Chromium can be a few days behind Google Chrome.** WebKit doesn’t depend on this. It updates with macOS.
 - **Chromium keeps its own storage** with its own encryption, not Plume’s.
-- **Hardware memory tagging is still off** until it has been tested on Macs that support it.
+- **Hardware memory tagging covers Plume and its own services,** on an M5, an A19 or later. It stops the program when freed or neighboring memory is touched. Chromium’s own processes don’t have it.
 - **Nobody outside the project has audited Plume.**
 - **No browser hides everything.** Sites still see your IP address, time zone and language.
 
@@ -236,7 +236,7 @@ Plume speaks the [Model Context Protocol](https://modelcontextprotocol.io). Clau
 2. Choose **Set Up…**, pick your client and copy the setup.
 3. Restart the client, then ask it to open a page. Plume asks you first.
 
-It reads only the lines visible in that window. It can’t fill in a form, and it stops reading when it finds a password field.
+It reads only the lines visible in that window. When it looks for a phrase, Plume searches the whole page and scrolls to it. It can’t fill in a form, and it stops reading when it finds a password field. macOS 26 hides some fields inside a page’s own components from Plume, so there one can go unnoticed. macOS 27 shows them.
 
 <details>
 <summary><b>Set it up by hand, and what each choice allows</b></summary>
@@ -318,11 +318,11 @@ DEVELOPMENT_TEAM = <your team identifier>
 PLUME_BUNDLE_ID = com.example.Plume
 ```
 
-Choosing a team in Signing & Capabilities also writes it into `Plume.xcodeproj`. Don’t commit that line. Use your own bundle identifier if Xcode can’t register Plume’s.
+Choosing a team in Signing & Capabilities also writes it into `Plume.xcodeproj`. Don’t commit that line. Use your own bundle identifier if Xcode can’t register Plume’s. On iPhone and iPad the image helper answers only to the app it was built for, so change the names in `PlumeImageHelper/ImageHelperExtension.swift` too. A Debug run stops and says so if they differ.
 
-**Release.** Debug needs nothing more. A Release build needs its own app identifier to reach the protected key of its data and to receive sign-ins from other apps. When this Mac has Plume’s provisioning profile, the build adds that signing by itself. With another identifier, add your entitlements to `Local.xcconfig` as `PLUME_ENTITLEMENTS`. Release builds both `arm64` and `arm64e`. iCloud sync also needs a [CloudKit container](Plume/Documentation.docc/Flows/SyncFlow.md).
+**Release.** Debug needs nothing more. A Release build needs its own app identifier to reach the protected key of its data and to receive sign-ins from other apps. When this Mac has Plume’s provisioning profile, the build adds that signing by itself. That applies only to the direct Mac app. With another identifier, or for the App Store version, add your entitlements to `Local.xcconfig` as `PLUME_ENTITLEMENTS`. **Plume App Store** runs as Release, so it can open the same data as an installed Plume. Read [which build shares your data](Plume/Documentation.docc/Essentials/Testing.md#which-build-shares-your-data) before you press Run. Release builds both `arm64` and `arm64e`. iCloud sync also needs a [CloudKit container](Plume/Documentation.docc/Flows/SyncFlow.md).
 
-**Chromium.** About once a week the build looks for a newer Chromium that `main` already adopted. The download starts after 30 seconds unless you choose **Not Now**, and the new version is used after you pull `main`. If a copy fails verification, find out why before you reinstall it with `python3 -IB PlumeEngine/runtime.py install`.
+**Chromium.** About once a week the build looks for a newer Chromium that `main` already adopted. The download starts after 30 seconds unless you choose **Not Now**, and the new version is used after you pull `main`. Each version stays on disk, because another copy of the project may still build with it. `python3 -IB PlumeEngine/runtime.py list` shows them with their size, and `remove` deletes them all. If a copy fails verification, find out why before you reinstall it with `python3 -IB PlumeEngine/runtime.py install`.
 
 **Metal.** If Xcode doesn’t offer the toolchain, run `xcodebuild -downloadComponent MetalToolchain`.
 
@@ -354,7 +354,7 @@ AgentTools/plume install
 
 A copy in an Applications folder looks for a new release when it starts, when you return to it and when you open **Plume → About Plume**. It checks both signatures and Apple’s notarization, then installs the update the next time you quit.
 
-Development builds, copies in other folders and installations with their own proxy rules need manual updates. See [releases](AgentTools/Releases.md). There is no fixed release schedule.
+With proxy rules, Plume downloads an update only when every rule allows the same way to GitHub. If one blocks it, two disagree, or a rule depends on part of the address, the update waits and you can download it yourself. Development builds and copies in other folders need manual updates. See [releases](AgentTools/Releases.md). There is no fixed release schedule.
 
 </details>
 

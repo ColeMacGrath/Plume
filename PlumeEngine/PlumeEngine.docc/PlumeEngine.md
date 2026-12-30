@@ -30,7 +30,7 @@ On quit, flush every initialized profile’s cookie store before closing pages a
 
 Use separate memory contexts for private, temporary and isolated visits. Restrict cookies on private requests and apply the ordinary space preference independently. Set Chromium’s own third-party cookie blocking on each profile and turn off Related Website Sets, then read both preferences back. Chromium compares sites, so a page’s subdomains keep their cookies, and the block also covers cookies that scripts read and write. Until both preferences read back as set, a request filter that compares exact hosts and schemes blocks instead. It is stricter and can sign people out of sites that span subdomains. Host cookie removal leaves other kinds of site data. Confirm a whole-profile reset only after the saved directory is absent.
 
-CEF requires paths. For transfers, resolve the descriptor supplied by Plume and verify it against the filesystem entry. Keep uploads tied to temporary document snapshots and downloads to private staging. Take an extension only as a descriptor to a prepared folder, check its files and identifier, and apply it before Chromium starts. Shared frames must fit the approved dimensions, stride and total byte limits.
+CEF requires paths. For transfers, resolve the descriptor supplied by Plume and verify it against the filesystem entry. Keep uploads tied to temporary document snapshots and downloads to private staging. Take an extension only as a descriptor to a prepared folder, check its files and identifier, and apply it before Chromium starts. Copy those files on their own queue, so pages keep answering. `approvals` names up to two versions of each extension, each with its digest and its own choice. Apply removals first, keep a removal until every profile is clean, and replace installed files only with files on that list. Shared frames must fit the approved dimensions, stride and total byte limits.
 
 ### Sign-in, unsent work and pointers
 
@@ -52,7 +52,7 @@ Chromium lends each frame only during `OnAcceleratedPaint`. `FrameRing` keeps th
 
 ### Assistive apps
 
-`outline` with a `value` of true starts Chromium’s own description of the page, which CEF gives to `CefAccessibilityHandler`. Plume sends it only after an assistive app looks inside the page, and false when the page closes. `PageAccessibility` keeps the needed values, cuts long text and splits each update into JSON messages of at most 400 parts and 4 MB, sent as `change`. Only the last one has `end`. CEF leaves out scrolling of the main document, so `OnScrollOffsetChanged` sends it as `x` and `y`. The assistant’s sign-in page sends nothing.
+`outline` with a `value` of true starts Chromium’s own description of the page, which CEF gives to `CefAccessibilityHandler`. Plume sends it only after an assistive app looks inside the page, and false when the page closes. `PageAccessibility` keeps the needed values, cuts long text and splits each update into JSON messages of at most 400 parts and 4 MB, sent as `change`. A part that no longer fits starts the next message. Only the last one has `end`. CEF leaves out scrolling of the main document, so `OnScrollOffsetChanged` sends it as `x` and `y`. The assistant’s sign-in page sends nothing.
 
 ### Security list
 

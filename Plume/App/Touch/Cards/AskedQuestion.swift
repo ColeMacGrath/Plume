@@ -31,3 +31,9 @@ extension Stage {
             || !browser.space.isPrivate && browser.sessions.permissions.prompt(for: page) != nil
     }
 }
+
+#if DEBUG
+    #Preview {
+        TouchPreview { AskedQuestion(stage: $0) }
+    }
+#endif

@@ -169,6 +169,36 @@ import Testing
         #expect(await withLibrary.matches("hiddenfragment").isEmpty)
     }
 
+    /// Hidden parts of newer addresses once filled the list, so an equally good older bookmark went unnoticed.
+    @Test(arguments: ["?field=1", "#field"])
+    func `A match only in a query or fragment never decides what Return opens`(hidden: String) async throws {
+        let tabs = TabsModel(store: FakeTabStore()) { _ in FakeTabPage() }
+        defer { tabs.shutdown() }
+        await tabs.restore(UUID())
+        let space = UUID()
+        let old = LibraryEntry(address: "https://atlas.example/", title: "Field")
+        let new = LibraryEntry(address: "https://coast.example/", title: "Field")
+        let between = (0..<40).map { LibraryEntry(address: "https://bay\($0).example/\(hidden)", title: "Bay") }
+        for (bookmarks, selected) in [
+            ([old] + between + [new], "primary"), (between + [new], "bookmark-" + new.id.uuidString),
+        ] {
+            let library = FakeLibraryStore(space: space, bookmarks: bookmarks)
+            let commands = WindowCommands(tabs: tabs, library: library, space: space)
+            let model = CommandBarModel()
+            model.text = "Field"
+            model.installLocal(await commands.matches(model.phrase), for: model.phrase)
+            #expect(model.selected == selected)
+        }
+        // With more matches than Plume looks at, one of the others could be just as good.
+        let weaker = (0..<40).map { LibraryEntry(address: "https://bay\($0).example/", title: "The field \($0)") }
+        for (count, selected) in [(31, "bookmark-" + new.id.uuidString), (32, "primary")] {
+            let library = FakeLibraryStore(space: space, bookmarks: weaker.prefix(count - 1) + [new])
+            let commands = WindowCommands(tabs: tabs, library: library, space: space)
+            let results = await commands.matches("field")
+            #expect((results.first(where: \.preferred)?.id ?? "primary") == selected)
+        }
+    }
+
     @Test func `Crowded tabs leave room for one bookmark and one visit from this space`() async throws {
         let space = UUID()
         let window = UUID()
@@ -200,11 +230,11 @@ import Testing
         let fake = FakeSuggestions()
         bar.toggleScope()
         bar.text = "secret phrase"
-        await bar.complete(enabled: true, service: fake)
+        await bar.complete(service: fake) { true }
         #expect(bar.rows.isEmpty)
         bar.toggleScope()
         #expect(bar.text.isEmpty)
-        await bar.complete(enabled: true, service: fake)
+        await bar.complete(service: fake) { true }
         #expect(await fake.requests.isEmpty)
     }
 
@@ -225,16 +255,16 @@ import Testing
             "www example", "a。b sea", "file///test", "secret", "code 123", "two words?",
         ] {
             model.text = text
-            await model.complete(enabled: true, service: fake)
+            await model.complete(service: fake) { true }
         }
         model.text = "sea star"
-        await model.complete(enabled: false, service: fake)
-        await model.complete(enabled: true, service: nil)
-        let first = Task { await model.complete(enabled: true, service: fake) }
+        await model.complete(service: fake) { false }
+        await model.complete(service: nil) { true }
+        let first = Task { await model.complete(service: fake) { true } }
         first.cancel()
         await first.value
         #expect(await fake.requests.isEmpty)
-        await model.complete(enabled: true, service: fake)
+        await model.complete(service: fake) { true }
         let requests = await fake.requests
         #expect(requests.count == 1)
         let request = try #require(requests.first)
@@ -248,6 +278,69 @@ import Testing
         #expect(model.rows.count == 1 && model.selected == "primary")
     }
 
+    @Test func `Return still works after the highlighted suggestion disappears`() async throws {
+        let model = CommandBarModel(), fake = FakeSuggestions()
+        model.text = "sea star"
+        await model.complete(service: fake) { true }
+        try #require(model.move(1) && model.selected.hasPrefix("suggestion-"))
+        await model.complete(service: nil) { false }
+        #expect(model.remote.isEmpty && model.selected == "primary")
+        #expect(model.rows.contains { $0.id == model.selected })
+        // A row that is still there keeps the highlight.
+        let saved = try #require(CommandMatch.primary("birds.example"))
+        let local = CommandMatch(
+            id: "tab", title: "Sea star", host: saved.host, source: "", symbol: "macwindow", action: saved.action)
+        model.installLocal([local], for: "sea star")
+        #expect(model.move(1) && model.selected == "tab")
+        await model.complete(service: nil) { false }
+        #expect(model.selected == "tab")
+    }
+
+    /// Another window can turn suggestions off while this one waits or while an answer is on its way.
+    @Test func `Taking back consent stops the request and hides its answer`() async {
+        let model = CommandBarModel(), fake = FakeSuggestions()
+        var isAllowed = true
+        model.text = "sea star"
+        let waiting = Task { await model.complete(service: fake) { isAllowed } }
+        await Task.yield()
+        isAllowed = false
+        await waiting.value
+        #expect(await fake.requests.isEmpty && model.remote.isEmpty)
+
+        isAllowed = true
+        let slow = SlowSuggestions()
+        let asking = Task { await model.complete(service: slow) { isAllowed } }
+        await slow.asked()
+        isAllowed = false
+        slow.answer(["sea star habitat"])
+        await asking.value
+        #expect(model.remote.isEmpty)
+        isAllowed = true
+        await model.complete(service: fake) { isAllowed }
+        #expect(model.remote.map(\.title) == ["sea star habitat"])
+    }
+
+    /// Holds one answer back until the test lets it go.
+    private final class SlowSuggestions: SearchSuggestions {
+        private var reply: CheckedContinuation<[String], Never>?
+        private var waiting: CheckedContinuation<Void, Never>?
+
+        func suggestions(for phrase: String) async -> [String] {
+            await withCheckedContinuation {
+                reply = $0
+                waiting?.resume()
+                waiting = nil
+            }
+        }
+
+        func asked() async { if reply == nil { await withCheckedContinuation { waiting = $0 } } }
+
+        func answer(_ values: [String]) {
+            reply?.resume(returning: values)
+            reply = nil
+        }
+    }
+
     @Test func `A service cannot turn its text into a destination`() {
         let input = Data(#"["sea star",["sea stars","sea stars","bad.example","a\nheader","sea star facts"]]"#.utf8)
         #expect(GoogleSuggestions.parse(input, for: "sea star") == ["sea stars", "sea star facts"])
@@ -258,7 +351,7 @@ import Testing
     @Test func `Local matches precede Google without replacing the typed action`() async {
         let model = CommandBarModel()
         model.text = "sea star"
-        await model.complete(enabled: true, service: FakeSuggestions())
+        await model.complete(service: FakeSuggestions()) { true }
         model.local = [
             CommandMatch(
                 id: "local", title: "Sea stars", host: "shore.example",

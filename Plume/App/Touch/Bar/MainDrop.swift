@@ -8,12 +8,14 @@ struct MainDrop: View {
 
     var body: some View {
         let frame = stage.frame(.main), isCard = stage.card != nil, label = stage.label
-        GlassDrop(
-            frame: frame, tint: isCard ? stage.readableTint(scheme) : stage.glassTint(scheme), part: .main
-        ) {
+        GlassDrop(frame: frame, tint: isCard ? stage.readableTint(scheme) : stage.glassTint(scheme)) {
             ZStack {
                 MainLabel(label: label, isPill: stage.isPill)
                     .opacity(isCard || stage.isPlus || !stage.browser.tabs.ready ? 0 : 1)
+                    // Keep the address out of the moving grid without delaying the glass or its position.
+                    .animation(stage.card == .more ? nil : Feel.addressReturn) {
+                        $0.opacity(stage.card == .more ? 0 : 1)
+                    }
                 Image(systemName: "plus")
                     .font(.title2.weight(.medium))
                     .opacity(stage.isPlus ? 1 : 0)
@@ -59,3 +61,9 @@ struct MainDrop: View {
         }
     }
 }
+
+#if DEBUG
+    #Preview {
+        TouchPreview { MainDrop(stage: $0) }
+    }
+#endif

@@ -23,11 +23,11 @@ struct MacAddress: View {
             } label: {
                 VStack(alignment: .leading, spacing: 1) {
                     if tab.isBlank {
-                        Text("Search or URL").font(.subheadline).foregroundStyle(.secondary)
+                        Text("Search or URL").font(.subheadline).muted()
                     } else {
                         Text(tab.title).font(.subheadline.weight(.medium))
                         Text(tab.file == nil ? tab.host : String(localized: "Local HTML"))
-                            .font(.caption.weight(.medium)).foregroundStyle(.secondary).truncationMode(.head)
+                            .font(.caption.weight(.medium)).muted().truncationMode(.head)
                     }
                 }
                 .lineLimit(1)
@@ -63,3 +63,9 @@ struct MacAddress: View {
         }
     }
 }
+
+#if DEBUG
+    #Preview {
+        TouchPreview { MacAddress(stage: $0) }
+    }
+#endif

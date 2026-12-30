@@ -1,10 +1,10 @@
 # Plume maintenance instructions
 
-Plume is a personal browser for Mac, iPhone, iPhone Duo and iPad. The direct download and Mac App Store builds run on Apple silicon with macOS 26+. The same App Store target also supports iOS and iPadOS 27+, with open iPhone Duo features guarded for iOS 27.1+. Keep it small, fast, private and unmistakably native. Explain changes in plain language. Work on the requested fix or feature. No numbered plan, private folder, particular assistant or prior chat is required.
+Plume is a personal browser for Mac, iPhone, iPhone Duo and iPad. The direct download and Mac App Store builds run on Apple silicon with macOS 26+. The same App Store target also supports iOS and iPadOS 27+, with open iPhone Duo features guarded for iOS 27.1+. Keep it small, fast, private and unmistakably native. Explain changes in plain language. Work on the requested fix or feature. No numbered plan, earlier private folder, particular assistant or prior chat is required. A new change gets its own private task folder in step 3.
 
 ## Start here
 
-1. Read this file, [the shared workflow](AgentTools/README.md) and the relevant articles below. Run `AgentTools/plume status`, `git diff` and `git diff --cached`. Preserve other work, including untracked files. Read the last task's private notes when resuming it. A question alone needs no setup, build or edits.
+1. Read this file, [the shared workflow](AgentTools/README.md) and the relevant articles below. Run `AgentTools/plume status`, `git diff` and `git diff --cached`. Preserve other work, including untracked files. Read the last task's private notes when resuming it. A question or a read-only review needs no setup, task folder, build or evidence, and changes nothing.
 2. In a trusted clone, inspect the scripts and enable the repository's local commit checks once with `AgentTools/plume install`. Never replace other hooks without permission. Use the same terminal commands in any agent. Never skip checks with Git flags or fabricate evidence.
 3. Name the owning flow, reproduction or acceptance criteria, risks and affected tests. Run `AgentTools/plume start short-task-name` for new work. Use the private task folder it prints for notes and captures. Resume an existing task instead of overwriting its evidence.
 4. Check current sources before editing. For any possible runtime change, record `AgentTools/plume profile before` with a representative offline workload. Add a failing regression test for a bug when feasible. Keep changes focused and avoid unrelated rewrites.
@@ -12,6 +12,8 @@ Plume is a personal browser for Mac, iPhone, iPhone Duo and iPad. The direct dow
 ## Check every applicable platform
 
 For every feature, fix or update, decide before editing which [destinations](Plume/Documentation.docc/Essentials/Testing.md#platform-coverage) it affects. Consider both Mac builds separately, iPhone, iPhone Duo closed and open, and iPad. Trace shared models, settings, storage, sync, resources and build settings through their callers. Assume shared behavior applies everywhere until the target configuration or feature scope shows otherwise.
+
+Keep [commands and settings consistent](Plume/Documentation.docc/Essentials/Maintenance.md#share-commands-and-settings) across platforms. When adding or changing a menu, toolbar action, keyboard shortcut or preference, match its behavior on Mac and iPad in both layouts, and on iPhone and iPhone Duo wherever it applies. Reuse SwiftUI commands, settings and action logic. Document any platform differences and why they are needed.
 
 Run the relevant checks on each affected destination. `AgentTools/plume check` builds and inspects unsigned App Store releases for runtime changes. Run App Store behavior tests separately with the `Plume App Store` scheme. Record results, justified exclusions and blocked checks in `review.json` under `tests` and summarize them at handoff. A missing device is a blocker for a required check. For documentation alone, verify platform claims against the project and time the documentation checks.
 
@@ -40,7 +42,7 @@ The catalog is [Plume/Documentation.docc](Plume/Documentation.docc/Plume.md). Re
 | Fixtures, screenshots and commits | Repository |
 
 - Keep feature code in `Plume/<Flow>/Models/` and `Views/`. Use `Models/Data`, `Models/Services`, `Models/Fakes` and `Views/Sub Views` as documented. One view per file. Flows communicate through `App`. Share through `General Views` or `Utilities` only after a second flow needs it. Ask before adding a flow, changing the layout or bringing in packages.
-- Swift 6 with warnings as errors. Respect actor isolation. Use `nonisolated` only for work genuinely safe outside the main actor. SwiftUI first, never UIKit. The one exception is the small UIKit bridge that hosts `WKWebView` on iPhone and iPad, with a `plume-allow` reason in each file. Keep AppKit bridges small and documented for native behavior, accessibility or measured performance. Revisit with each major SDK.
+- Swift 6 with warnings as errors. Respect actor isolation. Use `nonisolated` only for work genuinely safe outside the main actor. SwiftUI first. Use UIKit on iPhone and iPad only where the system offers nothing else, for the purposes in [Architecture](Plume/Documentation.docc/Essentials/Architecture.md#UIKit-on-iPhone-and-iPad). Each such file states its `plume-allow` reason above the first UIKit type, even when the type arrives through SwiftUI or WebKit. Ask before adding a purpose. Keep AppKit bridges small and documented for native behavior, accessibility or measured performance. Revisit with each major SDK.
 - Only `Plume/Utilities/Engine/` uses WebKit. Keep browser controls native. Put private switches only in `PrivateWebKit.swift` with capability checks and safe fallbacks. Review every `// plume-allow: <reason>` exception.
 - Put every preference in the central native Settings interface (⌘, on Mac) on each supported platform. Reuse its model and point shortcuts to the same setting. Bind per-site actions to the verified page. Keep provider dashboards isolated.
 - Use Swift Testing in `PlumeTests/<Flow>/` and `PlumeUITests/<Flow>UITests.swift`. Use `PlumeUITests/Touch/` for iPhone and iPad. Add XCUIAutomation for UI. Reserve XCTest for performance metrics requiring `measure`. Never weaken or skip tests to get a pass.
@@ -48,7 +50,7 @@ The catalog is [Plume/Documentation.docc](Plume/Documentation.docc/Plume.md). Re
 
 ## Finish one change
 
-Debug and Release must build with zero warnings across all affected targets. Check the full build logs, including scripts, libraries, linking, embedding, signing and DocC. Fix the cause of each warning. Never hide warnings to pass a check.
+Debug and Release must build with zero warnings across all affected targets. Check the full build logs, including scripts, libraries, linking, embedding, signing and DocC. Fix the cause of each warning. Never hide warnings to pass a check. The only exception is the one diagnostic for the untouched CEF wrapper in [Code](Plume/Documentation.docc/Essentials/Code.md#Chromium-dependency). It never covers Plume’s own code, and every CEF update reviews it.
 
 1. Review and stage only intended paths. No automatic staging, resetting, cleaning, or bundling unrelated work. The tools build a private copy of the Git index. Run `AgentTools/plume profile after` with the baseline options for runtime changes. A test duration alone is insufficient.
 2. Warn before UI automation uses the keyboard and pointer. Run `AgentTools/plume check` with relevant `--unit` and `--ui` selections. Widen coverage for shared code, security, uncertain impact and prior failures. Follow `Testing.md`. Any capable agent may review the exact diff. No calendar-based full runs or mandatory second agent.

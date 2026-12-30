@@ -6,6 +6,10 @@ struct Theme {
     static let window = CGSize(width: 1320, height: 816)
     /// Room for the controls and a narrow page with a wrapped question.
     static let minimum = CGSize(width: 760, height: 480)
+    /// Initial size of the feather game’s window.
+    static let gameWindow = CGSize(width: 900, height: 760)
+    /// Room for both lanes, the score and the card.
+    static let gameMinimum = CGSize(width: 360, height: 460)
     /// The recommended radius for a window-shaped surface inside the native window.
     static let windowRadius: CGFloat = 18
     /// Space reserved for the sidebar and the system window buttons.
@@ -258,6 +262,32 @@ struct Theme {
     static let snap = 0.24
     /// Duration of the shelf expansion in seconds.
     static let genie = 0.52
+    /// Time for a new file to fly from the click to the Downloads button in seconds.
+    static let flight = 0.64
+    /// The share of that time in which the file still rises.
+    static let flightRise = 0.34
+    /// How far the file rises before it falls into the button.
+    static let flightLift: CGFloat = 64
+    /// Time between two files that start together in seconds.
+    static let flightGap = 0.11
+    /// The most files that fly for one group of downloads.
+    static let flights = 5
+    /// Size of the flying file.
+    static let file = CGSize(width: 40, height: 48)
+    /// Time for the button to squash and settle when a file lands in seconds.
+    static let bump = 0.42
+    /// Width of the notice beside the Downloads button.
+    static let ticket: CGFloat = 330
+    /// Least height of that notice.
+    static let ticketHeight: CGFloat = 72
+    /// Side of the button that catches a file while the sidebar is hidden.
+    static let landing: CGFloat = 44
+    /// How long the notice shows a file on its way.
+    static let ticketStart = Duration.milliseconds(2600)
+    /// How long the notice shows a saved file.
+    static let ticketSaved = Duration.milliseconds(3200)
+    /// How long the notice shows a failed download, which may need an answer.
+    static let ticketFailed = Duration.seconds(6)
     /// A neutral page while web content loads.
     static let page = system(.page)
     /// Window background when there is no document.
@@ -274,7 +304,7 @@ struct Theme {
     /// Time the page stays covered after a question closes, so the closing click can’t reach it.
     static let shieldDelay = Duration.milliseconds(180)
     /// Time a question must be readable before a button can agree to it.
-    static let answerDelay = Duration.milliseconds(500)
+    static let answerDelay = QuestionTiming.readable
     /// The current appearance.
     let dark: Bool
     /// Whether faint foreground colors should be replaced by full-strength ink.

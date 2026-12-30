@@ -1,4 +1,3 @@
-import AppKit
 import Testing
 import XCUIAutomation
 
@@ -135,15 +134,16 @@ import XCUIAutomation
     }
 
     private func hasPicture(_ shot: XCUIScreenshot, color expected: PictureColor) throws -> Bool {
-        let image = try #require(NSBitmapImageRep(data: shot.pngRepresentation))
+        // Read in sRGB, because a display with more colors changes the numbers of the same green.
+        let picture = try #require(shot.pixels)
         var matches = 0
-        for y in stride(from: 0, to: image.pixelsHigh, by: 12) {
-            for x in stride(from: 0, to: image.pixelsWide, by: 12) {
-                guard let color = image.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { continue }
+        for y in stride(from: 0, to: picture.height, by: 12) {
+            for x in stride(from: 0, to: picture.width, by: 12) {
+                let color = picture[x, y]
                 let matchingColor =
                     switch expected {
-                    case .mail: color.redComponent > 0.75 && color.blueComponent > 0.75 && color.greenComponent < 0.4
-                    case .calendar: color.greenComponent > 0.75 && color.redComponent < 0.4 && color.blueComponent < 0.4
+                    case .mail: color.red > 0.75 && color.blue > 0.75 && color.green < 0.4
+                    case .calendar: color.green > 0.75 && color.red < 0.4 && color.blue < 0.4
                     }
                 if matchingColor { matches += 1 }
                 if matches >= 12 { return true }
@@ -208,6 +208,8 @@ import XCUIAutomation
         #expect(app.buttons["tab-8"].isSelected)
         app.typeKey("n", modifierFlags: [.command, .shift])
         try #require(app.descendants(matching: .any)["privateWindow"].firstMatch.waitForExistence(timeout: 5))
+        // The names below can only leak from a page that is really open.
+        try app.openPrivatePage()
         app.showAllTabs()
         let card = app.buttons["private-card-1"]
         try #require(card.waitForExistence(timeout: 4))
@@ -808,11 +810,20 @@ import XCUIAutomation
         #expect(long.label.contains("A long title"))
         #expect(long.label.count < 200)
         let point = app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.08, dy: 0.5))
+        // A row can exist far below the window. It has to come into the list and take a click.
+        let window = app.windows.firstMatch.frame
+        let row = app.buttons["tab-60"]
+        func isInView() -> Bool { row.exists && window.contains(row.frame) && row.isHittable }
+        try #require(!isInView())
         let start = ContinuousClock.now
         for _ in 0..<10 { point.scroll(byDeltaX: 0, deltaY: -160) }
-        #expect(app.buttons["tab-60"].waitForExistence(timeout: 4))
+        let elapsed = start.duration(to: .now)
+        for _ in 0..<20 where !isInView() { point.scroll(byDeltaX: 0, deltaY: -60) }
+        #expect(isInView())
+        // The list lets go of rows far out of view.
+        #expect(!long.exists || !window.contains(long.frame), "The list did not move.")
         Attachment.record(
-            String(describing: start.duration(to: .now)), named: "Ten sidebar scrolls including automation")
+            String(describing: elapsed), named: "Ten sidebar scrolls including automation")
         Attachment.record(app.windows.firstMatch.screenshot().image, named: "Long list")
         app.typeKey("p", modifierFlags: [.option, .command])
         try #require(app.offersTabCommand("Unpin tab", timeout: 5))

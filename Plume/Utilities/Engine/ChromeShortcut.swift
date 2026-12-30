@@ -1,7 +1,7 @@
 import AppKit
 
 /// Keys that run a command of a Chrome extension.
-struct ChromeShortcut: Equatable {
+struct ChromeShortcut: Hashable {
     /// The unmodified key in lowercase, or one of `named`.
     let key: String
     let modifiers: NSEvent.ModifierFlags
@@ -16,6 +16,11 @@ struct ChromeShortcut: Equatable {
         ("Home", "\u{F729}", "↖"), ("End", "\u{F72B}", "↘"), ("PageUp", "\u{F72C}", "⇞"), ("PageDown", "\u{F72D}", "⇟"),
     ]
     private static let used: NSEvent.ModifierFlags = [.command, .control, .option, .shift]
+
+    func hash(into hasher: inout Hasher) {
+        hasher.combine(key)
+        hasher.combine(modifiers.rawValue)
+    }
 
     /// Reads keys in the form a manifest uses, such as `Ctrl+Shift+Y`.
     ///

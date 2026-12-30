@@ -27,8 +27,8 @@ struct PageQuestion: Equatable, Identifiable {
         case externalApp
         /// A sign-in answer for an app that waits on a port of this Mac.
         case localApp
-        /// A one-use save decision for a site-generated file.
-        case generatedDownload
+        /// A save decision for a file that the site started by itself, which the person can keep for this site.
+        case generatedDownload(remembers: Bool)
         /// A website link that asks to open the named app through its custom URL scheme.
         case appLink(String)
         /// A server that needs a name and password before it sends the page.
@@ -42,6 +42,9 @@ struct PageQuestion: Equatable, Identifiable {
             case work(WorkRequest)
         #endif
     }
+
+    /// The answer that agrees and also keeps the choice for this site.
+    static let always = "always"
 
     /// The unique presentation, even for identical messages.
     let id = UUID()

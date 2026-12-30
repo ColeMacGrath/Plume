@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 
 /// A space’s library session factory, unavailable without a storage identity.
@@ -36,10 +37,34 @@ struct LibraryAccess {
                     candidate.utf8.count <= 1024
                         && candidate.rangeOfCharacter(from: .controlCharacters.union(.newlines)) == nil
                     ? candidate : address.authority
-                return LibraryEntry(address: address.url.absoluteString, title: title)
+                return LibraryEntry(
+                    id: Self.archiveID(of: tab, at: address, in: space), address: address.url.absoluteString,
+                    title: title)
             }
             try await store.append(entries, to: .archive, in: space)
         }
+    }
+
+    /// Names the archived copy of a sleeping tab.
+    ///
+    /// Plume can stop after the copy is saved and before the tab leaves its window. The same name the next time keeps
+    /// the archive from listing the page twice. A tab that was used again since then gets a new one.
+    ///
+    /// - Parameters:
+    ///   - tab: The sleeping tab.
+    ///   - address: Its checked address.
+    ///   - space: The space that owns both.
+    /// - Returns: The same identity for the same sleeping page.
+    static func archiveID(of tab: Tab, at address: WebAddress, in space: UUID) -> UUID {
+        let slept = tab.inactiveSince?.timeIntervalSinceReferenceDate.bitPattern ?? 0
+        let name = "Plume.archive.1|\(space.uuidString)|\(tab.id.uuidString)|\(slept)|\(address.url.absoluteString)"
+        let digest = Array(SHA256.hash(data: Data(name.utf8)))
+        return UUID(
+            uuid: (
+                digest[0], digest[1], digest[2], digest[3], digest[4], digest[5], digest[6] & 0x0F | 0x80, digest[7],
+                digest[8] & 0x3F | 0x80, digest[9], digest[10], digest[11], digest[12], digest[13], digest[14],
+                digest[15]
+            ))
     }
 
     #if DEBUG

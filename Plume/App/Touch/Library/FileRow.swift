@@ -7,6 +7,10 @@ import SwiftUI
 struct FileRow: View {
     /// The saved file.
     let file: DownloadReceipt
+    /// Why the file is not in the Files app.
+    var setback: DownloadItem.Setback?
+    /// Tries again to remove an incomplete file of an earlier attempt, absent when there is none.
+    var cleanUp: (() async -> Void)?
     /// The file to show.
     @Binding var preview: URL?
     /// Starts the download again, where that is possible.
@@ -30,7 +34,7 @@ struct FileRow: View {
                     width: 32)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(verbatim: file.name).modifier(NameLines()).truncationMode(.middle)
-                    Text(verbatim: file.site).font(.footnote).foregroundStyle(.secondary).lineLimit(1).truncationMode(
+                    Text(verbatim: file.site).font(.footnote).muted().lineLimit(1).truncationMode(
                         .head)
                     if file.runsCode {
                         Label(
@@ -38,6 +42,8 @@ struct FileRow: View {
                             systemImage: "exclamationmark.triangle"
                         ).font(.footnote)
                     }
+                    if let setback { Text(setback.words).font(.footnote) }
+                    if cleanUp != nil { Text("Couldn’t remove the incomplete file.").font(.footnote) }
                     if isMissing { Text("File missing or no longer verified.").font(.footnote) }
                 }
                 Spacer(minLength: 0)
@@ -51,6 +57,7 @@ struct FileRow: View {
         }
         .contextMenu {
             Button("Share", systemImage: "square.and.arrow.up") { Task { await share() } }
+            if let cleanUp { Button("Remove Incomplete File", systemImage: "trash") { Task { await cleanUp() } } }
             if let again { Button("Download Again", systemImage: "arrow.clockwise") { Task { await again() } } }
             Button("Remove from List", systemImage: "xmark") { Task { await remove() } }
         }

@@ -129,6 +129,7 @@ struct SitePreferences: View {
         .task(id: section) {
             guard section == .sites else { return }
             await rules?.prepare()
+            await rules?.downloads.prepare()
             await htmlPermissions?.load()
         }
     }
@@ -183,6 +184,9 @@ struct SitePreferences: View {
             .padding(Theme.inset)
         }
         GroupBox { LocationAccess(model: model).padding(Theme.inset) }
+        if let rules, !rules.downloads.isEmpty {
+            GroupBox { TrustedDownloads(trust: rules.downloads).padding(Theme.inset) }
+        }
         #if PLUME_STORE
             filePermissions
         #else
@@ -204,8 +208,15 @@ struct SitePreferences: View {
             GroupBox {
                 VStack(alignment: .leading, spacing: Theme.gap) {
                     Label("File permissions", systemImage: "doc.badge.gearshape").font(Theme.questionTitle)
-                    if htmlPermissions.failed {
-                        Text("Saved permissions unavailable. Local files open restricted.")
+                    if let trouble = htmlPermissions.trouble {
+                        switch trouble {
+                        case .unread:
+                            Text("Saved permissions unavailable. Local files open restricted.")
+                            Button("Try again") { Task { await htmlPermissions.load() } }
+                        case .unsaved: Text("Couldn’t save the last choice. That file opens restricted.")
+                        case .unremoved:
+                            Text("Couldn’t remove a permission from storage. Plume no longer uses it. Try again.")
+                        }
                     } else if htmlPermissions.entries.isEmpty {
                         Text("No remembered files or projects in this space.")
                     }
@@ -214,6 +225,7 @@ struct SitePreferences: View {
                             VStack(alignment: .leading) {
                                 Text(verbatim: grant.path).textSelection(.enabled)
                                 Text(grant.project ? "Project and subfolders" : "One file")
+                                if htmlPermissions.isRefused(grant) { Text("No longer used").bold() }
                                 if grant.rights.scripts { Text("JavaScript") }
                                 if grant.rights.network { Text("Internet access") }
                                 if grant.rights.assets { Text("Related files") }

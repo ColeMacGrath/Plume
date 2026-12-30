@@ -3,11 +3,14 @@ import SwiftUI
 /// All tabs. The page shrinks into its card, under the finger or by itself.
 extension Stage {
     /// Where the cards stand.
-    var gridGeometry: GridGeometry {
+    ///
+    /// - Parameter count: The number of cards.
+    /// - Returns: Their places.
+    func gridGeometry(count: Int) -> GridGeometry {
         var bar = window
         // The name of the space stays clear of the window buttons.
         bar.insets.top = max(bar.insets.top, windowControls.height)
-        return GridGeometry(count: browser.cards.count, bar: bar)
+        return GridGeometry(count: count, bar: bar)
     }
 
     /// Where the current page is drawn.
@@ -20,13 +23,22 @@ extension Stage {
     }
 
     /// The card of the page on screen.
-    var cardIndex: Int { browser.cards.firstIndex { $0.contains(browser.tab) } ?? 0 }
+    private func index(in cards: [CardGroup]) -> Int { cards.firstIndex { $0.contains(browser.tab) } ?? 0 }
 
     /// Where the page on screen stands on its card, before scrolling.
     private var cardRect: CGRect {
-        let card = gridGeometry.card(cardIndex)
+        let cards = browser.cards
+        let card = gridGeometry(count: cards.count).card(index(in: cards))
         guard let side = browser.pair?.side(of: browser.tab) else { return card }
         return cardPanes(card.size)[side].offsetBy(dx: card.minX, dy: card.minY)
+    }
+
+    /// What a card says about a tab.
+    ///
+    /// A private one shows only its position, like the overview on the Mac.
+    func cardTitle(_ tab: TouchTab) -> String {
+        guard browser.space.isPrivate else { return tab.title }
+        return String(localized: "Private tab \((browser.list.firstIndex { $0 === tab } ?? 0) + 1)")
     }
 
     /// The two halves of a card, placed like the pages in the window.
@@ -77,8 +89,9 @@ extension Stage {
         finishReveal()
         closeStrip()
         guard !isGridShown else { return }
-        gridScroll = gridGeometry.scroll(showing: cardIndex)
-        gridRow = gridGeometry.row(at: gridScroll)
+        let cards = browser.cards, geometry = gridGeometry(count: cards.count)
+        gridScroll = geometry.scroll(showing: index(in: cards))
+        gridRow = geometry.row(at: gridScroll)
         isGridShown = true
         isPageParked = false
     }
@@ -90,8 +103,8 @@ extension Stage {
             isBarHidden = false
             place = .card
         } done: { [self] in
-            // The card draws the same page from its own small picture. A private card has none, so the page stays in it.
-            if isGridOpen, place == .card, browser.tabs.allowsPictures || browser.tab.isBlank { isPageParked = true }
+            // The card draws the same page from its own small picture, or a mask.
+            if isGridOpen, place == .card { isPageParked = true }
         }
     }
 

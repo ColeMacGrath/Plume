@@ -123,8 +123,6 @@ extension Stage {
         case .main:
             if browser.closed != nil {
                 undoClose(from: point)
-            } else if toast != nil, let toastSheet {
-                toast = nil; sheet = toastSheet
             } else if isBarHidden {
                 setBarHidden(false)
             } else if isGridOpen {

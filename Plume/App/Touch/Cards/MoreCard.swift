@@ -19,9 +19,11 @@ struct MoreCard: View {
             // Only for calls whose controls were put away. Otherwise they are right there on screen.
             case .endCall: hiddenCalls.count == 1
             case .showCalls: !hiddenCalls.isEmpty
-            case .pin: !browser.space.isPrivate && tab.record?.address != nil
+            case .pin: !browser.space.isPrivate && tab.canPin
             case .split: browser.pair != nil || stage.canSplitPage
-            case .find, .size, .print: tab.page?.failure == nil && tab.browser?.phase == .ready
+            case .find, .size: tab.page?.failure == nil && tab.browser?.phase == .ready
+            // A printed page leaves the private session, so private windows on the Mac don’t offer it either.
+            case .print: !browser.space.isPrivate && tab.page?.failure == nil && tab.browser?.phase == .ready
             case .site: !tab.isBlank
             case .bookmark: !browser.space.isPrivate && tab.page?.secureSite != nil
             case .history, .bookmarks: !browser.space.isPrivate
@@ -142,3 +144,9 @@ struct MoreCard: View {
         stage.sheet = sheet
     }
 }
+
+#if DEBUG
+    #Preview {
+        TouchPreview { MoreCard(stage: $0) }
+    }
+#endif

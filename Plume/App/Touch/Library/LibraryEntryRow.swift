@@ -1,3 +1,4 @@
+// plume-allow: only UIPasteboard copies an address from a menu.
 import SwiftUI
 
 /// One saved address.
@@ -17,7 +18,7 @@ struct LibraryEntryRow: View {
                 HStack(spacing: 12) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(verbatim: entry.title).modifier(NameLines())
-                        Text(verbatim: site.authority).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
+                        Text(verbatim: site.authority).font(.footnote).muted().lineLimit(1)
                             .truncationMode(.head)
                     }
                     Spacer(minLength: 8)
@@ -33,7 +34,7 @@ struct LibraryEntryRow: View {
                         }
                     }
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .muted()
                     .lineLimit(1)
                 }
                 .frame(minHeight: 44)
@@ -64,3 +65,13 @@ struct LibraryEntryRow: View {
         }
     }
 }
+
+#if DEBUG
+    #Preview {
+        List {
+            LibraryEntryRow(
+                entry: LibraryEntry(address: "https://birds.example/", title: "Birds"),
+                model: LibraryBrowser(store: FakeLibraryStore(), space: UUID()), open: {})
+        }
+    }
+#endif

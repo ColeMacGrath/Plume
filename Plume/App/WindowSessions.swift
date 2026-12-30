@@ -122,6 +122,12 @@ final class WindowSessions: NSObject {
 
     private var available: [UUID] = []
     private var pendingDeletion = Set<UUID>()
+    private var pinsOnly = Set<UUID>()
+    /// Whether saved windows may exist that the list doesn’t name.
+    private var isLost = false
+    private var recovery: Task<Void, Never>?
+    /// Whether the list was gone and storage had no window for it either, so missing pins say nothing.
+    private(set) var lostWindows = false
     private var live: [UUID: TabsModel] = [:]
     private var closing: [UUID: Task<Void, Never>] = [:]
     private var termination: Task<Void, Never>?
@@ -150,14 +156,15 @@ final class WindowSessions: NSObject {
         ///   - key: Disposable window registry key.
         ///   - history: Optional test recorder.
         ///   - permissions: Permission session with an isolated grant store.
+        ///   - websites: Supplies the pages, for a test that must stay offline.
         init(
             testing scripts: ScriptPolicy, key: String? = nil, history: LibraryModel? = nil,
-            permissions: SitePanelModel = SitePanelModel()
+            permissions: SitePanelModel = SitePanelModel(), websites: any WebsiteStorage = WebKitStorage()
         ) {
             self.permissions = permissions
             self.key = key
             store = FakeTabStore()
-            space = SpacesModel(storage: WebKitStorage())
+            space = SpacesModel(storage: websites)
             proxy = ProxyController()
             self.scripts = scripts
             self.history = history
@@ -289,9 +296,7 @@ final class WindowSessions: NSObject {
                 scripts = Self.scriptPolicy(for: id, store: metadata)
                 httpExceptions = HTTPExceptions(
                     read: {
-                        guard let value = try await metadata.spaces().first(where: { $0.id == id }) else {
-                            throw LocalStorage.Failure.invalid
-                        }
+                        let value = try await metadata.space(id)
                         return value.httpSites
                     },
                     save: { try await metadata.updateHTTP($0, in: id) })
@@ -325,11 +330,53 @@ final class WindowSessions: NSObject {
             #endif
         #endif
         guard let key else { return }
-        let registry = WindowRegistry(UserDefaults.standard.stringArray(forKey: key) ?? [])
+        let registry = WindowRegistry(saved: UserDefaults.standard.object(forKey: key))
         available = registry.available
         sharesPins = registry.sharesPins
         pendingDeletion = registry.pendingDeletion
+        pinsOnly = registry.pinsOnly.intersection(available)
+        isLost = registry.isLost
         for id in pendingDeletion { erase(id) }
+        for id in pinsOnly { trim(id) }
+    }
+
+    /// Finds the saved windows again when their list is gone from the preferences.
+    ///
+    /// Storage knows each window and its space, so a lost list never counts as an empty one.
+    private func recoverList() async {
+        guard isLost else { return }
+        let task =
+            recovery
+            ?? Task { [weak self, windowStore] in
+                // Without an answer the list stays marked, and the next use asks again.
+                guard let found = try? await windowStore.windows(), let self, isLost else { return }
+                let known = pendingDeletion.union(live.keys).union(available).union(closing.keys)
+                let rest = found.filter { !known.contains($0) }
+                available += rest
+                if !sources.isEmpty { sources += rest }
+                lostWindows = found.isEmpty
+                isLost = false
+                remember()
+            }
+        recovery = task
+        await task.value
+        if recovery == task { recovery = nil }
+    }
+
+    /// Drops the tabs of a window that a person closed while storage didn’t accept the change.
+    private func trim(_ id: UUID) {
+        closing[id] = Task { [weak self, windowStore] in
+            do {
+                let pins = try await windowStore.load(id)?.closedPins ?? []
+                try await windowStore.save(TabSession(tabs: pins, selection: nil), for: id)
+                self?.pinsOnly.remove(id)
+                if pins.isEmpty { self?.available.removeAll { $0 == id } }
+                self?.remember()
+            } catch {
+                // The marker stays for the next launch, and until then only the pins can open.
+            }
+            self?.closing[id] = nil
+        }
     }
 
     /// Deletes the saved tabs of a window that never opens again.
@@ -355,25 +402,40 @@ final class WindowSessions: NSObject {
     static func scriptPolicy(for id: UUID, store: any SpaceStore) -> ScriptPolicy {
         ScriptPolicy(
             readSpace: {
-                guard let details = try await store.spaces().first(where: { $0.id == id }) else {
-                    throw LocalStorage.Failure.invalid
-                }
+                let details = try await store.space(id)
                 return (details.blockedScripts, details.autoplaySites)
             },
             saveAutoplay: { sites in
                 if let local = store as? LocalStorage { return try await local.updateAutoplay(sites, in: id) }
-                guard var details = try await store.spaces().first(where: { $0.id == id }) else {
-                    throw LocalStorage.Failure.invalid
-                }
+                var details = try await store.space(id)
                 details.autoplaySites = sites
                 try await store.saveSpace(details)
             },
+            downloads: downloadTrust(for: id, store: store),
             write: { sites in
                 if let local = store as? LocalStorage { return try await local.updateScripts(sites, in: id) }
-                guard var details = try await store.spaces().first(where: { $0.id == id }) else {
-                    throw LocalStorage.Failure.invalid
-                }
+                var details = try await store.space(id)
                 details.blockedScripts = sites
+                try await store.saveSpace(details)
+            })
+    }
+
+    /// Connects one ordinary profile to the sites it lets save files without asking.
+    ///
+    /// - Parameters:
+    ///   - id: The space identity assigned to this window group.
+    ///   - store: The local metadata service.
+    /// - Returns: Choices that load only when a question or a settings page needs them.
+    private static func downloadTrust(for id: UUID, store: any SpaceStore) -> DownloadTrust {
+        DownloadTrust(
+            read: {
+                let details = try await store.space(id)
+                return details.downloadSites
+            },
+            write: { sites in
+                if let local = store as? LocalStorage { return try await local.updateDownloads(sites, in: id) }
+                var details = try await store.space(id)
+                details.downloadSites = sites
                 try await store.saveSpace(details)
             })
     }
@@ -394,13 +456,27 @@ final class WindowSessions: NSObject {
         return SpacesModel(storage: storage, identifier: id)
     }
 
+    /// Repairs the preference that names the first space, before ordinary windows open its website data.
+    ///
+    /// - Parameters:
+    ///   - database: The ordinary database.
+    ///   - key: The app preference holding the opaque profile identifier.
+    /// - Throws: ``LocalStorage/Failure/invalid`` when the first space is ambiguous, or a storage error. No new space
+    ///   may be created then.
+    static func confirmSpace(in database: LocalStorage, key: String = "initialWebsiteProfile") async throws {
+        let saved = UserDefaults.standard.string(forKey: key).flatMap(UUID.init(uuidString:))
+        guard let id = try await database.primarySpace(saved: saved), id != saved else { return }
+        UserDefaults.standard.set(id.uuidString, forKey: key)
+    }
+
     private func deleted(_ id: UUID) {
         pendingDeletion.remove(id)
         remember()
     }
 
-    /// Waits for all window close writes started before this call.
+    /// Waits for all window close writes started before this call, and for a lost list of windows.
     func finishClosing() async {
+        await recoverList()
         for operation in Array(closing.values) { await operation.value }
     }
 
@@ -409,7 +485,7 @@ final class WindowSessions: NSObject {
     /// - Parameters:
     ///   - requested: The scene identifier supplied by SwiftUI, if available.
     ///   - tabs: The window's tab list.
-    /// - Returns: The identity for ``restore(_:as:fresh:)``.
+    /// - Returns: The identity for ``restore(_:as:fresh:resting:)``.
     func attach(_ requested: UUID?, tabs: TabsModel) -> UUID {
         if let existing = live.first(where: { $0.value === tabs }) { return existing.key }
         let id: UUID
@@ -441,9 +517,17 @@ final class WindowSessions: NSObject {
     ///   - tabs: The window’s tab list, already attached.
     ///   - id: The identity from ``attach(_:tabs:)``.
     ///   - fresh: Whether only pins come back.
-    func restore(_ tabs: TabsModel, as id: UUID, fresh: Bool = false) async {
-        await tabs.restore(id, fresh: fresh) { [weak self] own in
+    ///   - resting: Whether every tab waits until the person opens it.
+    func restore(_ tabs: TabsModel, as id: UUID, fresh: Bool = false, resting: Bool = false) async {
+        await tabs.restore(id, fresh: fresh || pinsOnly.contains(id), resting: resting) { [weak self] own in
             await self?.join(id, own: own)
+        }
+        if pinsOnly.contains(id) {
+            await tabs.flush()
+            if live[id] === tabs, tabs.ready, !tabs.unreadable, !tabs.hasUnsavedChanges {
+                pinsOnly.remove(id)
+                remember()
+            }
         }
         guard pins != nil, !sharesPins else { return }
         // Only a finished write may retire the separate lists of older windows.
@@ -482,6 +566,9 @@ final class WindowSessions: NSObject {
     /// - Returns: Closed pins in sidebar order.
     /// - Throws: A storage error, or ``LocalStorage/Failure/invalid`` when older windows have too many pins to join.
     private func knownPins(_ known: [UUID: TabSession] = [:]) async throws -> [Tab] {
+        if let pins { return pins }
+        await recoverList()
+        guard !isLost else { throw LocalStorage.Failure.invalid }
         if let pins { return pins }
         let task =
             reading
@@ -581,22 +668,37 @@ final class WindowSessions: NSObject {
     ///   - tabs: The departing window.
     ///   - id: Its identity.
     ///   - copies: Closed windows whose older pins go once this write succeeded.
-    /// - Returns: Whether this window keeps the pins of the space, even if there are none.
+    /// - Returns: Whether this window keeps the pins of the space once its write succeeds, even if there are none.
     @discardableResult private func savePins(_ tabs: TabsModel, id: UUID, retiring copies: [UUID] = []) -> Bool {
-        pendingDeletion.insert(id)
-        remember()
+        guard !tabs.unreadable else {
+            // Nobody knows what this window holds, so its tabs and its entry stay for a launch that can read them.
+            putBack(id)
+            remember()
+            return false
+        }
         let retained = tabs.retainPinsOnClose()
-        if !retained { tabs.discardWindow() }
+        if retained {
+            // Until the write succeeds, the pins of the last good one still count, without the closed tabs.
+            pinsOnly.insert(id)
+        } else {
+            pendingDeletion.insert(id)
+            tabs.discardWindow()
+        }
+        remember()
         let isComplete = pins.map { retained || $0.isEmpty } ?? false
         let copies = isComplete ? copies : []
         closing[id] = Task { [weak self] in
             await tabs.flush()
+            guard let self else { return }
+            if retained { available.insert(id, at: 0) }
             if !tabs.storageFailed {
-                if retained { self?.available.insert(id, at: 0) }
-                self?.retire(copies)
-                self?.deleted(id)
+                pinsOnly.remove(id)
+                retire(copies)
+                deleted(id)
+            } else {
+                remember()
             }
-            self?.closing[id] = nil
+            closing[id] = nil
         }
         return isComplete
     }
@@ -613,10 +715,10 @@ final class WindowSessions: NSObject {
     func closeForQuit() async {
         preservingWindows = true
         let copies = available
-        var isComplete = false
+        var complete: [UUID] = []
         for (id, tabs) in live {
             if tabs.ready {
-                if savePins(tabs, id: id) { isComplete = true }
+                if savePins(tabs, id: id) { complete.append(id) }
             } else {
                 putBack(id)
             }
@@ -625,7 +727,8 @@ final class WindowSessions: NSObject {
         live.removeAll()
         forgetPins()
         await finishClosing()
-        if isComplete, pendingDeletion.isEmpty {
+        // Older copies go only after a window has really saved every pin.
+        if pendingDeletion.isEmpty, complete.contains(where: { !pinsOnly.contains($0) }) {
             retire(copies)
             await finishClosing()
         }
@@ -637,9 +740,12 @@ final class WindowSessions: NSObject {
             // The first window counts for the pins of the next launch.
             let open = live.keys.filter { live[$0]?.unshownPins.isEmpty == true }
             let full = live.keys.filter { !open.contains($0) }
-            let saved = (open + full + available).filter { !pendingDeletion.contains($0) }.map(\.uuidString)
-            let removed = pendingDeletion.map { "-" + $0.uuidString }
-            UserDefaults.standard.set(saved + removed + (sharesPins ? [WindowRegistry.shared] : []), forKey: key)
+            let leaving = pinsOnly.filter { live[$0] == nil && !available.contains($0) }
+            let saved = (open + full + leaving + available).filter { !pendingDeletion.contains($0) }
+            let marks =
+                pendingDeletion.map { "-" + $0.uuidString } + pinsOnly.map(WindowRegistry.marker(pinsOnly:))
+                + (sharesPins ? [WindowRegistry.shared] : []) + (isLost ? [WindowRegistry.incomplete] : [])
+            UserDefaults.standard.set(saved.map(\.uuidString) + marks, forKey: key)
         }
     }
 
@@ -648,6 +754,7 @@ final class WindowSessions: NSObject {
     /// - Returns: The pins in sidebar order, once for all windows.
     /// - Throws: ``SyncIssue/busy`` while a window opens, closes or can’t save, or a storage error.
     func syncedPins() async throws -> [SyncCollection.Pin] {
+        await recoverList()
         guard isSettled else { throw SyncIssue.busy }
         let known = try await knownPins()
         guard isSettled else { throw SyncIssue.busy }
@@ -656,7 +763,7 @@ final class WindowSessions: NSObject {
 
     /// Whether every window of this space is loaded, saved and shows the same pins.
     private var isSettled: Bool {
-        !preservingWindows && termination == nil && closing.isEmpty && pendingDeletion.isEmpty
+        !preservingWindows && termination == nil && !isLost && closing.isEmpty && pendingDeletion.isEmpty
             && (live.isEmpty || pins != nil)
             && live.values.allSatisfy { $0.ready && !$0.isPrivate && !$0.storageFailed }
     }
@@ -669,6 +776,9 @@ final class WindowSessions: NSObject {
         for id in Array(live.keys) + available where try await windowStore.load(id) != nil { return false }
         return true
     }
+
+    /// Records that the pins of this space are known, so removing the last one counts again.
+    func confirmPins() { lostWindows = false }
 
     private static func destination(_ pin: Tab) -> SyncCollection.Pin? {
         guard pin.isShared, let url = pin.savedAddress?.url, !WebKitPage.signInAddress(url) else { return nil }
@@ -712,13 +822,18 @@ final class WindowSessions: NSObject {
         next += local
         guard next.count <= TabSession.limit else { throw SyncIssue.full }
         try Task.checkCancellation()
-        if live.isEmpty { return try await store(next) }
+        if live.isEmpty {
+            try await store(next)
+            confirmPins()
+            return
+        }
         guard isSettled else { throw SyncIssue.busy }
         pins = next
         let windows = Array(live.values)
         for tabs in windows { tabs.showPins(next) }
         for tabs in windows { await tabs.flush() }
         guard isSettled else { throw SyncIssue.busy }
+        confirmPins()
     }
 
     /// Writes the pins of this space while no window is open.
@@ -727,7 +842,9 @@ final class WindowSessions: NSObject {
     private func store(_ pins: [Tab]) async throws {
         var saved: [(id: UUID, session: TabSession)] = []
         for id in available {
-            if let session = try await windowStore.load(id) { saved.append((id, session)) }
+            guard var session = try await windowStore.load(id) else { continue }
+            if pinsOnly.contains(id) { session = TabSession(tabs: session.closedPins, selection: nil) }
+            saved.append((id, session))
         }
         if saved.isEmpty { saved = [(available.first ?? UUID(), TabSession(tabs: [], selection: nil))] }
         for (id, session) in saved {
@@ -767,7 +884,8 @@ final class WindowSessions: NSObject {
     func confirmQuit() {
         preservingWindows = true
         for (id, tabs) in live where tabs.hasUnsavedChanges {
-            pendingDeletion.insert(id)
+            // A closed tab must not return, and neither may its pins disappear with it.
+            if tabs.sharedPins.isEmpty { pendingDeletion.insert(id) } else { pinsOnly.insert(id) }
         }
         remember()
         permissions.endLocationSessions()
@@ -786,7 +904,7 @@ final class WindowSessions: NSObject {
         permissions.endLocationSessions()
         await permissions.flushLocation()
         await downloads.end()
-        await downloads.clear()
+        guard await downloads.clear() else { throw LocalStorage.Failure.invalid }
         #if !DEBUG
             guard let secondary, let database = store as? LocalStorage else { throw LocalStorage.Failure.invalid }
             try await LocalLocationStore(space: secondary, storage: database).erase()
@@ -923,6 +1041,9 @@ nonisolated struct WindowRegistry {
     ///
     /// An older version of Plume ignores and drops it. The windows then join their pins again.
     static let shared = "shared-pins"
+    /// The entry that says saved windows may be missing from this list.
+    static let incomplete = "incomplete"
+    private static let trimmed = "pins:"
 
     /// Whether the first window has the pins of the whole space.
     private(set) var sharesPins = false
@@ -930,6 +1051,27 @@ nonisolated struct WindowRegistry {
     private(set) var available: [UUID] = []
     /// Windows to discard even if a live entry uses another spelling.
     private(set) var pendingDeletion = Set<UUID>()
+    /// Windows that closed while their last write failed.
+    ///
+    /// Only their pins may come back.
+    private(set) var pinsOnly = Set<UUID>()
+    /// Whether the list is gone, damaged or unfinished, which doesn’t mean that there are no saved windows.
+    private(set) var isLost = false
+
+    /// Decodes a saved preference of any type.
+    ///
+    /// - Parameter saved: What the preferences hold under the name of this list.
+    init(saved: Any?) {
+        self.init(saved as? [String] ?? [])
+        // A finished list says at least that the windows share their pins, or names a window.
+        if !sharesPins, available.isEmpty, pendingDeletion.isEmpty { isLost = true }
+    }
+
+    /// The entry for a window that may only bring back its pins.
+    ///
+    /// - Parameter id: The window.
+    /// - Returns: A marker that an older version of Plume ignores.
+    static func marker(pinsOnly id: UUID) -> String { trimmed + id.uuidString }
 
     /// Decodes window identifiers before comparing them with deletion markers.
     ///
@@ -939,6 +1081,10 @@ nonisolated struct WindowRegistry {
         for value in values {
             if value == Self.shared {
                 sharesPins = true
+            } else if value == Self.incomplete {
+                isLost = true
+            } else if value.hasPrefix(Self.trimmed), let id = UUID(uuidString: String(value.dropFirst(5))) {
+                pinsOnly.insert(id)
             } else if value.hasPrefix("-"), let id = UUID(uuidString: String(value.dropFirst())) {
                 pendingDeletion.insert(id)
             } else if let id = UUID(uuidString: value), seen.insert(id).inserted {

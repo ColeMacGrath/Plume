@@ -352,9 +352,14 @@ final class ChromiumView: NSView, NSTextInputClient, NSDraggingSource, ShieldedP
     /// Whether the page has the keyboard in the active window.
     var isFocused: Bool { host.map { $0.isKeyWindow && $0.firstResponder === self } ?? false }
 
+    /// Decides about assistive apps for a page that isn’t a tab, such as an extension’s popup.
+    var allowsAssistance: (() -> Bool)?
+
     /// Whether an assistive app may click or scroll the page now.
     var acceptsAssistance: Bool {
-        guard !shielded, !isHiddenOrHasHiddenAncestor, let owner = gestureOwner else { return false }
+        guard !shielded, !isHiddenOrHasHiddenAncestor else { return false }
+        if let allowsAssistance { return host?.attachedSheet == nil && allowsAssistance() }
+        guard let owner = gestureOwner else { return false }
         return !owner.passive && !owner.previewOnly && owner.failure == nil && owner.panels.question == nil
             && owner.panels.popup == nil
     }
@@ -459,6 +464,7 @@ final class ChromiumView: NSView, NSTextInputClient, NSDraggingSource, ShieldedP
         }
         CATransaction.commit()
         if !popupFrame { awaitsSite = false }
+        if !popupFrame, page.opacity < 1 { page.opacity = 1 }
         if !popupFrame, let first = onFirstFrame {
             onFirstFrame = nil
             first()
@@ -481,6 +487,7 @@ final class ChromiumView: NSView, NSTextInputClient, NSDraggingSource, ShieldedP
         resetPinch()
         gestureOwner = nil
         page.contents = nil
+        page.opacity = 1
         popup.contents = nil
         popup.isHidden = true
         surfaces = surfaces.map { _ in nil }
@@ -694,6 +701,22 @@ final class ChromiumView: NSView, NSTextInputClient, NSDraggingSource, ShieldedP
         guard covered != sentCovered else { return }
         sentCovered = covered
         send(ChromiumMessage.covered) { $0["value"] = covered }
+    }
+
+    /// Fades the picture of a page that no longer answers, and forgets what assistive apps knew about it.
+    func awaitPage() {
+        reader.forgetPage()
+        page.opacity = 0.4
+    }
+
+    /// Tells a page that Chromium has just made what is true now.
+    ///
+    /// The view can keep the keyboard and its readers while the page behind it is replaced. Only the present state is
+    /// repeated, never what was typed or clicked before.
+    func renewPage() {
+        if hasKeyboard { send(ChromiumMessage.focus) { $0["value"] = true } }
+        if sentCovered { send(ChromiumMessage.covered) { $0["value"] = true } }
+        reader.renew()
     }
 
     // MARK: Focus

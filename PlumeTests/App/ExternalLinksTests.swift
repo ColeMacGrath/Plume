@@ -30,6 +30,41 @@ import WebKit
     }
 
     #if os(macOS)
+        /// A window with a call keeps it, and another window of the space opens the link.
+        @Test func `A link for another space waits for a window that can show it`() async throws {
+            let root = WindowSessions(key: nil, store: FakeTabStore()), directory = root.directory
+            await directory.load()
+            let kept = directory.listings
+            let studio = SpaceListing(SpaceDetails(id: UUID(), name: "Studio", position: 1, tint: .iris))
+            try #require(await directory.save(kept + [studio], removing: nil))
+            let calling = UUID(), other = UUID()
+            directory.open(calling)
+            func link(_ site: String) throws -> IncomingLinks.Destination {
+                .web(try #require(AddressInput.destination(site)))
+            }
+            #expect(directory.handOver(try link("birds.example"), to: UUID(), from: calling) == nil)
+            #expect(directory.spaceAwaitingWindow == nil && directory.handedLinks.isEmpty)
+            // Without a window of that space, a new one opens there.
+            #expect(directory.handOver(try link("birds.example"), to: studio.id, from: calling) == false)
+            #expect(directory.spaceAwaitingWindow == studio.id)
+            try #require(directory.select(studio.id, in: other) != nil)
+            #expect(directory.spaceAwaitingWindow == nil)
+            #expect(directory.handOver(try link("nests.example"), to: studio.id, from: calling) == true)
+            #expect(directory.takeLinks(for: directory.initial, in: calling).isEmpty)
+            #expect(directory.takeLinks(for: studio.id, in: other).count == 2)
+            #expect(directory.takeLinks(for: studio.id, in: other).isEmpty)
+            for _ in 0..<16 {
+                #expect(directory.handOver(try link("birds.example"), to: studio.id, from: calling) == true)
+            }
+            #expect(directory.handOver(try link("birds.example"), to: studio.id, from: calling) == nil)
+            // Links never outlive their space.
+            directory.close(other)
+            try #require(await directory.save(kept, removing: studio.id))
+            #expect(directory.handedLinks.isEmpty)
+        }
+    #endif
+
+    #if os(macOS)
         @Test func `Only an incoming app authorization binds its exact callback and state`() throws {
             let initial = try #require(
                 URL(
@@ -335,9 +370,11 @@ import WebKit
 
     @Test func `Scripts in a local file wait for permission`() async throws {
         let page = "<title>ready</title><script>document.title = 'ran'</script>"
-        #expect(try await localTitle(page, rights: nil, wait: 40) == "ready")
+        let waiting = try await localTitle(page, rights: nil, wait: 40)
+        #expect(waiting == "ready")
         // Internet access alone never runs them either.
-        #expect(try await localTitle(page, rights: HTMLRights(network: true), wait: 40) != "ran")
+        let online = try await localTitle(page, rights: HTMLRights(network: true), wait: 40)
+        #expect(online == "ready")
         #expect(try await localTitle(page, rights: HTMLRights(scripts: true)) == "ran")
     }
 
@@ -346,7 +383,7 @@ import WebKit
     /// - Parameters:
     ///   - document: The HTML. Its title starts as “ready”.
     ///   - rights: What a person approves, or nil to leave the question unanswered.
-    ///   - wait: How many times to look, 25 milliseconds apart.
+    ///   - wait: How many times to look once the page has a title, 25 milliseconds apart.
     /// - Returns: The title, or nil if the file didn’t open.
     /// - Throws: A file error, or a failed requirement of the test.
     private func localTitle(_ document: String, rights: HTMLRights?, wait: Int = 400) async throws -> String? {
@@ -357,13 +394,17 @@ import WebKit
         let url = folder.appending(path: "page.html")
         try Data(document.utf8).write(to: url)
         try Data("private".utf8).write(to: folder.appending(path: "other.txt"))
-        let page = LocalHTMLPage(file: try #require(LocalHTML(url))) { _ in }
+        // Without a route of its own, a file with internet access stays closed.
+        let route = rights?.network == true ? WebKitProxyBridge(controller: ProxyController(), spaceID: UUID()) : nil
+        let page = LocalHTMLPage(file: try #require(LocalHTML(url)), proxy: route) { _ in }
         defer { page.close() }
         page.display()
         if let rights {
             page.reviewing = true
             await page.approve(rights, remember: false, project: false)
         }
+        // Starting the process of a page can take most of a second, which says nothing about its scripts.
+        try await settle { (page.content as? WKWebView)?.title?.isEmpty == false }
         for _ in 0..<wait {
             if let title = (page.content as? WKWebView)?.title, title != "ready", !title.isEmpty { return title }
             try await Task.sleep(for: .milliseconds(25))
@@ -388,6 +429,98 @@ import WebKit
             for _ in 0..<800 where page.content == nil && !page.failed { try await Task.sleep(for: .milliseconds(25)) }
             #expect(page.content != nil && !page.failed && page.rights.network)
             #expect(page.grantID == nil && bridge.htmlPermissions?.entries.isEmpty == true)
+        }
+    #endif
+
+    /// Keeps file grants in memory and fails on request.
+    private final class FakeGrants: HTMLGrantStore {
+        private(set) var saved: [HTMLGrant]
+        var failsRead = false
+        var failsWrite = false
+
+        init(_ saved: [HTMLGrant]) { self.saved = saved }
+
+        func fail(read: Bool, write: Bool) { (failsRead, failsWrite) = (read, write) }
+
+        func htmlGrants(_ space: UUID) throws -> [HTMLGrant] {
+            guard !failsRead else { throw LocalStorage.Failure.invalid }
+            return saved
+        }
+
+        func saveHTMLGrants(_ grants: [HTMLGrant], in space: UUID) throws {
+            guard !failsWrite else { throw LocalStorage.Failure.invalid }
+            saved = grants
+        }
+    }
+
+    @Test func `A file permission that can’t be read or removed is never lost or used again`() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(
+            path: UUID().uuidString, directoryHint: .isDirectory
+        ).resolvingSymlinksInPath()
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let name = UUID().uuidString, space = UUID()
+        let defaults = try #require(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        func grant(_ file: String, _ rights: HTMLRights) throws -> HTMLGrant {
+            let url = folder.appending(path: file)
+            try Data("<p>Example</p>".utf8).write(to: url)
+            return try HTMLGrant(file: try #require(LocalHTML(url)), folder: nil, project: false, rights: rights)
+        }
+        let first = try grant("first.html", HTMLRights(scripts: true))
+        let second = try grant("second.html", HTMLRights(network: true))
+        let third = try grant("third.html", HTMLRights(scripts: true))
+        let store = FakeGrants([first, second])
+        store.fail(read: true, write: false)
+        let model = HTMLPermissions(space: space, storage: store, defaults: defaults)
+        await model.load()
+        #expect(model.trouble == .unread && model.usable.isEmpty)
+        // Nothing replaces a list that nobody could read.
+        await model.change(third)
+        #expect(store.saved.map(\.id) == [first.id, second.id])
+        #expect(!model.usable.contains { $0.id == third.id })
+
+        store.fail(read: false, write: true)
+        await model.load()
+        #expect(model.trouble == nil && model.usable.map(\.id) == [first.id, second.id])
+        await model.change(first, remove: true)
+        #expect(model.trouble == .unremoved && model.isRefused(first) && !model.isRefused(second))
+        #expect(model.usable.map(\.id) == [second.id] && model.entries.count == 2)
+        // The next launch still knows about the removal.
+        let next = HTMLPermissions(space: space, storage: store, defaults: defaults)
+        await next.load()
+        #expect(next.trouble == .unremoved && next.usable.map(\.id) == [second.id])
+        store.fail(read: false, write: false)
+        await next.change(first, remove: true)
+        #expect(next.trouble == nil && next.entries.map(\.id) == [second.id])
+        #expect(store.saved.map(\.id) == [second.id])
+        #expect(defaults.object(forKey: HTMLPermissions.refusedKey(space)) == nil)
+    }
+
+    #if os(macOS)
+        @Test func `Removing a file permission closes its rights even when storage fails`() async throws {
+            let url = FileManager.default.temporaryDirectory.resolvingSymlinksInPath()
+                .appending(path: UUID().uuidString + ".html")
+            try Data("<title>ready</title>".utf8).write(to: url)
+            defer { try? FileManager.default.removeItem(at: url) }
+            let name = UUID().uuidString
+            let defaults = try #require(UserDefaults(suiteName: name))
+            defer { defaults.removePersistentDomain(forName: name) }
+            let store = FakeGrants([])
+            let bridge = WebKitProxyBridge(controller: ProxyController(), spaceID: UUID())
+            let model = HTMLPermissions(space: UUID(), storage: store, defaults: defaults)
+            bridge.htmlPermissions = model
+            let page = LocalHTMLPage(file: try #require(LocalHTML(url)), proxy: bridge) { _ in }
+            defer { page.close() }
+            page.display()
+            for _ in 0..<400 where page.content == nil { try await Task.sleep(for: .milliseconds(25)) }
+            page.reviewing = true
+            await page.approve(HTMLRights(scripts: true), remember: true, project: false)
+            let grant = try #require(model.usable.first)
+            #expect(page.grantID == grant.id && page.rights.scripts)
+            store.fail(read: false, write: true)
+            await model.change(grant, remove: true)
+            #expect(page.grantID == nil && page.rights == HTMLRights() && model.trouble == .unremoved)
         }
     #endif
 
@@ -441,6 +574,7 @@ import WebKit
 
     @Test(arguments: [
         "file:///tmp/page", "javascript:alert(1)", "data:text/plain,example", "about:blank", "plume://open",
+        "plume:play",
         "https://localhost:99999/", "https://127.1/",
         "http://outside.example:8080/", "https://outside.example/%00", "http://0x7f000001/",
         "https://outside.example/" + String(repeating: "x", count: 8192),

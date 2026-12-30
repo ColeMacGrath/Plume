@@ -18,3 +18,12 @@ struct LetterIcon: View {
             .accessibilityHidden(true)
     }
 }
+
+#if DEBUG
+    #Preview {
+        HStack {
+            LetterIcon(letter: "P", color: .teal, side: 30)
+            LetterIcon(letter: "🌿", color: .green, side: 60)
+        }
+    }
+#endif

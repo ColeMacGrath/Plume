@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import Synchronization
 import XPC
 
 /// Constrains both sides of each image request independently of the decoder.
@@ -36,14 +37,29 @@ nonisolated enum IsolatedImage: String {
         guard !Task.isCancelled, (1...limit).contains(data.count), let session = await Self.session() else {
             return nil
         }
+        return await decode(data, over: session)
+    }
+
+    /// Asks one decoder and stops waiting when the task is cancelled or time runs out.
+    ///
+    /// Closing a connection doesn’t end the wait for an answer that is already on its way. A helper that hangs would hold
+    /// the request forever, so the wait ends here and a late answer is dropped.
+    ///
+    /// - Parameters:
+    ///   - data: Compressed bytes within the budget of this kind.
+    ///   - session: An open connection, which ends with this request.
+    /// - Returns: Dimensions and RGBA data, or nil without a complete and valid answer.
+    @concurrent func decode(_ data: Data, over session: XPCSession) async -> (width: Int, height: Int, bytes: Data)? {
         defer { session.cancel(reason: "Finished") }
+        let wait = Wait()
         let deadline = Task {
             do { try await Task.sleep(for: .seconds(4)) } catch { return }
-            session.cancel(reason: "Timeout")
+            wait.end(nil)
         }
         defer { deadline.cancel() }
         return await withTaskCancellationHandler {
             await withCheckedContinuation { continuation in
+                guard wait.begin(continuation) else { return }
                 let request = XPCDictionary()
                 request.withUnsafeUnderlyingDictionary { dictionary in
                     unsafe xpc_dictionary_set_string(dictionary, "kind", rawValue)
@@ -60,13 +76,36 @@ nonisolated enum IsolatedImage: String {
                         unsafe xpc_get_type(pixels) == XPC_TYPE_DATA,
                         xpc_data_get_length(pixels) == width * height * 4,
                         let ptr = unsafe xpc_data_get_bytes_ptr(pixels)
-                    else { return continuation.resume(returning: nil) }
-                    let bytes = unsafe Data(bytes: ptr, count: width * height * 4)
-                    continuation.resume(returning: (width, height, bytes))
+                    else { return wait.end(nil) }
+                    wait.end((width, height, unsafe Data(bytes: ptr, count: width * height * 4)))
                 }
             }
         } onCancel: {
-            session.cancel(reason: "Cancelled")
+            wait.end(nil)
+        }
+    }
+
+    /// Ends one request exactly once, with whatever comes first: the answer, the deadline or a cancellation.
+    private final class Wait: Sendable {
+        typealias Raster = (width: Int, height: Int, bytes: Data)
+        private let state = Mutex<(ended: Bool, caller: CheckedContinuation<Raster?, Never>?)>((false, nil))
+
+        /// Keeps the caller waiting, or sends it on at once when the request already ended.
+        func begin(_ caller: CheckedContinuation<Raster?, Never>) -> Bool {
+            let waits = state.withLock { state in
+                if !state.ended { state.caller = caller }
+                return !state.ended
+            }
+            if !waits { caller.resume(returning: nil) }
+            return waits
+        }
+
+        func end(_ raster: Raster?) {
+            let caller = state.withLock { state in
+                defer { state = (true, nil) }
+                return state.caller
+            }
+            caller?.resume(returning: raster)
         }
     }
 

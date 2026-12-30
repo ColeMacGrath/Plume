@@ -87,7 +87,7 @@ final class WebTransfer: NSObject, FileTransfer, WKDownloadDelegate {
     let initiated: Bool
     let allowsAutomaticOpen: Bool
     private let generatedRequest: TransferPolicy.GeneratedRequest?
-    private var admission: ((WebTransfer) async -> Bool)?
+    private var admission: ((WebTransfer, String, String?) async -> Bool)?
     private var releaseAdmission: (() -> Void)?
     weak var observer: (any TransferObserver)?
     private weak var view: WKWebView?
@@ -121,7 +121,7 @@ final class WebTransfer: NSObject, FileTransfer, WKDownloadDelegate {
     /// Binds a generated transfer to its originating document and delayed native approval.
     convenience init?(
         _ download: WKDownload, request: TransferPolicy.GeneratedRequest, in view: WKWebView,
-        admission: @escaping (WebTransfer) async -> Bool, release: @escaping () -> Void
+        admission: @escaping (WebTransfer, String, String?) async -> Bool, release: @escaping () -> Void
     ) {
         guard download.webView === view, download.originatingFrame.isMainFrame,
             request.matches(download.originalRequest)
@@ -256,7 +256,7 @@ final class WebTransfer: NSObject, FileTransfer, WKDownloadDelegate {
         }
         if let admission {
             self.admission = nil
-            let accepted = await admission(self)
+            let accepted = await admission(self, suggestedFilename, response.mimeType)
             finishAdmission()
             guard accepted, download === active else {
                 fail(download)

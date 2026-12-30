@@ -73,8 +73,8 @@ import XCUIAutomation
             defer { app.terminate() }
             let scripts = app.descendants(matching: .any)["allowUserScripts"].firstMatch
             try #require(scripts.waitForExistence(timeout: 8))
-            let off = scripts.value as? Int ?? 0
-            #expect(off == 0)
+            // Anything but a readable 0 or 1 is no answer, and must not count as off.
+            #expect(try #require(scripts.value as? Int) == 0)
             for key in [XCUIKeyboardKey.return, .escape] {
                 scripts.click()
                 let allow = app.buttons["Allow User Scripts"].firstMatch
@@ -84,10 +84,22 @@ import XCUIAutomation
                         app.windows.firstMatch.screenshot().image, named: "Scripts warning, \(appearance)")
                 }
                 app.typeKey(key, modifierFlags: [])
-                if allow.waitForNonExistence(timeout: 2) == false { app.typeKey(.escape, modifierFlags: []) }
-                #expect(allow.waitForNonExistence(timeout: 4))
-                #expect(scripts.value as? Int ?? 0 == 0)
+                // Return may leave the warning open, because nothing in it is the default. It must never agree.
+                let closed = allow.waitForNonExistence(timeout: 2)
+                #expect(closed || key == .return, "Escape left the warning open.")
+                if !closed { app.typeKey(.escape, modifierFlags: []) }
+                try #require(allow.waitForNonExistence(timeout: 4))
+                #expect(try #require(scripts.value as? Int) == 0)
             }
+            // The same button works when a person really agrees, so the refusals above mean something.
+            scripts.click()
+            let allow = app.buttons["Allow User Scripts"].firstMatch
+            try #require(allow.waitUntilReady())
+            allow.click()
+            #expect(allow.waitForNonExistence(timeout: 4))
+            #expect(scripts.wait(for: \.isEnabled, toEqual: true, timeout: 5))
+            let on = NSPredicate(format: "identifier == 'allowUserScripts' AND value == 1")
+            #expect(app.descendants(matching: .any).matching(on).firstMatch.waitForExistence(timeout: 5))
         }
 
         @Test(arguments: Appearance.allCases)

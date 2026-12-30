@@ -32,9 +32,19 @@ struct LayoutPicture: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
-            .foregroundStyle(color)
+            .spaceInk(color)
             .clipShape(.rect(cornerRadius: 9))
             .frame(height: 78)
             .accessibilityHidden(true)
     }
 }
+
+#if DEBUG
+    #Preview {
+        HStack {
+            LayoutPicture(style: .touch, color: .teal)
+            LayoutPicture(style: .mac, color: .teal)
+        }
+        .padding()
+    }
+#endif

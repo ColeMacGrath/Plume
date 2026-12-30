@@ -43,7 +43,12 @@ CLANG_TIDY_BUGPRONE_REDUNDANT_BRANCH_CONDITION = YES
 // MARK: Signing. The team is personal, so it lives in Local.xcconfig
 
 CODE_SIGN_STYLE = Automatic
-PLUME_ENTITLEMENTS = Plume/Plume.entitlements
+// iCloud for the direct Mac app. A Mac with Plume's own profile sets it to YES for Release in Local.xcconfig, which
+// chooses both the entitlements and the code. The App Store target never follows it. See SyncFlow.md.
+PLUME_DIRECT_CLOUD = NO
+PLUME_CLOUD_FILE_YES = Cloud
+PLUME_CLOUD_CONDITION_YES = PLUME_CLOUD
+PLUME_ENTITLEMENTS = Plume/Plume$(PLUME_CLOUD_FILE_$(PLUME_DIRECT_CLOUD)).entitlements
 CODE_SIGN_IDENTITY = Apple Development
 
 // MARK: Abilities that Apple approves for one team
@@ -68,9 +73,11 @@ SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES
 SWIFT_STRICT_MEMORY_SAFETY = YES
 SWIFT_TREAT_WARNINGS_AS_ERRORS = YES
 GCC_TREAT_WARNINGS_AS_ERRORS = YES
+// Only the host with simulated devices compiles the tests that need them. See Testing.md, "Chromium fixture".
+PLUME_DEVICES_CONDITION_offlineaudit_debug = PLUME_TEST_DEVICES
+SWIFT_ACTIVE_COMPILATION_CONDITIONS = $(PLUME_CLOUD_CONDITION_$(PLUME_DIRECT_CLOUD)) $(PLUME_LINKS_CONDITION_$(PLUME_UNIVERSAL_LINKS)) $(inherited)
 // Debug always compiles both abilities, so their tests run before the approval too.
-SWIFT_ACTIVE_COMPILATION_CONDITIONS = $(PLUME_LINKS_CONDITION_$(PLUME_UNIVERSAL_LINKS)) $(inherited)
-SWIFT_ACTIVE_COMPILATION_CONDITIONS[config=Debug] = DEBUG $(PLUME_LINKS_CONDITION_YES) $(inherited)
+SWIFT_ACTIVE_COMPILATION_CONDITIONS[config=Debug] = DEBUG $(PLUME_CLOUD_CONDITION_$(PLUME_DIRECT_CLOUD)) $(PLUME_DEVICES_CONDITION$(PLUME_BUNDLE_SUFFIX:identifier)) $(PLUME_LINKS_CONDITION_YES) $(inherited)
 PLUME_LINKS_CONDITION_YES = PLUME_UNIVERSAL_LINKS
 SWIFT_OPTIMIZATION_LEVEL[config=Debug] = -Onone
 SWIFT_COMPILATION_MODE[config=Release] = wholemodule

@@ -27,6 +27,7 @@ For a new fix or feature, start with <doc:Maintenance>. Read the remaining artic
 - <doc:SiteNotificationsFlow>
 - <doc:FloatingVideoFlow>
 - <doc:PeekFlow>
+- <doc:GameFlow>
 
 ### Design decisions
 - <doc:Choices>

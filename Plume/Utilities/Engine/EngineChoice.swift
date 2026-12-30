@@ -112,13 +112,16 @@ nonisolated struct EngineRule: Identifiable, Equatable, Sendable {
         let host = url.host(percentEncoded: true) ?? ""
         guard host.contains(".") || host.contains(":") || host.lowercased() == "localhost" else { return nil }
         // A rule covers every subdomain. A suffix such as co.uk would cover sites that have nothing in common.
-        // The system makes an exception for some names below a suffix, such as www, so ask about one nobody uses.
-        if let name = URL(string: "https://" + site)?.host(), name.contains("."), !name.contains(":"),
-            name.contains(where: \.isLetter), !DomainOwner.registrable(name, "plume-rule." + name)
-        {
-            return nil
-        }
+        if let name = URL(string: "https://" + site)?.host(), name.contains("."), isShared(name) { return nil }
         return site
+    }
+
+    /// Whether unrelated sites live below a name, as they do below `github.io`.
+    private static func isShared(_ name: String) -> Bool {
+        guard !name.contains(":"), name.contains(where: \.isLetter) else { return false }
+        guard name.contains(".") else { return name != "localhost" }
+        // The system makes an exception for some names below a suffix, such as www, so ask about one nobody uses.
+        return !DomainOwner.registrable(name, "plume-rule." + name)
     }
 
     /// The normalized authority of a web address, as rules and page sites name it.
@@ -203,6 +206,9 @@ nonisolated struct EngineRule: Identifiable, Equatable, Sendable {
 
     /// The nearest parent domain's rule, ignoring the site's own.
     ///
+    /// The Page menu can name a shared suffix, because `github.io` is also a site. Such a rule covers only that site,
+    /// however it was made.
+    ///
     /// - Parameter site: A normalized HTTPS authority.
     /// - Returns: The rule that applies once the site's own rule is removed, or nil.
     func inherited(for site: String) -> EngineRule? {
@@ -212,7 +218,10 @@ nonisolated struct EngineRule: Identifiable, Equatable, Sendable {
         var rest = Substring(site)
         while let dot = rest.firstIndex(of: ".") {
             rest = rest[rest.index(after: dot)...]
-            if let engine = named[String(rest)] { return EngineRule(site: String(rest), engine: engine) }
+            if let engine = named[String(rest)] {
+                // Every shorter name is a suffix too.
+                return Self.isShared(String(rest)) ? nil : EngineRule(site: String(rest), engine: engine)
+            }
         }
         return nil
     }

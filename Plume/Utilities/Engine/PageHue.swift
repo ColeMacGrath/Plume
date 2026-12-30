@@ -1,3 +1,4 @@
+// plume-allow: WebKit gives a page’s color as a UIColor on iPhone and iPad.
 import SwiftUI
 
 /// An opaque sRGB sample supplied by a document, kept only until its replacement.

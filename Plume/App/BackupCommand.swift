@@ -51,8 +51,14 @@ import SwiftUI
             else { throw LocalStorage.Failure.occupied }
             let lock = try BackupCommand.claim()
             defer { withExtendedLifetime(lock) {} }
-            try await BackupCommand.run(restore: option == "--restore-backup")
-            let message = String(localized: "Backup operation completed.")
+            let missed = try await BackupCommand.run(restore: option == "--restore-backup")
+            let message =
+                missed == 0
+                ? String(localized: "Backup operation completed.")
+                : String(
+                    localized:
+                        "Backup operation completed. Saved windows left out because they belong to no open space: \(missed)"
+                )
             try FileHandle.standardOutput.write(contentsOf: Data((message + "\n").utf8))
         } catch {
             let message = String(
@@ -65,21 +71,44 @@ import SwiftUI
 
 /// Handles a fixed local exchange file while the browser is closed.
 nonisolated enum BackupCommand {
-    /// Keeps a second backup command from running at the same time.
+    /// Keeps a backup command apart from any other command and from an open browser.
     ///
     /// The Mac doesn’t list a command among the running apps. It releases the lock when this one ends, even after a
     /// crash.
     ///
-    /// - Parameter directory: The app’s support directory or a temporary test directory.
+    /// - Parameters:
+    ///   - directory: The app’s support directory or a temporary test directory.
+    ///   - browsing: Whether the browser asks. Several copies of it may run together, but never beside a command.
     /// - Returns: The lock, which lasts as long as this value.
-    /// - Throws: ``LocalStorage/Failure/occupied`` while another command works.
-    static func claim(in directory: URL = .applicationSupportDirectory) throws -> FileHandle {
+    /// - Throws: ``LocalStorage/Failure/occupied`` while another command or the browser holds it, or
+    ///   ``LocalStorage/Failure/invalid`` when the file can’t be opened.
+    static func claim(in directory: URL = .applicationSupportDirectory, browsing: Bool = false) throws -> FileHandle {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let fd = unsafe open(
             directory.appending(path: "Plume.backup.lock").path(percentEncoded: false),
-            O_CREAT | O_RDWR | O_EXLOCK | O_NONBLOCK | O_NOFOLLOW | O_CLOEXEC, 0o600)
-        guard fd >= 0 else { throw LocalStorage.Failure.occupied }
+            O_CREAT | O_RDWR | (browsing ? O_SHLOCK : O_EXLOCK) | O_NONBLOCK | O_NOFOLLOW | O_CLOEXEC, 0o600)
+        guard fd >= 0 else { throw errno == EWOULDBLOCK ? LocalStorage.Failure.occupied : .invalid }
         return FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+    }
+
+    /// Lets the browser open the database once no backup command uses it.
+    ///
+    /// - Parameters:
+    ///   - directory: The app’s support directory or a temporary test directory.
+    ///   - limit: How long a running command may take.
+    /// - Returns: The lock to keep while the browser is open.
+    /// - Throws: ``LocalStorage/Failure`` when a command still works after the limit, or the lock can’t be opened.
+    @concurrent static func enter(
+        in directory: URL = .applicationSupportDirectory, waiting limit: Duration = .seconds(20)
+    ) async throws -> FileHandle {
+        let deadline = ContinuousClock.now + limit
+        while true {
+            do {
+                return try claim(in: directory, browsing: true)
+            } catch LocalStorage.Failure.occupied where ContinuousClock.now < deadline {
+                try await Task.sleep(for: .milliseconds(100))
+            }
+        }
     }
 
     /// Exports only restorable windows or imports into a fresh installation.
@@ -90,16 +119,16 @@ nonisolated enum BackupCommand {
     ///   - directory: The app's support directory or a temporary test directory.
     ///   - registry: The window preference key, unique in tests.
     ///   - initial: The profile preference key, unique in tests.
+    /// - Returns: The number of saved windows that an export left out, because no list names them.
     /// - Throws: A file, validation or storage error.
-    @concurrent static func run(
+    @discardableResult @concurrent static func run(
         restore: Bool, database: LocalStorage = LocalStorage(),
         directory: URL = .applicationSupportDirectory,
         registry: String = "regularWindowIDs", initial: String = "initialWebsiteProfile"
-    ) async throws {
+    ) async throws -> Int {
         let defaults = UserDefaults.standard
         let recovered = try await recover(database: database, registry: registry, initial: initial)
-        if restore && recovered { return }
-        let values = defaults.stringArray(forKey: registry) ?? []
+        if restore && recovered { return 0 }
         let file = directory.appending(path: "Plume.backup")
         if restore {
             guard defaults.object(forKey: registry) == nil, defaults.object(forKey: initial) == nil else {
@@ -108,16 +137,27 @@ nonisolated enum BackupCommand {
             let data = try read(file)
             _ = try await database.restoreBackup(data)
             _ = try await recover(database: database, registry: registry, initial: initial)
-        } else {
-            let ids = WindowRegistry(values).available
-            let profile = defaults.string(forKey: initial).flatMap(UUID.init(uuidString:))
-            let data = try await database.exportBackup(windows: ids, initial: profile) { owner in
-                WindowRegistry(UserDefaults.standard.stringArray(forKey: "spaceWindows." + owner.uuidString) ?? [])
-                    .available
-            }
-            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-            try write(data, to: file)
+            return 0
         }
+        let first = try await database.primarySpace(
+            saved: defaults.string(forKey: initial).flatMap(UUID.init(uuidString:)))
+        let windows = WindowRegistry(saved: defaults.object(forKey: registry))
+        @Sendable func list(_ owner: UUID) -> WindowRegistry {
+            WindowRegistry(saved: UserDefaults.standard.object(forKey: "spaceWindows." + owner.uuidString))
+        }
+        let data = try await database.exportBackup(windows: windows, initial: first, secondary: list)
+        // Say so instead of calling a backup complete that isn’t.
+        var known = windows.pendingDeletion.union(windows.available)
+        if windows.isLost { known.formUnion(try await database.windows(owner: nil)) }
+        for space in try await database.spaces() where space.id != first {
+            let own = list(space.id)
+            known.formUnion(own.pendingDeletion.union(own.available))
+            if own.isLost { known.formUnion(try await database.windows(owner: space.id)) }
+        }
+        let missed = try await database.unlisted(known)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try write(data, to: file)
+        return missed
     }
 
     /// Completes a committed import before a new browser launch or offline command.

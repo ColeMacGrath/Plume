@@ -70,6 +70,7 @@ extension LocalStorage {
         #endif
         self.init(
             keys: keys ?? source, initialOwner: initialSpace, acknowledge: acknowledge,
+            isInstallation: !temporary && location == nil,
             open: {
                 let schema = Schema(versionedSchema: ProtectedSchema.self)
                 let config: ModelConfiguration
@@ -102,6 +103,7 @@ extension LocalStorage {
         query.fetchLimit = 2
         let rows = try context.fetch(query)
         let key: StorageCipher
+        var isNew = false
         if let row = rows.first {
             guard rows.count == 1 else { throw Failure.invalid }
             key = try keys.existing(row.account)
@@ -115,6 +117,7 @@ extension LocalStorage {
             try Task.checkCancellation()
             key = try keys.create()
             context.insert(try StorageIdentity(key))
+            isNew = true
         }
         if acknowledgeOnOpen {
             for row in try context.fetch(FetchDescriptor<RestoreRegistration>()) { context.delete(row) }
@@ -123,6 +126,28 @@ extension LocalStorage {
         try Task.checkCancellation()
         if context.hasChanges { try context.save() }
         verifiedCipher = key
+        if isNew, isInstallation { Self.retireForeignRecords(in: .standard) }
         return key
+    }
+
+    /// Forgets sealed preferences that arrived without their key, such as in the backup of an earlier iPhone.
+    ///
+    /// This runs only after an empty database got a new random key, so nothing sealed before can ever be opened again.
+    /// Sync then starts as on any new device, where it only adds items, and brings back the rules for spaces. Choices
+    /// that protect something, such as proxy rules, stay and keep their safe position.
+    ///
+    /// - Parameters:
+    ///   - defaults: The preferences of this installation.
+    ///   - environments: The sync histories to forget.
+    nonisolated static func retireForeignRecords(
+        in defaults: UserDefaults, environments: [SyncEnvironment] = [.development, .production]
+    ) {
+        defaults.removeObject(forKey: linkKey)
+        defaults.removeObject(forKey: SyncEnvironment.legacyKey)
+        for environment in environments {
+            // If the Keychain refuses, sync pauses with its own message, and turning it on again starts over.
+            do { try DurableRecord.remove(environment.checkpointKey, in: defaults) } catch { continue }
+            defaults.removeObject(forKey: environment.dateKey)
+        }
     }
 }

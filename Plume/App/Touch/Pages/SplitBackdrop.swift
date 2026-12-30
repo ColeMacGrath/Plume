@@ -11,3 +11,9 @@ struct SplitBackdrop: View {
         stage.browser.space.color.opacity(0.3).background(.background).opacity(isShown && !stage.isGridShown ? 1 : 0)
     }
 }
+
+#if DEBUG
+    #Preview {
+        TouchPreview { SplitBackdrop(stage: $0) }
+    }
+#endif

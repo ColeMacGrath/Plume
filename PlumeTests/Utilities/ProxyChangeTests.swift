@@ -7,7 +7,7 @@ import WebKit
 @testable import Plume
 
 /// Verifies what happens to open pages, passwords and waiting changes when proxy rules change.
-@MainActor struct ProxyChangeTests {
+@Suite(.timeLimit(.minutes(1))) @MainActor struct ProxyChangeTests {
     private let first = ProxyEndpoint(name: "First", host: "127.0.0.1", port: 9)
     private let second = ProxyEndpoint(name: "Second", host: "127.0.0.1", port: 10)
 
@@ -104,8 +104,8 @@ import WebKit
         }
         await tabs.restore(UUID())
         defer { tabs.shutdown() }
-        try #require(tabs.openTab(hidden, selecting: true))
-        try #require(tabs.openTab(visible, selecting: true))
+        _ = try #require(tabs.openTab(hidden, selecting: true))
+        _ = try #require(tabs.openTab(visible, selecting: true))
         try #require(made.count == 2)
         for (request, page) in made { page.navigation.location = .web(try #require(request.address), secure: true) }
         let (back, front) = (made[0].1, made[1].1)
@@ -131,9 +131,11 @@ import WebKit
         let controller = controller()
         _ = controller.addObserver(interrupts: { $0.globalRules.isEmpty ? 0 : 3 }) {}
         controller.canAsk(true)
+        // Answers whatever still waits when the test ends early.
+        defer { controller.canAsk(false) }
         for answer in [false, true] {
             let change = Task { await controller.addRules(from: "a.example", action: .block, scope: .global).added }
-            while controller.interruption == nil { await Task.yield() }
+            try await settle { controller.interruption != nil }
             #expect(controller.interruption == 3)
             #expect(controller.busy)
             #expect(controller.configuration.globalRules.isEmpty)
@@ -148,13 +150,14 @@ import WebKit
         let controller = controller()
         _ = controller.addObserver(interrupts: { _ in 1 }) {}
         controller.canAsk(true)
+        defer { controller.canAsk(false) }
         let first = Task { await controller.addRules(from: "a.example", action: .direct, scope: .global).added }
-        while controller.interruption == nil { await Task.yield() }
+        try await settle { controller.interruption != nil }
         controller.canAsk(false)
         #expect(await first.value == 0)
         controller.canAsk(true)
         let second = Task { await controller.addRules(from: "b.example", action: .direct, scope: .global).added }
-        while controller.interruption == nil { await Task.yield() }
+        try await settle { controller.interruption != nil }
         #expect(await controller.setManualKillSwitch(true))
         #expect(await second.value == 0)
         #expect(controller.closed)
@@ -163,19 +166,21 @@ import WebKit
 
     @Test func `The kill switch works before and without a save`() async throws {
         let store = SlowProxyStore()
+        // A save that nobody answered must not outlive a test that ended early.
+        defer { store.finish(failing: true) }
         let controller = ProxyController(store: store)
         await controller.load()
         // Another change is still being saved.
         let change = Task { await controller.addRules(from: "a.example", action: .direct, scope: .global).added }
-        while store.waiting == nil { await Task.yield() }
+        try await settle { store.waiting != nil }
         let arming = Task { await controller.setManualKillSwitch(true) }
-        while !controller.configuration.manualKillSwitch { await Task.yield() }
+        try await settle { controller.configuration.manualKillSwitch }
         #expect(controller.closed)
         #expect(controller.decision(forAuthority: "a.example", spaceID: nil) == .blocked(.manualKillSwitch))
         store.finish(failing: false)
         #expect(await change.value == 1)
         #expect(controller.closed, "Finishing the older change can't disarm the switch.")
-        while store.waiting == nil { await Task.yield() }
+        try await settle { store.waiting != nil }
         store.finish(failing: true)
         #expect(await arming.value == false)
         #expect(controller.saveFailed)
@@ -188,7 +193,7 @@ import WebKit
         controller.confirm { for await _ in answers { break } }
         #expect(controller.settling)
         reply.yield()
-        while controller.settling { await Task.yield() }
+        try await settle { !controller.settling }
     }
 
     // MARK: Servers and passwords
@@ -213,12 +218,14 @@ import WebKit
     @Test func `A server that could not be saved leaves no password behind`() async throws {
         let vault = FakeProxyCredentials()
         let store = SlowProxyStore()
+        // A save that nobody answered must not outlive a test that ended early.
+        defer { store.finish(failing: true) }
         let controller = ProxyController(store: store, credentials: vault)
         await controller.load()
         let adding = Task {
             await controller.addEndpoint(first, credential: ProxyCredential(username: "w", password: "1"))
         }
-        while store.waiting == nil { await Task.yield() }
+        try await settle { store.waiting != nil }
         #expect(vault.saved.count == 1)
         store.finish(failing: true)
         #expect(await adding.value == false)
@@ -232,6 +239,12 @@ import WebKit
             return .reachable(milliseconds: 1)
         }
         await controller.setManualKillSwitch(true)
+        #expect(await controller.probeEndpoint(first.id) == .blocked)
+        #expect(controller.probeStates[first.id] == .blocked)
+        // The switch itself decides what Settings says, not an old answer.
+        await controller.setManualKillSwitch(false)
+        controller.fixtureProbe = { _ in .unreachable }
+        #expect(controller.probeStates[first.id] == nil)
         #expect(await controller.probeEndpoint(first.id) == .unreachable)
     }
 

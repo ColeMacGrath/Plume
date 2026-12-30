@@ -8,6 +8,15 @@ struct SyncNotice: ViewModifier {
     let isActive: Bool
     @State private var window = UUID()
 
+    /// What decides which window asks.
+    ///
+    /// The coordinator can arrive after the window is already in front.
+    private struct Turn: Equatable {
+        let isActive: Bool
+        let model: ObjectIdentifier
+        let isFree: Bool
+    }
+
     func body(content: Content) -> some View {
         content.alert(
             "Plume syncs with iCloud",
@@ -25,7 +34,11 @@ struct SyncNotice: ViewModifier {
             )
         }
         // The alert takes the front from its own window on the Mac, so losing it must not close the alert again.
-        .onChange(of: isActive, initial: true) {
+        .onChange(
+            of: Turn(
+                isActive: isActive, model: ObjectIdentifier(model),
+                isFree: model.needsNotice && model.noticeWindow == nil), initial: true
+        ) {
             if isActive { model.claimNotice(for: window) }
             #if os(iOS)
                 if !isActive { model.releaseNotice(from: window) }

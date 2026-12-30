@@ -15,3 +15,9 @@ struct MoreMark: View {
         .accessibilityHidden(true)
     }
 }
+
+#if DEBUG
+    #Preview {
+        MoreMark(outward: CGVector(dx: 0, dy: -1)).padding()
+    }
+#endif

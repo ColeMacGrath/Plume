@@ -20,3 +20,9 @@ struct FittedCard<Content: View>: View {
         .scrollIndicators(.hidden)
     }
 }
+
+#if DEBUG
+    #Preview {
+        TouchPreview { FittedCard(stage: $0) { Text(verbatim: "Card").padding() } }
+    }
+#endif

@@ -134,14 +134,18 @@ struct SecurityListTests {
                 if offline { configuration.protocolClasses = [OfflineLists.self] }
                 return configuration
             },
-            use: { list in used.add(list.version) })
+            use: { list in
+                used.add(list.version)
+                return .confirmed
+            })
         return Setup(
             lists: SecurityLists(defaults: defaults, folder: folder, source: source), used: used, defaults: defaults,
             folder: folder, source: source)
     }
 
     private func answer(_ version: String) -> Data {
-        Data(#"<app appid="\#(packages.id(owner))"><updatecheck status="ok" version="\#(version)"/></app>"#.utf8)
+        let app = #"<app appid="\#(packages.id(owner))"><updatecheck status="ok" version="\#(version)"/></app>"#
+        return Data("<gupdate>\(app)</gupdate>".utf8)
     }
 
     @Test func aNewListIsCheckedSavedAndUsedAgain() async throws {
@@ -153,6 +157,7 @@ struct SecurityListTests {
         await setup.lists.job?.value
         #expect(setup.used.values == ["11009"])
         #expect(setup.lists.checked == start)
+        #expect(setup.lists.delivery == .confirmed)
         #expect(OfflineLists.hosts == ["clients2.google.com", "clients2.google.com", "edgedl.me.gvt1.com"])
         // Nothing more for six hours, then only the short question.
         setup.lists.update(proxy: ProxyController(), now: start + 3600)
@@ -234,8 +239,9 @@ struct SecurityListTests {
     ])
     func onlyARealAnswerCounts(answer: String, counts: Bool) {
         let id = SecurityList.id
-        let data = Data(answer.replacing("ID", with: id).utf8)
-        #expect(SecurityLists.confirms(data, id: id) == counts)
+        let data = Data("<gupdate>\(answer.replacing("ID", with: id))</gupdate>".utf8)
+        let verdict = ChromeUpdates.read(data, for: [id])[id]
+        #expect((verdict != nil && verdict != .failed) == counts)
     }
 
     /// An error that still names a version is tried again after ten minutes, not six hours.

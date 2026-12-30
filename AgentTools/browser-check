@@ -133,8 +133,18 @@ def main():
     print(f"Verified two embedded Chromium pages and {count} passing browser tests in total.")
 
 
+def failure(error, hosted):
+    """What to print. A runner's log is public, so there it names only the kind of failure, never a path or a value."""
+    if hosted:
+        return f"The browser check failed ({type(error).__name__}). Its private log stays on the runner."
+    return str(error)
+
+
 if __name__ == "__main__":
     try:
         main()
-    except (OSError, ValueError) as error:
-        sys.exit(str(error))
+    except Exception as error:  # An uncaught one would print its paths too.
+        hosted = os.environ.get("GITHUB_ACTIONS") == "true"
+        if not hosted and not isinstance(error, (OSError, ValueError)):
+            raise
+        sys.exit(failure(error, hosted))

@@ -219,7 +219,112 @@ struct PageFailureTests {
         #expect(!EngineVersion.changed(from: "1", info: Data()))
     }
 
-    @MainActor @Test func `Repeated terminations leave the other tab alone and never restart the first`() throws {
+    /// A committed offline page of one space, ready to lose its process.
+    @MainActor private func page(_ storage: WebKitStorage, secure: Bool = true) throws -> (WebKitPage, WKWebView) {
+        let engine = WebKitPage(storage: storage, start: { _, _ in nil })
+        let view = try #require(engine.open { _ in } as? WKWebView)
+        engine.status.location = .web(
+            try #require(AddressInput.destination("https://herons.example/nest")), secure: secure)
+        return (engine, view)
+    }
+
+    @MainActor @Test func `A stopped page offers hardened browsing before anything loads, and only in its space`()
+        throws
+    {
+        guard #available(macOS 26.4, *) else { return }
+        let here = WebKitStorage(), elsewhere = WebKitStorage()
+        let (engine, view) = try page(here)
+        let (other, _) = try page(elsewhere)
+        defer { engine.close(); other.close() }
+        engine.webViewWebContentProcessDidTerminate(view)
+        let stop = try #require(engine.status.stop)
+        #expect(engine.status.failure == .terminated && other.status.failure == nil)
+        #expect(stop.address?.url.absoluteString == "https://herons.example/nest" && !stop.isRepeated)
+        #expect(!here.protection.rules("herons.example").hardened)
+        try #require(stop.harden?() == true)
+        #expect(here.protection.rules("herons.example").hardened)
+        #expect(!elsewhere.protection.rules("herons.example").hardened)
+        #expect(!here.protection.rules("other.example").hardened)
+        // What opens next gets the stricter mode from WebKit itself, before the request leaves.
+        let next = WKWebpagePreferences()
+        _ = here.protection.rules("herons.example").apply(to: next)
+        #expect(next.securityRestrictionMode == .maximizeCompatibility)
+    }
+
+    @MainActor @Test func `Hardened browsing is offered only where it adds something`() throws {
+        guard #available(macOS 26.4, *) else { return }
+        let hardened = WebKitStorage()
+        hardened.protection.set("herons.example", to: DocumentProtection(hardened: true))
+        for (storage, secure) in [(hardened, true), (WebKitStorage(), false)] {
+            let (engine, view) = try page(storage, secure: secure)
+            defer { engine.close() }
+            engine.webViewWebContentProcessDidTerminate(view)
+            #expect(engine.status.stop?.harden == nil && engine.status.stop?.address != nil)
+        }
+        var policy: ProtectionPolicy? = ProtectionPolicy()
+        let late = PageStop.hardening("herons.example", in: policy)
+        policy = nil
+        #expect(late?() == false, "Without its rules the page has to stay stopped")
+    }
+
+    @MainActor @Test func `A page that stops again after a retry suggests no other one`() throws {
+        let (engine, view) = try page(WebKitStorage())
+        defer { engine.close() }
+        engine.status.isReopened = true
+        // Leaving for another page starts over.
+        let next = try #require(AddressInput.destination("https://herons.example/other"))
+        engine.status.location = .web(next, secure: true)
+        #expect(!engine.status.isReopened)
+        engine.status.isReopened = true
+        engine.webViewWebContentProcessDidTerminate(view)
+        #expect(engine.status.stop?.isRepeated == true && engine.status.stop?.harden == nil)
+        engine.status.failure = .offline
+        #expect(engine.status.stop == nil)
+    }
+
+    @Test func `Only a plain request may repeat by itself`() throws {
+        let url = try #require(URL(string: "https://herons.example/order"))
+        var request = URLRequest(url: url)
+        #expect(PageStop.mayRepeat(request, type: .reload))
+        #expect(!PageStop.mayRepeat(request, type: .formResubmitted))
+        request.httpMethod = "POST"
+        #expect(!PageStop.mayRepeat(request, type: .reload))
+        #expect(!PageStop.mayRepeat(URLRequest(url: URL(filePath: "/page.html")), type: .reload))
+    }
+
+    #if os(iOS)
+        @MainActor @Test func `A hidden page comes back by itself once, a page in front of the person explains`()
+            async throws
+        {
+            let window = try #require(FrontWindow.current)
+            let engine = WebKitPage(
+                restoration: PageRestoration(address: AddressInput.destination("herons.example/nest")),
+                simulated: "<title>Nest</title>")
+            defer { engine.close() }
+            var loads = 0
+            let view = try #require(engine.open { if $0 { loads += 1 } } as? WKWebView)
+            func wait(for count: Int) async throws {
+                let limit = ContinuousClock.now + .seconds(10)
+                while loads < count, .now < limit { try await Task.sleep(for: .milliseconds(20)) }
+                try #require(loads == count)
+            }
+            try await wait(for: 1)
+            // Out of sight: nothing loads and nothing is said until the page is on screen again.
+            engine.webViewWebContentProcessDidTerminate(view)
+            try await Task.sleep(for: .milliseconds(200))
+            #expect(engine.status.failure == nil && loads == 1)
+            window.addSubview(view)
+            engine.returned()
+            try await wait(for: 2)
+            #expect(engine.status.failure == nil)
+            // Again right away, in front of the person.
+            engine.webViewWebContentProcessDidTerminate(view)
+            #expect(engine.status.failure == .terminated && engine.status.stop?.isRepeated == false)
+            view.removeFromSuperview()
+        }
+    #endif
+
+    @MainActor @Test func `Repeated terminations leave the other tab alone and never restart the first`() async throws {
         var starts = 0
         let engine = WebKitPage { view, html in
             starts += 1
@@ -230,6 +335,9 @@ struct PageFailureTests {
         var outcomes: [Bool] = []
         let view = try #require(engine.open { outcomes.append($0) } as? WKWebView)
         let second = try #require(other.open { _ in } as? WKWebView)
+        let deadline = ContinuousClock.now + .seconds(3)
+        while starts == 0 && .now < deadline { await Task.yield() }
+        try #require(starts == 1)
         for _ in 0..<5 {
             engine.webViewWebContentProcessDidTerminate(view)
             other.webViewWebContentProcessDidTerminate(view)
@@ -362,10 +470,13 @@ struct PageFailureTests {
         #expect(model.navigation.failure == nil && model.navigation.missingSite == nil)
     }
 
-    @MainActor @Test func `An empty 404 in a frame, a preview or a sign-in stays with the website`() throws {
+    @MainActor @Test func `An empty 404 in a frame, a preview or a sign-in stays with the website`() async throws {
         let engine = WebKitPage()
         defer { engine.close() }
-        _ = try #require(engine.open { _ in } as? WKWebView)
+        let view = try #require(engine.open { _ in } as? WKWebView)
+        let deadline = ContinuousClock.now + .seconds(3)
+        while !view.isLoading && .now < deadline { await Task.yield() }
+        try #require(view.isLoading)
         let url = try #require(URL(string: "https://coast.example/a"))
         let response = try #require(
             HTTPURLResponse(

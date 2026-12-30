@@ -16,6 +16,8 @@ The active start page uses the fixed sidebar’s regular Liquid Glass and tint t
 
 Click a site icon or press Down from the search field. Left and Right move through the shelf, including pins on another page. Return or Space opens the selection. Up or Escape returns to search. A dot marks an open tab, including one asleep. Opening a closed pin reuses its tab. Command-1 through Command-8 switch open tabs in sidebar order. Command-9 selects the last one. These shortcuts never open a closed pin.
 
+The shelf rounds the corners of site images as it draws them. The sidebar, saved pictures and iCloud copies stay unchanged.
+
 The shelf centers each icon vertically on one shared glass plate, including as it grows. By default hover grows the image from 42 to 56 points within the original 62 to 70 point target. Settings → General → Start Page provides small, standard and large resting sizes, and offers off, standard or strong magnification. The plate accommodates the selected peak and the shelf pages its icons to fit the available width. Reduce Motion keeps them at rest. Names stay centered over their icons, including at either end of the shelf. Open dots stay at the same height. The outward and return animations use that same center. It follows the pinned order, which is the same in every window of the space. An empty shelf skips shader preparation. A new tab starts keyboard selection on the first pin. Only the original start page follows a returning pin. It fits up to eight icons at once, with arrows for the rest. Only pins with a committed site appear. Pin a site from the sidebar with Option-Command-P. A new window without pins shows a hint.
 
 ### Move, edit or remove a pin
@@ -46,6 +48,6 @@ See <doc:Look> for the window treatment and <doc:Performance> for the launch mea
 
 The private shelf identifies its window and warns that pins end with it. It does not import ordinary pins. See <doc:SpacesFlow>.
 
-## Search and pin images
+### Search and pin images
 
 Start Page uses the same provider and one-search shortcuts as the <doc:CommandBarFlow>. Typing here stays local. Only submission creates a search request. Automatic website icons stay within 112 pixels per side. Large icons with Strong magnification reach 88 points on Mac, or 176 pixels at 2×. For custom pins, Plume can keep a losslessly compressed 192 × 192 copy. If it needs too much space, Plume uses 112 × 112 instead. A small original can still look soft. To refresh an older custom pin, choose the original picture again in Edit Pin. With <doc:SyncFlow> on, other devices receive the display copy when space allows. The smaller thumbnail stays usable while the helper prepares the picture or if the helper is unavailable.

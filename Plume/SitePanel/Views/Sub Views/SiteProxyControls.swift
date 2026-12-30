@@ -65,7 +65,7 @@ struct SiteProxyControls: View {
                             Button {
                                 applySiteOverride(.proxy(endpoint.id), in: spaceID)
                             } label: {
-                                Text(verbatim: "Force via \(endpoint.name)")
+                                Text("Force via \(endpoint.name)")
                             }
                         }
                         Button("Block locally") {
@@ -174,12 +174,14 @@ struct SiteProxyControls: View {
         return site
     }
 
-    private var currentChoiceIndex: Int {
+    /// The row of the choice in effect, or nil when its server is gone.
+    ///
+    /// The title then says that it blocks.
+    private var currentChoiceIndex: Int? {
         guard let rule = existingSiteRule else { return 0 }
         switch rule.action {
         case .proxy(let id):
-            if let idx = endpoints.firstIndex(where: { $0.id == id }) { return idx + 1 }
-            return 0
+            return endpoints.firstIndex { $0.id == id }.map { $0 + 1 }
         case .block:
             return endpoints.count + 1
         case .direct:

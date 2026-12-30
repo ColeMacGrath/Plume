@@ -17,6 +17,33 @@ struct LibraryTests {
         #expect(await store.search("", in: .bookmarks, space: space, limit: 1) == [entry])
     }
 
+    /// Plume can stop after the copy is saved and before the tab leaves its window.
+    @Test(arguments: [true, false])
+    @MainActor func `A tab archived twice is listed once`(sealed: Bool) async throws {
+        let space = UUID()
+        let store: any LibraryStore = sealed ? LocalStorage(temporary: true, initialSpace: space) : FakeLibraryStore()
+        let access = LibraryAccess(store: store, space: space)
+        let windows = FakeTabStore(), window = UUID(), active = Tab()
+        let site = try #require(AddressInput.destination("shore.example"))
+        var tide = Tab(address: site, state: .asleep, inactiveSince: .distantPast)
+        let twin = Tab(address: site, state: .asleep, inactiveSince: .distantPast)
+        func archive(_ sleeping: [Tab]) async throws -> Int {
+            try await windows.save(TabSession(tabs: [active] + sleeping, selection: active.id), for: window)
+            let tabs = TabsModel(store: windows) { _ in FakeTabPage() }
+            defer { tabs.shutdown() }
+            await tabs.restore(window)
+            await access.archive(from: tabs, days: 30)
+            #expect(!tabs.archiveFailed && tabs.session.tabs.map(\.id) == [active.id])
+            return try await store.search("", in: .archive, space: space, limit: 100).count
+        }
+        #expect(try await archive([tide]) == 1)
+        #expect(try await archive([tide]) == 1)
+        // Another tab with the same page, or one that was used again, is a new entry beside the known one.
+        #expect(try await archive([tide, twin]) == 2)
+        tide.inactiveSince = Date(timeIntervalSinceReferenceDate: 1)
+        #expect(try await archive([tide]) == 3)
+    }
+
     @Test func `A stale edit cannot recreate a deleted bookmark or erase a new title`() async throws {
         let space = UUID()
         let store = LocalStorage(temporary: true, initialSpace: space)
@@ -92,7 +119,7 @@ struct LibraryTests {
         #expect(model.items == Array(entries.prefix(3).reversed()))
         model.search = "Page 41"
         await model.load()
-        #expect(model.offset == 0 && model.items == [entries[41]])
+        #expect(model.isFirst && model.items == [entries[41]])
         try await model.apply(.visit(entries[41]), value: nil, group: nil)
         await model.load()
         #expect(model.items.isEmpty)
@@ -169,7 +196,7 @@ struct LibraryTests {
             try await store.append([first], to: .history, in: id)
         }
         #expect(try await store.search("", in: .history, space: id) == [latest, first])
-        _ = try await store.exportBackup(windows: [])
+        _ = try await store.exportBackup(windows: .windows([]))
     }
 
     @Test func `An oversized index is rejected before a miss`() throws {
@@ -320,7 +347,53 @@ struct LibraryTests {
         let items = separate ? [item] : [item, item]
         await #expect(throws: LocalStorage.Failure.invalid) { try await store.append(items, to: .history, in: space) }
         #expect(try await store.search("", in: .history, space: space).count == (separate ? 1 : 0))
-        _ = try await store.exportBackup(windows: [])
+        _ = try await store.exportBackup(windows: .windows([]))
+    }
+
+    /// Counting matches from the newest one showed a visit twice when another window added one, and skipped one after a
+    /// deletion.
+    @Test(arguments: [false, true])
+    func `The next page continues after the last visit shown, whatever changed meanwhile`(real: Bool) async throws {
+        let space = UUID()
+        let store: any LibraryStore = real ? LocalStorage(temporary: true, initialSpace: space) : FakeLibraryStore()
+        func visits(_ range: Range<Int>) -> [LibraryEntry] {
+            range.map { LibraryEntry(address: "https://birds.example/\($0)", title: "Page \($0)") }
+        }
+        let old = visits(0..<600)
+        try await store.append(old, to: .history, in: space)
+        let newest = Array(old.reversed())
+        let first = try await store.page("", in: .history, space: space, after: nil, limit: 40)
+        #expect(first.entries == Array(newest[..<40]))
+        try await store.append(visits(600..<603), to: .history, in: space)
+        try await store.deleteVisit(newest[5], space: space)
+        let second = try await store.page("", in: .history, space: space, after: first.next, limit: 40)
+        #expect(second.entries == Array(newest[40..<80]))
+        // The entry that names the place can be the deleted one.
+        try await store.deleteVisit(newest[79], space: space)
+        let third = try await store.page("", in: .history, space: space, after: second.next, limit: 40)
+        #expect(third.entries == Array(newest[80..<120]))
+        // A visit with a picture splits the newest group.
+        var picture = LibraryEntry(address: "https://birds.example/picture", title: "Picture")
+        picture.picture = Data(repeating: 1, count: 64)
+        try await store.append([picture], to: .history, in: space)
+        var seen = third.entries, next = third.next
+        while let place = next {
+            let page = try await store.page("", in: .history, space: space, after: place, limit: 100)
+            seen += page.entries
+            next = page.next
+        }
+        #expect(seen == Array(newest[80...]))
+        let found = try await store.page("Page 59", in: .history, space: space, after: nil, limit: 10)
+        // Page 59 and 590 to 599 without the deleted 594. A page that is exactly full doesn’t promise another one.
+        #expect(found.entries.count == 10 && found.next == nil)
+    }
+
+    @Test func `One space is read without opening the others`() async throws {
+        let first = UUID(), second = UUID()
+        let store = LocalStorage(temporary: true, initialSpace: first)
+        try await store.saveSpace(SpaceDetails(id: second, name: "Work", position: 1))
+        #expect(try await store.space(second).name == "Work")
+        await #expect(throws: LocalStorage.Failure.invalid) { try await store.space(UUID()) }
     }
 
     @Test func `A malformed block cannot supply a search result`() throws {

@@ -12,12 +12,12 @@ struct MacStartPage: View {
         VStack(spacing: 0) {
             Text(space.name).font(Theme.name).tracking(Theme.nameTracking).lineLimit(1).minimumScaleFactor(0.6)
             StartDate().font(Theme.date)
-                .foregroundStyle(.secondary)
+                .muted()
             Button {
                 stage.open(.search)
             } label: {
                 Label("Search or enter address", systemImage: "magnifyingglass")
-                    .foregroundStyle(.secondary)
+                    .muted()
                     .padding(.horizontal, 24)
                     .frame(maxWidth: .infinity, minHeight: Theme.search, alignment: .leading)
                     .background(.background, in: .capsule)
@@ -37,3 +37,9 @@ struct MacStartPage: View {
         }
     }
 }
+
+#if DEBUG
+    #Preview {
+        TouchPreview(sites: [], pins: 12) { MacStartPage(stage: $0, tab: $0.browser.tab) }
+    }
+#endif

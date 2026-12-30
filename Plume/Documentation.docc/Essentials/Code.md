@@ -54,7 +54,8 @@ Read `swiftui-specialist` with the references for what you write. The points tha
 - `ForEach` uses stable identities, never positions or fresh `UUID()`s. Sorting and filtering happen in the model, not in `body`.
 - Change a modifier's value instead of switching between two views, so identity and animation survive.
 - `body` has no side effects and does no slow work.
-- Every view has a preview with fakes: normal, empty, very long, and error.
+- Every view has a preview with fakes: normal, empty, very long, and error. Previews always stand inside `#if DEBUG`, so they never reach the released app.
+- A view that draws nothing by itself, such as a reader, a gesture or one layer of a larger movement, is previewed through the view that uses it. On iPhone and iPad, `TouchPreview` gives a preview its own window with example tabs, and `StageView` shows the parts together.
 
 ### Two targets
 

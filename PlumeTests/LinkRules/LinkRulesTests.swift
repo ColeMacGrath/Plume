@@ -45,10 +45,62 @@ import Testing
         let kept = LinkRule(id: "tides.example", target: .space(UUID()))
         await model.load()
         await model.replace([LinkRule(id: "birds.example", target: .space(gone)), kept])
-        await model.forget(space: gone)
+        #expect(await model.forget(space: gone))
         #expect(model.rows == [kept])
-        await model.forget(space: gone)
+        #expect(await model.forget(space: gone))
         #expect(model.rows == [kept])
+    }
+
+    /// A rule or a choice of a deleted space must not wait for someone to notice it.
+    @Test func `What a deleted space leaves behind goes at the next start`() async throws {
+        let studio = SpaceListing(SpaceDetails(id: UUID(), name: "Studio", position: 1))
+        let keys = ["html.access.", "protected.hardening.", "spaceWindows."].map { $0 + studio.id.uuidString }
+        let receipt = "hardening." + studio.id.uuidString
+        defer {
+            DecisionReceipt.refuse(studio.id, false)
+            for key in keys { UserDefaults.standard.removeObject(forKey: key) }
+        }
+        let root = WindowSessions(key: nil, store: FakeTabStore())
+        await root.directory.load()
+        let kept = root.directory.listings
+        try #require(await root.directory.save(kept + [studio], removing: nil))
+        await root.linkRules.load()
+        await root.linkRules.replace([LinkRule(id: "birds.example", target: .space(studio.id))])
+        for key in keys { UserDefaults.standard.set(Data([1]), forKey: key) }
+        try DecisionReceipt.record(Data([1]), key: receipt)
+
+        // The space is gone, but the Keychain refuses to forget its receipts.
+        DecisionReceipt.refuse(studio.id, true)
+        #expect(await root.directory.save(kept, removing: studio.id))
+        #expect(!root.directory.failed && root.directory.cleanupPending && root.linkRules.rows.isEmpty)
+        #expect(keys.allSatisfy { UserDefaults.standard.object(forKey: $0) == nil })
+        #expect(try DecisionReceipt.exists(receipt))
+
+        let second = WindowSessions(key: nil, store: FakeTabStore())
+        await second.directory.load()
+        #expect(second.directory.loaded && second.directory.cleanupPending)
+        DecisionReceipt.refuse(studio.id, false)
+        let third = WindowSessions(key: nil, store: FakeTabStore())
+        await third.directory.load()
+        #expect(third.directory.loaded && !third.directory.cleanupPending)
+        #expect(try !DecisionReceipt.exists(receipt))
+    }
+
+    @Test func `Rules of another device can be removed after asking`() async throws {
+        let key = LocalStorage.linkKey, previous = UserDefaults.standard.object(forKey: key)
+        defer { UserDefaults.standard.set(previous, forKey: key) }
+        let foreign = LocalStorage(temporary: true, keys: FakeStorageKeys())
+        try await foreign.saveLinks([LinkRule(id: "birds.example", target: .space(UUID()))])
+        let storage = LocalStorage(temporary: true, keys: FakeStorageKeys())
+        let model = LinkRulesModel(storage: storage)
+        await model.load()
+        // Nothing disappears by itself.
+        try #require(model.isUnreadable && model.rows.isEmpty)
+        #expect(UserDefaults.standard.data(forKey: key) != nil)
+        // The sync tests that run meanwhile share these histories.
+        await model.startOver(environments: [])
+        #expect(model.ready && !model.failed && !model.isUnreadable && model.rows.isEmpty)
+        #expect(UserDefaults.standard.object(forKey: key) == nil)
     }
 
     #if os(macOS)

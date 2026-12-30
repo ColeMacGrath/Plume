@@ -4,6 +4,8 @@ import SwiftUI
 struct SettingsView<Browser: View, Detail: View, Trailing: View>: View {
     /// Preferences shared by all windows and commands.
     @Bindable var model: SettingsModel
+    /// Opens the feather game, hidden behind the feather in General.
+    let play: () -> Void
     /// The app’s default browser preference.
     @ViewBuilder let browser: () -> Browser
     /// Routes space-specific controls through the app.
@@ -58,7 +60,7 @@ struct SettingsView<Browser: View, Detail: View, Trailing: View>: View {
 
     private var general: some View {
         Form {
-            SettingsBanner()
+            SettingsBanner(play: play)
                 .listRowBackground(Color.clear)
             browser()
             #if !PLUME_STORE
@@ -124,35 +126,7 @@ struct SettingsView<Browser: View, Detail: View, Trailing: View>: View {
 
     private var shortcuts: some View {
         Form {
-            Section {
-                ForEach(Shortcut.allCases, id: \.self) { command in
-                    LabeledContent(command.label) {
-                        ChoiceMenu(selected: model[command] ? 1 : 0) {
-                            ForEach([false, true], id: \.self) { alternative in
-                                Button {
-                                    model[command] = alternative
-                                } label: {
-                                    Text(verbatim: command.binding(alternative).title)
-                                }
-                            }
-                        } label: {
-                            Text(verbatim: command.binding(model[command]).title)
-                        }
-                        .accessibilityLabel(Text(command.label))
-                        .accessibilityValue(Text(verbatim: command.binding(model[command]).title))
-                        .accessibilityIdentifier(command.rawValue)
-                    }
-                }
-            } header: {
-                Label("Keyboard shortcuts", systemImage: "keyboard")
-            } footer: {
-                Text(
-                    "Command-W closes the current tab. After the last page, press it again on Start to close the window. Shift-Command-W closes the whole window."
-                )
-                .foregroundStyle(theme.muted)
-            }
-            Button("Restore Standard Shortcuts", action: model.reset)
-                .disabled(!model.customized)
+            ShortcutSettings(model: model)
         }
         .formStyle(.grouped)
         .scrollContentBackground(.hidden)

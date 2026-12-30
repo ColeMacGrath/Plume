@@ -4,6 +4,8 @@ import SwiftUI
 struct CardHalf: View {
     /// The tab.
     let tab: TouchTab
+    /// What the card may say about it.
+    let title: String
     /// The space.
     let space: TouchSpace
     /// Its size.
@@ -26,7 +28,7 @@ struct CardHalf: View {
             .contentShape(.rect)
             .onTapGesture(perform: open)
             .overlay(alignment: .topTrailing) {
-                Button("Close \(tab.title)", systemImage: "xmark", action: close)
+                Button("Close \(title)", systemImage: "xmark", action: close)
                     .labelStyle(.iconOnly)
                     .font(.footnote.weight(.bold))
                     .frame(width: 30, height: 30)
@@ -36,7 +38,7 @@ struct CardHalf: View {
                     .buttonStyle(.plain)
             }
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(tab.title)
+            .accessibilityLabel(title)
             .accessibilityValue(isSplit ? Text("Split view") : Text(verbatim: ""))
             .accessibilityAddTraits(isCurrent ? [.isButton, .isSelected] : .isButton)
             .accessibilityAction { open() }

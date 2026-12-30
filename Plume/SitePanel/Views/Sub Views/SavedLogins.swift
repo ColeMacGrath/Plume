@@ -8,6 +8,10 @@ struct SavedLogins: View {
     @Environment(\.appearsActive) private var active
     @State private var filter = ""
     @State private var shown: (id: UUID, password: String)?
+    /// The login whose password the person asked for last.
+    @State private var opening: SavedLogin?
+    /// Follows the window for work that started before it changed.
+    @State private var isActive = true
     @State private var erasing = false
     @State private var removing: SavedPasskey?
 
@@ -63,23 +67,18 @@ struct SavedLogins: View {
                         }
                     }
                 }
-                ForEach(vault.never.sorted(), id: \.self) { site in
-                    Divider()
-                    HStack {
-                        Text(verbatim: site).font(Theme.host)
-                        Text("Never saved").foregroundStyle(theme.muted)
-                        Spacer()
-                        Button("Allow") { Task { await vault.offer(true, on: site) } }
-                            .accessibilityHint(Text(verbatim: site))
-                    }
-                }
+                RefusedSites(sites: vault.never) { site in Task { await vault.offer(true, on: site) } }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .privacySensitive()
         .task { await vault.prepare() }
         .onDisappear { shown = nil }
-        .onChange(of: active) { if !active { shown = nil } }
+        .onChange(of: active, initial: true) {
+            isActive = active
+            if !active { shown = nil }
+        }
+        .task(id: opening) { await reveal() }
         .task(id: shown?.id) {
             guard shown != nil else { return }
             do { try await Task.sleep(for: .seconds(30)) } catch { return }
@@ -97,6 +96,22 @@ struct SavedLogins: View {
         } message: { _ in
             Text("You can’t sign in with it again. Make sure you have another way into this account.")
         }
+    }
+
+    /// Opens the password the person asked for last.
+    ///
+    /// Another choice, or closing this list, cancels it. The system’s panel takes the keyboard, so the window gets a
+    /// moment to become active again. In another app the password would appear with nobody looking at it.
+    private func reveal() async {
+        guard let item = opening else { return }
+        let password = await vault.password(for: item)
+        guard !Task.isCancelled else { return }
+        let limit = ContinuousClock.now + .seconds(2)
+        while password != nil, !isActive, .now < limit {
+            do { try await Task.sleep(for: .milliseconds(50)) } catch { return }
+        }
+        opening = nil
+        if let password, isActive, vault.logins.contains(item) { shown = (item.id, password) }
     }
 
     /// Losing the only passkey can lock a person out of an account.
@@ -130,11 +145,14 @@ struct SavedLogins: View {
             Spacer()
             Button(shown?.id == item.id ? "Hide" : "Show") {
                 if shown?.id == item.id { return shown = nil }
-                Task { shown = await vault.password(for: item).map { (item.id, $0) } }
+                shown = nil
+                opening = item
             }
+            .disabled(opening == item)
             .accessibilityHint(Text(verbatim: item.site))
             Button("Remove") {
                 shown = nil
+                opening = nil
                 Task { await vault.remove(item) }
             }
             .accessibilityHint(Text(verbatim: item.site))

@@ -238,6 +238,59 @@ import WebKit
         #expect(stops == 1)
     }
 
+    /// Only a search without other edits may leave, and it must still prevent capture.
+    @Test func searchEdits() async throws {
+        let list = WKUserContentController()
+        let observer = PageEdits()
+        observer.install(in: list)
+        let source = try #require(list.userScripts.first?.source)
+        let view = WKWebView()
+        let result = try await view.callAsyncJavaScript(
+            """
+            function check(fields, shouldWarn = true, child = false) {
+                const listeners = {};
+                let notified = false;
+                const window = {
+                    addEventListener: (type, callback) => listeners[type] = callback,
+                    removeEventListener: type => delete listeners[type],
+                    webkit: {messageHandlers: new Proxy({}, {get: () => ({postMessage: () => notified = true})})}
+                };
+                window.top = child ? {} : window;
+                const globalThis = {};
+                \(source)
+                for (const target of fields) listeners.input?.({isTrusted: true, target});
+                if (child) return notified;
+                const edited = globalThis[Symbol.for('Plume.edited')];
+                return edited(false, false, true) === shouldWarn && edited(false, false, false);
+            }
+            const search = document.createElement('input');
+            search.type = 'search';
+            search.autocomplete = 'off';
+            const text = document.createElement('input');
+            text.name = 'q';
+            const draft = document.createElement('textarea');
+            if (!check([text]) || !check([search], true, true) ||
+                !check([draft, search]) || !check([search, draft])) return false;
+            const password = document.createElement('input');
+            password.type = 'password';
+            if (!check([search, password]) || !check([password, search])) return false;
+            if (!check([search], false)) return false;
+            search.autocomplete = 'username';
+            if (!check([search])) return false;
+            text.setAttribute('role', 'searchbox');
+            if (!check([text], false)) return false;
+            text.removeAttribute('role');
+            text.setAttribute('enterkeyhint', 'search');
+            if (!check([text], false)) return false;
+            text.removeAttribute('enterkeyhint');
+            const form = document.createElement('form');
+            form.setAttribute('role', 'search');
+            form.append(text, draft, password);
+            return check([text], false) && check([draft]) && check([password]);
+            """, contentWorld: .defaultClient)
+        #expect(result as? Bool == true)
+    }
+
     @Test func `Credential advances are trusted, single use and never erase a draft`() async throws {
         let list = WKUserContentController()
         let observer = PageEdits()
@@ -606,6 +659,25 @@ import WebKit
             try await Task.sleep(for: .milliseconds(10))
         }
         #expect(released == nil)
+    }
+
+    /// Closing during presentation must cancel the scheduled load, even if the engine reopens.
+    @Test func closeBeforeInitialLoad() async throws {
+        var started: [WKWebView] = []
+        let engine = WebKitPage(start: { view, _ in
+            started.append(view)
+            return nil
+        })
+        defer { engine.close() }
+        _ = engine.open { _ in Issue.record("Closed page reported a load") }
+        engine.close()
+        var results: [Bool] = []
+        let current = try #require(engine.open { results.append($0) } as? WKWebView)
+        #expect(started.isEmpty)
+        let deadline = ContinuousClock.now + .seconds(3)
+        while results.isEmpty && .now < deadline { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(started.count == 1 && started.first === current)
+        #expect(results == [false])
     }
 
     @Test func `A refused load reports failure and closes its gate`() async throws {

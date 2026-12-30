@@ -26,6 +26,13 @@ import Testing
         }
     }
 
+    /// Waits until the tabs of the space on screen are there.
+    private func settle() async throws {
+        let limit = ContinuousClock.now + .seconds(3)
+        while !browser.tabs.ready, .now < limit { try await Task.sleep(for: .milliseconds(10)) }
+        try #require(browser.tabs.ready)
+    }
+
     private func middle(_ control: BarControl) -> CGPoint { stage.geometry.rest(control).center }
 
     private func move(_ control: BarControl, to point: CGPoint, velocity: CGSize = .zero) {
@@ -38,6 +45,43 @@ import Testing
     private func slot(_ action: StripItem.Action) throws -> CGPoint {
         let index = try #require(stage.strip?.items.firstIndex { $0.action == action })
         return try #require(stage.stripGeometry).slots[index]
+    }
+
+    /// Tab commands wrap in display order and stay out of other presentations.
+    @Test func menuCommands() async throws {
+        #expect(stage.commandTarget == nil)
+        try await open(["birds.example", "nests.example"])
+        let last = browser.tab
+        try #require(stage.commandTarget === stage)
+        stage.cycleTab(1)
+        #expect(browser.tab !== last)
+        stage.cycleTab(-1)
+        #expect(browser.tab === last)
+        #expect(!browser.tabs.closeShortcutTargetsWindow)
+        stage.sheet = .settings
+        #expect(stage.commandTarget == nil)
+        stage.sheet = nil
+        stage.card = .question
+        #expect(stage.commandTarget == nil)
+        stage.card = nil
+        stage.isGridShown = true
+        #expect(stage.commandTarget == nil)
+        stage.isGridShown = false
+        stage.isClosingAll = true
+        #expect(stage.commandTarget == nil)
+        stage.isClosingAll = false
+        #expect(stage.commandTarget === stage)
+    }
+
+    /// The window shortcut fallback applies only to a final empty Start page.
+    @Test func closeTabOrWindow() async throws {
+        try await open()
+        #expect(browser.tabs.closeShortcutTargetsWindow)
+        let address = try #require(AddressInput.destination("birds.example"))
+        try #require(browser.tabs.visitFromStart(address))
+        #expect(!browser.tabs.closeShortcutTargetsWindow)
+        try #require(browser.addTab())
+        #expect(!browser.tabs.closeShortcutTargetsWindow)
     }
 
     @Test func homeScreenMenu() throws {
@@ -63,9 +107,12 @@ import Testing
         let first = browser.tab
         stage.perform(.privateTab)
         try #require(browser.space.isPrivate)
-        let limit = ContinuousClock.now + .seconds(3)
-        while !browser.tabs.ready, .now < limit { try await Task.sleep(for: .milliseconds(10)) }
+        try await settle()
         try #require(browser.tabs.ready && browser.tab.isBlank)
+        stage.lockPrivate()
+        #expect(stage.commandTarget == nil)
+        stage.unlockPrivate(.confirmed, byHand: false)
+        #expect(stage.commandTarget === stage)
         stage.perform(.bookmarks)
         #expect(stage.sheet == .bookmarks && browser.tab === first && browser.secret != nil)
         stage.perform(.downloads)
@@ -75,6 +122,162 @@ import Testing
         stage.ask(true)
         stage.perform(.privateTab)
         #expect(stage.card == .question && !browser.space.isPrivate)
+    }
+
+    /// All tabs show no more of a private tab than its position, like the overview on the Mac.
+    @Test func `A private card says only where it stands`() async throws {
+        try await open(["birds.example"])
+        #expect(stage.cardTitle(browser.tab) == browser.tab.title)
+        stage.perform(.privateTab)
+        try await settle()
+        for site in ["nests.example", "coast.example"] {
+            let address = try #require(AddressInput.destination(site))
+            try #require(browser.tab.isBlank ? browser.tabs.visitFromStart(address) : browser.addTab(address))
+        }
+        let titles = browser.list.map(stage.cardTitle)
+        #expect(titles.count == 2 && Set(titles).count == 2 && titles.allSatisfy { !$0.contains("example") })
+        #expect(!browser.tabs.allowsPictures)
+        // The mask of the card takes over from the page, so the page isn’t drawn under it.
+        stage.openGrid()
+        let limit = ContinuousClock.now + .seconds(3)
+        while !stage.isPageParked, .now < limit { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(stage.isPageParked && stage.isGridOpen)
+    }
+
+    // MARK: The private lock
+
+    /// Opens private browsing with a half-typed address over it.
+    private func openPrivately() async throws {
+        try await open(["birds.example"])
+        browser.select(try #require(browser.spaces.last).id)
+        try await settle()
+        try #require(browser.space.isPrivate && browser.tabs.ready)
+    }
+
+    @Test func `Locking puts away what was open over private tabs`() async throws {
+        try await openPrivately()
+        stage.open(.search)
+        stage.searchHeight = 200
+        stage.sheet = .settings
+        stage.isClosingAll = true
+        stage.lockPrivate()
+        #expect(stage.privateLocked && stage.card == nil && stage.sheet == nil && stage.searchHeight == 0)
+        #expect(!stage.isClosingAll)
+        browser.leavePrivate()
+        #expect(stage.card == nil && !browser.space.isPrivate && browser.secret != nil)
+        // An ordinary screen keeps its card, because only the private tabs are covered.
+        stage.open(.search)
+        stage.lockPrivate()
+        #expect(stage.card == .search && stage.privateLocked)
+    }
+
+    @Test func `Without a passcode the private tabs wait for a tap by someone who read why`() async throws {
+        try await openPrivately()
+        stage.lockPrivate()
+        stage.unlockPrivate(.noPasscode, byHand: false)
+        #expect(stage.privateLocked && stage.hasNoPasscode)
+        stage.unlockPrivate(.refused, byHand: true)
+        #expect(stage.privateLocked && !stage.hasNoPasscode)
+        // A tap on Unlock explains first. Only a tap on Show opens.
+        stage.unlockPrivate(.noPasscode, byHand: true)
+        #expect(stage.privateLocked && stage.hasNoPasscode)
+        stage.unlockPrivate(.noPasscode, byHand: true)
+        #expect(!stage.privateLocked && !stage.hasNoPasscode)
+        stage.lockPrivate()
+        stage.unlockPrivate(.confirmed, byHand: false)
+        #expect(!stage.privateLocked)
+    }
+
+    // MARK: Links from other apps
+
+    private func web(_ site: String) throws -> IncomingLinks.Destination {
+        .web(try #require(AddressInput.destination(site)))
+    }
+
+    /// Adds a second space with a link rule.
+    private func addStudio() async throws -> SpaceListing {
+        let studio = SpaceListing(SpaceDetails(id: UUID(), name: "Studio", position: 1, tint: .iris))
+        let directory = browser.root.directory, rules = browser.root.linkRules
+        await directory.load()
+        try #require(await directory.save(directory.listings + [studio], removing: nil))
+        await rules.load()
+        await rules.replace([LinkRule(id: "studio.example", target: .space(studio.id))])
+        try #require(rules.ready && !rules.failed)
+        return studio
+    }
+
+    @Test func `A link opens in the space of its rule and nowhere else`() async throws {
+        try await open(["birds.example"])
+        let first = browser.space.id, studio = try await addStudio()
+        #expect(await stage.place(try web("nests.example")) == .here)
+        #expect(await stage.place(try web("studio.example")) == .later)
+        #expect(browser.space.id == studio.id)
+        try await settle()
+        #expect(await stage.place(try web("studio.example")) == .here)
+        browser.select(first)
+        // The rule still names a space that is gone.
+        await browser.release(studio.id)
+        let directory = browser.root.directory, count = browser.tabs.session.tabs.count
+        let rules = [LinkRule(id: "studio.example", target: .space(UUID()))]
+        try #require(await directory.save(directory.listings.filter { $0.id != studio.id }, removing: studio.id))
+        await browser.root.linkRules.replace(rules)
+        #expect(await stage.place(try web("studio.example")) == .refused)
+        #expect(browser.space.id == first && browser.tabs.session.tabs.count == count)
+    }
+
+    @Test func `A link leaves private browsing for the space it covered`() async throws {
+        try await open()
+        let studio = try await addStudio()
+        browser.select(studio.id)
+        try await settle()
+        browser.select(try #require(browser.spaces.last).id)
+        try await settle()
+        try #require(browser.space.isPrivate && browser.ordinarySpace.id == studio.id)
+        #expect(await stage.place(try web("nests.example")) == .later)
+        #expect(browser.space.id == studio.id && browser.secret != nil)
+    }
+
+    @Test func `A link that would end a call asks first`() async throws {
+        try await open(["birds.example"])
+        let studio = try await addStudio()
+        let page = try #require(browser.tab.page)
+        let device = try #require(
+            DeviceRequest(
+                location: page.location, origin: "birds.example", frame: "birds.example", embedded: false,
+                resource: .camera))
+        try #require(page.beginCall(device))
+        #expect(await stage.place(try web("studio.example")) == .call(TouchSpace(studio)))
+        #expect(page.hasCall && !browser.space.isPrivate && browser.space.id != studio.id)
+        // A link without a rule stays in this space, so the call can go on.
+        #expect(await stage.place(try web("nests.example")) == .here)
+        #expect(await stage.place(try web("studio.example"), endingCalls: true) == .later)
+        #expect(!page.hasCall && browser.space.id == studio.id)
+    }
+
+    @Test func `A question holds links and Home Screen choices`() async throws {
+        try await open(["birds.example"])
+        #expect(!stage.holdsLinks && stage.acceptsHomeAction)
+        stage.isClosingAll = true
+        #expect(stage.holdsLinks && !stage.acceptsHomeAction)
+        #expect(await stage.place(try web("nests.example")) == .later)
+        stage.isClosingAll = false
+        stage.ask(true)
+        #expect(stage.holdsLinks && !stage.acceptsHomeAction)
+        stage.ask(false)
+        let links = IncomingLinks()
+        stage.sheet = .settings
+        stage.open(try web("nests.example"), from: links)
+        #expect(stage.sheet == nil && !links.rejected && browser.list.count == 2)
+    }
+
+    @Test func `Closing all tabs counts only for the tabs it asked about`() async throws {
+        try await open(["birds.example", "nests.example"])
+        let first = browser.tabs, studio = try await addStudio()
+        stage.isClosingAll = true
+        browser.select(studio.id)
+        #expect(!stage.isClosingAll)
+        stage.closeAll(of: first)
+        #expect(first.session.tabs.count == 2)
     }
 
     // MARK: Pages from the app’s own screens
@@ -95,7 +298,9 @@ import Testing
     @Test func `A full space leaves a page from Settings to the system`() async throws {
         try await open(["birds.example"])
         let address = try #require(WebsitePage.support.address())
-        while browser.tabs.session.tabs.count < 1000 { try #require(browser.tabs.openTab(address, selecting: false)) }
+        while browser.tabs.session.tabs.count < 1000 {
+            _ = try #require(browser.tabs.openTab(address, selecting: false))
+        }
         #expect(!stage.canVisit)
     }
 
@@ -190,6 +395,33 @@ import Testing
 
     // MARK: The way back in
 
+    @Test func `More opens without a second drop over the card`() async throws {
+        try await open(["birds.example"])
+        stage.reduceMotion = false
+        stage.openStrip(.main, sticky: true)
+        try await outOfItsButton()
+        let index = try #require(stage.strip?.items.firstIndex { $0.action == .more })
+        stage.setHover(index)
+        stage.fire(index)
+        #expect(stage.card == .more)
+        #expect(stage.flying == nil)
+        #expect(!stage.isStripOpen && stage.hover == nil)
+    }
+
+    @Test func `A space flies back with its own mark and color`() async throws {
+        try await open()
+        let space = browser.space
+        browser.select(try #require(browser.spaces.first { $0.isPrivate }).id)
+        stage.reduceMotion = false
+        stage.openStrip(.spaces, sticky: true)
+        try await outOfItsButton()
+        let index = try #require(stage.strip?.items.firstIndex { $0.action == .space(space.id) })
+        stage.fire(index)
+        let flight = try #require(stage.flying)
+        #expect(flight.letter == space.letter)
+        #expect(flight.color == space.color)
+    }
+
     /// The bar takes the color of the next space at once.
     ///
     /// The strip keeps its own. Without that its glass flashed on the way home.
@@ -258,7 +490,7 @@ import Testing
         #expect(stage.isClosingAll && browser.list.count == 2)
         stage.isClosingAll = false
         #expect(browser.list.count == 2)
-        stage.closeAll()
+        stage.closeAll(of: browser.tabs)
         #expect(browser.list.count == 1 && browser.tab.isBlank)
     }
 
@@ -400,6 +632,77 @@ import Testing
             #expect(browser.list.count == 2)
             stage.isGridShown = false
         }
+    }
+
+    // MARK: Pinned sites on pages
+
+    /// Three sites on a shelf with room for two, so the last one is on a second page.
+    private func openShelf() async throws -> [ShelfPin] {
+        try await open(["birds.example", "nests.example", "eggs.example"])
+        for tab in browser.list { browser.tabs.togglePin(tab.id) }
+        stage.shelf.place = TouchShelf.Place(
+            frame: CGRect(x: 100, y: 300, width: 168, height: 98), metrics: .touch, rows: 1)
+        let pins = stage.pins
+        try #require(pins.count == 3 && stage.restLayout.pages == 2)
+        return pins
+    }
+
+    private func finger(from start: CGPoint, to point: CGPoint, velocity: CGSize = .zero) -> Finger {
+        Finger(start: start, location: point, velocity: velocity)
+    }
+
+    @Test func `A quick push turns the page and a slow slide chooses a site`() async throws {
+        let pins = try await openShelf(), rest = stage.restLayout, front = browser.tab
+        let first = try #require(rest.center(of: pins[0].id)), second = try #require(rest.center(of: pins[1].id))
+        // Fast to the left: the next page, and nothing opens.
+        stage.shelfMoved(finger(from: second, to: second))
+        stage.shelfMoved(finger(from: second, to: first))
+        stage.shelfUp(finger(from: second, to: first, velocity: CGSize(width: -1200, height: 40)))
+        #expect(stage.restLayout.page == 1 && stage.restLayout.pins == [pins[2].id])
+        #expect(browser.tab === front && stage.shelf.held == nil)
+        // A finger that rests for a moment at the end of a quick push still pushed.
+        #expect(Finger(start: second, location: first, velocity: .zero, held: 0.1).push < -Feel.shelfPush)
+        #expect(abs(Finger(start: second, location: first, velocity: .zero, held: 0.8).push) < Feel.shelfPush)
+        // There is no third page. Fast to the right goes back.
+        #expect(!stage.turnShelf(by: 1))
+        let third = try #require(stage.restLayout.center(of: pins[2].id))
+        let right = CGPoint(x: third.x + 60, y: third.y)
+        stage.shelfMoved(finger(from: third, to: third))
+        stage.shelfMoved(finger(from: third, to: right))
+        stage.shelfUp(finger(from: third, to: right, velocity: CGSize(width: 1200, height: 0)))
+        #expect(stage.restLayout.page == 0)
+        // The same way without the speed opens the site under the finger.
+        stage.shelfMoved(finger(from: second, to: second))
+        stage.shelfMoved(finger(from: second, to: first))
+        #expect(stage.shelf.held?.pin == pins[0].id)
+        stage.shelfUp(finger(from: second, to: first, velocity: CGSize(width: -90, height: 0)))
+        #expect(browser.tab.id == pins[0].id && stage.restLayout.page == 0)
+    }
+
+    @Test func `A moved site rests at the side to reach the next page`() async throws {
+        let pins = try await openShelf(), rest = stage.restLayout
+        let start = try #require(rest.center(of: pins[0].id)), side = CGPoint(x: rest.plate.maxX - 4, y: start.y)
+        stage.shelfMoved(finger(from: start, to: start))
+        stage.shelf.held?.isEditing = true
+        stage.shelfMoved(finger(from: start, to: side))
+        try #require(stage.shelf.held?.mode == .moving && stage.restLayout.page == 0)
+        let limit = ContinuousClock.now + .seconds(5)
+        while stage.restLayout.page == 0, .now < limit { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(stage.restLayout.page == 1 && stage.shelf.held?.slot == 2)
+        stage.shelfUp(finger(from: start, to: side))
+        #expect(stage.pins.map(\.id) == [pins[1].id, pins[2].id, pins[0].id])
+        #expect(stage.shelf.turning == nil)
+    }
+
+    /// VoiceOver once offered an editor whose Save did nothing.
+    @Test func `A pin that can’t be saved offers no editor`() async throws {
+        let pins = try await openShelf()
+        #expect(!pins.contains { !$0.editable })
+        stage.editPin(pins[0])
+        #expect(stage.card == .pin(pins[0].id))
+        stage.closeCard()
+        stage.editPin(ShelfPin(id: pins[0].id, title: nil, site: "birds.example", image: nil, open: true))
+        #expect(stage.card == nil)
     }
 
     // MARK: Two pages

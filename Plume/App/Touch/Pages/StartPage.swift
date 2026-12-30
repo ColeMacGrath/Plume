@@ -34,13 +34,13 @@ struct StartPage: View {
             if height > 176 {
                 SpaceMark(space: space)
                     .imageScale(.large)
-                    .foregroundStyle(space.isPrivate ? Color.primary : space.color)
+                    .spaceInk(space.isPrivate ? .primary : space.color)
                     .frame(width: 76, height: 76)
                     .background(space.color.opacity(0.14), in: .circle)
             }
             if height > 48 { Text(space.name).font(.largeTitle.bold()).lineLimit(1).minimumScaleFactor(0.6) }
             if height > 92 {
-                StartDate().foregroundStyle(.secondary)
+                StartDate().muted()
                     .lineLimit(1).minimumScaleFactor(0.7)
             }
         }
@@ -66,27 +66,28 @@ nonisolated struct StartPlaces: Equatable {
         let top = max(window.insets.top, 12) + 8
         // A half of a split that doesn't reach the bottom has no bar to stay clear of.
         let bottom = size.height - (window.hasBar ? max(window.insets.bottom, 10) + 52 + 22 : 14)
-        func lines(_ width: CGFloat, _ height: CGFloat) -> Int {
-            let most = max(1, Int(height / metrics.row))
-            return min(most, TouchShelfLayout.lines(count: count, width: width, metrics: metrics))
+        func lines(_ width: CGFloat, _ height: CGFloat) -> (rows: Int, height: CGFloat) {
+            let fit = TouchShelfLayout.rows(count: count, in: CGSize(width: width, height: height), metrics: metrics)
+            return (fit.rows, CGFloat(fit.rows) * metrics.row + fit.dots)
         }
         if let fold = window.fold, fold.height > fold.width {
-            rows = lines(right - fold.maxX - 14, bottom - top)
+            let (rows, height) = lines(right - fold.maxX - 14, bottom - top)
+            self.rows = rows
             header = CGRect(x: left, y: top, width: fold.minX - 14 - left, height: bottom - top)
-            let height = CGFloat(rows) * metrics.row
             shelf = CGRect(
                 x: fold.maxX + 14, y: (top + bottom - height) / 2, width: right - fold.maxX - 14, height: height)
             return
         }
         if let fold = window.fold {
-            rows = lines(right - left, bottom - fold.maxY - 14)
+            let (rows, height) = lines(right - left, bottom - fold.maxY - 14)
+            self.rows = rows
             header = CGRect(x: left, y: top, width: right - left, height: fold.minY - 14 - top)
-            let height = CGFloat(rows) * metrics.row
             shelf = CGRect(x: left, y: (fold.maxY + bottom - height) / 2, width: right - left, height: height)
             return
         }
-        rows = lines(right - left, bottom - top)
-        let height = CGFloat(rows) * metrics.row, room = bottom - top - height
+        let (rows, height) = lines(right - left, bottom - top)
+        self.rows = rows
+        let room = bottom - top - height
         if size.width < 560 {
             header = CGRect(x: left, y: top, width: right - left, height: max(0, room - 12))
             shelf = CGRect(x: left, y: bottom - height, width: right - left, height: height)
@@ -99,3 +100,17 @@ nonisolated struct StartPlaces: Equatable {
         }
     }
 }
+
+#if DEBUG
+    #Preview("Two pins") {
+        TouchPreview(sites: [], pins: 2) { StartPage(stage: $0, tab: $0.browser.tab, window: $0.window) }
+    }
+    #Preview("Pages of pins") {
+        TouchPreview(sites: [], pins: 60) { StartPage(stage: $0, tab: $0.browser.tab, window: $0.window) }
+    }
+    #Preview("Private") {
+        TouchPreview(sites: [], isPrivate: true) {
+            StartPage(stage: $0, tab: $0.browser.tab, window: $0.window)
+        }
+    }
+#endif

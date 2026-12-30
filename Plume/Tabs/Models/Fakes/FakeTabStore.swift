@@ -47,6 +47,14 @@
             return try data[window].map(SavedTabs.restore)
         }
 
+        func windows() throws -> [UUID] {
+            if failedReads > 0 {
+                failedReads -= 1
+                throw SavedTabs.Failure.invalid
+            }
+            return Array(data.keys)
+        }
+
         func save(_ session: TabSession, for window: UUID) async throws {
             try await beforeSave?()
             if !session.tabs.isEmpty, failedWrites > 0 {

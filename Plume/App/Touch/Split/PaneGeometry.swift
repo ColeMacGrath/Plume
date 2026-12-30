@@ -31,6 +31,10 @@ nonisolated struct PaneGeometry: Equatable {
     let first: CGRect
     /// The right or lower page.
     let second: CGRect
+    /// The parts that a person can give the first page.
+    ///
+    /// Nil where a fold decides, or where both have only the least room.
+    let range: ClosedRange<CGFloat>?
     private let size: CGSize
 
     /// Divides a window, at the fold if there is one.
@@ -44,6 +48,7 @@ nonisolated struct PaneGeometry: Equatable {
         self.size = size
         // A partly folded iPhone Duo always splits at its fold.
         if let fold {
+            range = nil
             isStacked = fold.width > fold.height
             let extra = max(0, gap - min(fold.width, fold.height)) / 2,
                 start = (isStacked ? fold.minY : fold.minX) - extra, end = (isStacked ? fold.maxY : fold.maxX) + extra
@@ -62,6 +67,7 @@ nonisolated struct PaneGeometry: Equatable {
         let length = (isStacked ? size.height : size.width) - gap,
             least = min(0.5, max(Self.least, Self.narrowest / length)),
             part = length * min(max(share, least), 1 - least)
+        range = least < 0.5 ? least...(1 - least) : nil
         if isStacked {
             first = CGRect(x: 0, y: 0, width: size.width, height: part)
             second = CGRect(x: 0, y: part + gap, width: size.width, height: length - part)
@@ -80,6 +86,7 @@ nonisolated struct PaneGeometry: Equatable {
     init(size: CGSize, isStacked: Bool, gap: CGFloat) {
         self.size = size
         self.isStacked = isStacked
+        range = nil
         let part = max(0, (isStacked ? size.height : size.width) - gap) / 2
         let half = isStacked ? CGSize(width: size.width, height: part) : CGSize(width: part, height: size.height)
         first = CGRect(origin: .zero, size: half)
@@ -88,6 +95,12 @@ nonisolated struct PaneGeometry: Equatable {
 
     /// The place of one half.
     subscript(side: PaneSide) -> CGRect { side == .first ? first : second }
+
+    /// The part that the first page really has, which can differ from the one asked for.
+    var share: CGFloat {
+        let first = isStacked ? first.height : first.width, second = isStacked ? second.height : second.width
+        return first + second > 0 ? first / (first + second) : 0.5
+    }
 
     /// The line between both pages.
     var divider: CGRect {

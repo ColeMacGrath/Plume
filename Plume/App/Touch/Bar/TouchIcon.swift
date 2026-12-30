@@ -21,3 +21,9 @@ struct TouchIcon: View {
         }
     }
 }
+
+#if DEBUG
+    #Preview {
+        TouchPreview { TouchIcon(tab: $0.browser.tab, side: 40) }
+    }
+#endif

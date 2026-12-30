@@ -25,7 +25,7 @@ struct SpaceEditor: View {
     var body: some View {
         Form {
             TextField("Space name", text: $name).focused($isFocused).submitLabel(.done).onSubmit(finish)
-            Section("Color") {
+            Section {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 52))], spacing: 12) {
                     ForEach(SpaceTint.allCases, id: \.self) { item in
                         Button {
@@ -43,6 +43,8 @@ struct SpaceEditor: View {
                     }
                 }
                 .padding(.vertical, 6)
+            } header: {
+                Text("Color").muted()
             }
             if hasFailed {
                 Label("Couldn’t save. Use a unique name, and try again.", systemImage: "exclamationmark.triangle")
@@ -66,3 +68,9 @@ struct SpaceEditor: View {
         Task { if await save(next) { dismiss() } else { hasFailed = true } }
     }
 }
+
+#if DEBUG
+    #Preview {
+        NavigationStack { SpaceEditor(space: nil) { _ in false } }
+    }
+#endif

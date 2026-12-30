@@ -18,7 +18,7 @@ extension Stage {
     var label: Label {
         if isSlideArmed, slidesToNewTab { return Label(symbol: "plus", text: String(localized: "New tab")) }
         let tab = isSlideArmed ? slideTarget ?? browser.tab : browser.tab
-        if let toast { return Label(symbol: toastSheet == .downloads ? "arrow.down" : "checkmark", text: toast) }
+        if let toast { return Label(symbol: "checkmark", text: toast) }
         if browser.closed != nil { return Label(symbol: "arrow.uturn.backward", text: String(localized: "Undo close")) }
         if isPullArmed { return Label(symbol: pullChoice.symbol, text: pullChoice.title) }
         if tab.isBlank { return Label(symbol: "magnifyingglass", text: String(localized: "Search")) }
@@ -71,7 +71,7 @@ extension Stage {
             away = geometry.away(control)
         if isPill {
             let pill = geometry.pill(width: labelWidth * 0.87 + 34)
-            return control == .main ? pill : DropFrame(pill.center.x, pill.center.y, 0, 0)
+            return control == .main ? pill : DropFrame(pill.center.x, pill.center.y, 16, 16)
         }
         if let card {
             return control == .main
@@ -80,7 +80,7 @@ extension Stage {
         if isGridShown, control == .back || control == .forward {
             // Out of use, they wait behind the middle button, wherever that is.
             let middle = isPlus ? plusCenter(geometry) : main.center
-            return DropFrame(middle.x, middle.y, 0, 0)
+            return DropFrame(middle.x, middle.y, 20, 20)
         }
         var frame = rest
         if control == .main, isPlus {
@@ -186,11 +186,8 @@ extension Stage {
 
     /// Shows a short message in the main button.
     ///
-    /// - Parameters:
-    ///   - text: A few localized words.
-    ///   - sheet: What a tap on the message opens, if anything.
-    func say(_ text: String, opening sheet: StageSheet? = nil) {
-        toastSheet = sheet
+    /// - Parameter text: A few localized words.
+    func say(_ text: String) {
         animate(Feel.drop) {
             toast = text; isBarHidden = false
         }

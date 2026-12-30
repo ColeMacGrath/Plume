@@ -30,6 +30,18 @@ import Observation
         }
     #endif
 
+    /// Whether there are saved rules that this installation can’t open.
+    var isUnreadable: Bool { failed && !ready && !busy }
+
+    /// Removes the unreadable rules after the person agreed to it, and starts with an empty list.
+    ///
+    /// - Parameter environments: The sync histories to forget with them.
+    func startOver(environments: [SyncEnvironment] = [.development, .production]) async {
+        guard isUnreadable else { return }
+        do { try await storage?.discardLinks(environments: environments) } catch { return }
+        await load()
+    }
+
     /// Loads once for concurrent windows, rejecting corrupt and duplicate destinations.
     func load() async {
         if ready { return }
@@ -86,10 +98,13 @@ import Observation
     /// Removes the rules that open links in a deleted space.
     ///
     /// - Parameter space: The space that is gone.
-    func forget(space: UUID) async {
+    /// - Returns: False when the rules can’t be read or saved, so some may be left.
+    func forget(space: UUID) async -> Bool {
         await load()
+        guard ready else { return false }
         let kept = rows.filter { $0.target != .space(space) }
         if kept.count < rows.count { await replace(kept) }
+        return !rows.contains { $0.target == .space(space) }
     }
 
     /// Resolves a checked authority with no suffix or substring matching.

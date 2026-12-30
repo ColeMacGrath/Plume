@@ -17,7 +17,8 @@ struct ChromeKeys: View {
                     VStack(alignment: .leading) {
                         // The control beside it already says this name.
                         title(command).accessibilityHidden(true)
-                        if refused == command.id {
+                        // Keys can also become taken later, by a menu or an extension that is on again.
+                        if refused == command.id || (keys[command.id] == nil && wants(command)) {
                             Text("Plume or another extension already uses these keys.")
                                 .font(.callout).foregroundStyle(theme.muted)
                         }
@@ -31,6 +32,10 @@ struct ChromeKeys: View {
             Text("They work while a Chromium page is in front.").font(.callout).foregroundStyle(theme.muted)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func wants(_ command: ChromeExtension.Command) -> Bool {
+        item.choice.shortcuts[command.id].map { !$0.isEmpty } ?? (command.keys != nil)
     }
 
     private func title(_ command: ChromeExtension.Command) -> Text {

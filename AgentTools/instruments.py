@@ -9,7 +9,7 @@ import time
 import uuid
 import xml.etree.ElementTree as XML
 
-from project import build, git, identity, read, require, run, save, snapshot
+from project import alone, build, git, identity, read, require, run, save, snapshot
 
 FIXTURES = ("native", "start", "sidebar", "article", "video", "sync")
 TEMPLATES = ("Time Profiler", "App Launch", "Animation Hitches", "SwiftUI", "Allocations", "Leaks")
@@ -52,6 +52,21 @@ def record(command, template, seconds, path, log):
             child.wait()
 
 
+def readable(trace, template, seconds):
+    """Check that a recording still holds what its summary says, and return its length and table of contents."""
+    require((trace / "run.trace").is_dir() and any((trace / "run.trace").iterdir()) and (trace / "toc.xml").is_file(),
+            f"Retained evidence unavailable: the recording in {trace.name} is gone or empty. Repeat the profile.")
+    try:
+        root = XML.parse(trace / "toc.xml")
+        duration = float(root.findtext(".//duration", "0"))
+    except (XML.ParseError, ValueError):
+        raise ValueError(f"Retained evidence unavailable: the contents of {trace.name} can't be read.") from None
+    require(root.find(".//target/process[@name='Plume Debug']") is not None, "Unexpected profile target.")
+    require(root.findtext(".//template-name") == template and root.find(".//table") is not None
+            and duration >= seconds * 0.8, "Recording missing, short or empty. Inspect the trace.")
+    return duration
+
+
 def profile(folder, side, fixture, template, seconds):
     require(3 <= seconds <= 120, "Use a recording of 3 to 120 seconds.")
     stamp = identity()
@@ -73,16 +88,13 @@ def profile(folder, side, fixture, template, seconds):
         binary = app / "MacOS/Plume Debug"
         path = trace / "run.trace"
         print(f"Recording {template}, {fixture}, {seconds}s. Use only offline fixtures.", flush=True)
-        record([str(binary), "-ApplePersistenceIgnoreState", "YES", "-uitest-" + fixture, "YES"],
-               template, seconds, path, trace / "record.log")
+        with alone("maintenance.debug"):
+            record([str(binary), "-ApplePersistenceIgnoreState", "YES", "-uitest-" + fixture, "YES"],
+                   template, seconds, path, trace / "record.log")
         export = ["xcrun", "xctrace", "export", "--input", str(path)]
         toc = trace / "toc.xml"
         run(export + ["--toc", "--output", str(toc)], trace / "export.log")
-        root = XML.parse(toc)
-        duration = float(root.findtext(".//duration", "0"))
-        require(root.find(".//target/process[@name='Plume Debug']") is not None, "Unexpected profile target.")
-        require(root.findtext(".//template-name") == template and root.find(".//table") is not None
-                and duration >= seconds * 0.8, "Recording missing, short or empty. Inspect the trace.")
+        duration = readable(trace, template, seconds)
         result = dict(recipe=recipe, tree=revision,
                       trace=trace.name, duration=duration, executableBytes=binary.stat().st_size)
         if template == "Time Profiler":

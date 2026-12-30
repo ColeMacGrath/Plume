@@ -10,3 +10,9 @@ struct NameLines: ViewModifier {
             .minimumScaleFactor(size.isAccessibilitySize ? 0.6 : 1)
     }
 }
+
+#if DEBUG
+    #Preview {
+        Text(verbatim: "A name that is much longer than the width of one line").modifier(NameLines()).frame(width: 160)
+    }
+#endif

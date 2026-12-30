@@ -46,7 +46,7 @@ nonisolated struct DownloadReceipt: Codable, Identifiable, Transferable, Sendabl
     /// Whether the content started like a program, absent in receipts of earlier versions.
     private let program: Bool?
     /// Whether opening the file can run or install something.
-    var runsCode: Bool { program == true || DownloadFiles.runsCode(name) }
+    var runsCode: Bool { program == true || DownloadPolicy.runsCode(name) }
     private let revision: DownloadIdentity?
 
     /// Reconstructs a receipt from a target under the current download root.
@@ -95,12 +95,12 @@ nonisolated struct DownloadReceipt: Codable, Identifiable, Transferable, Sendabl
 
     /// A validated location, absent for a malformed receipt.
     var destination: URL? {
-        guard DownloadFiles.valid(name),
+        guard DownloadPolicy.valid(name),
             site.utf8.count <= 260, let server = URL(string: "https://" + site, encodingInvalidCharacters: false),
             WebAddress(server)?.authority == site
         else { return nil }
         guard let folder else {
-            return DownloadFiles.directory.appending(path: id.uuidString, directoryHint: .isDirectory)
+            return DownloadPolicy.directory.appending(path: id.uuidString, directoryHint: .isDirectory)
                 .appending(path: name, directoryHint: .notDirectory)
         }
         #if os(iOS)
@@ -128,7 +128,7 @@ nonisolated struct DownloadReceipt: Codable, Identifiable, Transferable, Sendabl
     /// - Throws: A read error for a missing or substituted target.
     @concurrent func verified() async throws -> URL {
         guard let file = destination else { throw CocoaError(.fileReadInvalidFileName) }
-        let folders = (folder == nil ? [DownloadFiles.directory] : []) + [file.deletingLastPathComponent()]
+        let folders = (folder == nil ? [DownloadPolicy.directory] : []) + [file.deletingLastPathComponent()]
         for folder in folders {
             let values = try folder.resourceValues(forKeys: [.isSymbolicLinkKey, .isDirectoryKey])
             guard values.isDirectory == true, values.isSymbolicLink == false else {

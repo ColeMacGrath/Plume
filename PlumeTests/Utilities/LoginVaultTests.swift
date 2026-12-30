@@ -87,6 +87,56 @@ import Testing
         func verify(_ reason: String) async -> Bool { true }
     }
 
+    /// Keys that wait for the person until the test answers for them.
+    private actor PatientKeys: LoginKeys {
+        private let honest = FakeLoginKeys()
+        private var asking: CheckedContinuation<Void, Never>?
+        private var waiting: CheckedContinuation<Void, Never>?
+
+        nonisolated func create() throws -> (handle: Data, publicKey: Data) { try FakeLoginKeys().create() }
+        nonisolated func publicKey(of handle: Data) throws -> Data { try FakeLoginKeys().publicKey(of: handle) }
+        func verify(_ reason: String) async -> Bool { true }
+        func open(_ encapsulated: Data, handle: Data, reason: String) async throws -> SymmetricKey {
+            await withCheckedContinuation {
+                asking = $0
+                waiting?.resume()
+                waiting = nil
+            }
+            return try await honest.open(encapsulated, handle: handle, reason: reason)
+        }
+
+        func asked() async { if asking == nil { await withCheckedContinuation { waiting = $0 } } }
+
+        func confirm() {
+            asking?.resume()
+            asking = nil
+        }
+    }
+
+    /// Touch ID can take a while.
+    ///
+    /// A login that was replaced or removed meanwhile stays closed.
+    @Test func `A login that changed while the system asked is never opened`() async throws {
+        let keys = PatientKeys()
+        let vault = LoginVault(file: LoginFile(space: space, directory: nil, cipher: nil, keys: keys))
+        #expect(await vault.save("marsh wren", name: "robin", site: "birds.example"))
+        let robin = try #require(vault.logins.first)
+        async let replaced = vault.password(for: robin)
+        await keys.asked()
+        #expect(await vault.save("night heron", name: "robin", site: "birds.example"))
+        await keys.confirm()
+        #expect(await replaced == nil)
+        async let current = vault.password(for: robin)
+        await keys.asked()
+        await keys.confirm()
+        #expect(await current == "night heron")
+        async let removed = vault.password(for: robin)
+        await keys.asked()
+        await vault.remove(robin)
+        await keys.confirm()
+        #expect(await removed == nil && vault.logins.isEmpty)
+    }
+
     /// Nothing may be sealed for a key that Plume didn't create.
     @Test func refusesSubstitutedKey() async throws {
         defer { try? FileManager.default.removeItem(at: folder) }
@@ -131,6 +181,26 @@ import Testing
         #expect(try Data(contentsOf: path) == bytes)
         #expect(await vault.erase())
         #expect(vault.ready && !vault.failed && !FileManager.default.fileExists(atPath: path.path))
+    }
+
+    /// A folder that can’t be opened says nothing about the logins inside.
+    @Test func `A folder without access is not an empty one`() async throws {
+        #expect(await LoginVault(file: file()).save("marsh wren", name: "robin", site: "birds.example"))
+        let manager = FileManager.default
+        try manager.setAttributes([.posixPermissions: 0], ofItemAtPath: folder.path)
+        defer {
+            try? manager.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder.path)
+            try? manager.removeItem(at: folder)
+        }
+        let vault = LoginVault(file: file())
+        await vault.prepare()
+        #expect(vault.failed && !vault.ready)
+        #expect(await !vault.save("night heron", name: "wren", site: "birds.example"))
+        #expect(await !vault.erase())
+        try manager.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder.path)
+        #expect(try await file().contents().logins.map(\.name) == ["robin"])
+        #expect(await vault.erase())
+        #expect(!manager.fileExists(atPath: path.path))
     }
 
     @Test func remembersChoices() async {

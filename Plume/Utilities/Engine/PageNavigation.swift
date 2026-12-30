@@ -327,12 +327,28 @@ nonisolated enum PageLocation: Equatable, Sendable {
     @ObservationIgnored weak var downloads: (any TransferReceiver)?
 
     @ObservationIgnored private var downloadQuestion: UUID?
+    /// When this tab saved files of trusted sites without a question, since the last one.
+    ///
+    /// Loading the page again doesn’t clear it, or a site could go on without end.
+    @ObservationIgnored private var unasked: [ContinuousClock.Instant] = []
+    /// A tab that saves this many files by itself within the time below has to ask again.
+    private static let unaskedLimit = 10
+    private static let unaskedTime = Duration.seconds(600)
+    /// The clock for that limit, which tests replace.
+    @ObservationIgnored var now: () -> ContinuousClock.Instant = { .now }
 
     /// Asks before accepting a generated file without a browser-confirmed click.
     ///
+    /// A site that the person trusts saves ordinary files without a question. Apps, installers, scripts and files of an
+    /// unknown kind always ask, and that answer is never remembered.
+    ///
+    /// - Parameters:
+    ///   - name: The file name the site suggests.
+    ///   - mime: The type the site claims.
     /// - Returns: True only for this presentation on the same verified document and space.
-    func confirmGeneratedDownload() async -> Bool {
+    func confirmGeneratedDownload(name: String? = nil, mime: String? = nil) async -> Bool {
         guard let site = secureSite, let owner = downloads else { return false }
+        let trust = DownloadPolicy.needsQuestion(name, mime: mime) ? nil : scripts?.downloads
         let document = searchIdentity
         func eligible() -> Bool {
             !Task.isCancelled && canAnswerDevice && !awaitingSiteCommit && !failed
@@ -341,22 +357,38 @@ nonisolated enum PageLocation: Equatable, Sendable {
                 && !showingScripts && !showingAlerts
         }
         guard eligible() else { return false }
+        if let trust {
+            await trust.prepare()
+            guard eligible() else { return false }
+            let time = now()
+            unasked.removeAll { time - $0 >= Self.unaskedTime }
+            if trust.allows(site), unasked.count < Self.unaskedLimit {
+                unasked.append(time)
+                return true
+            }
+        }
+        let remembers = trust.map { $0.ready && ($0.allows(site) || !$0.full) } ?? false
         let request = UUID()
         downloadQuestion = request
         defer { if downloadQuestion == request { downloadQuestion = nil } }
-        let accepted: Bool = await withTaskCancellationHandler {
+        let answer: String? = await withTaskCancellationHandler {
             await withCheckedContinuation { reply in
-                panels.ask(site: site, kind: .generatedDownload, message: "") { reply.resume(returning: $0 != nil) }
+                panels.ask(site: site, kind: .generatedDownload(remembers: remembers), message: "") {
+                    reply.resume(returning: $0)
+                }
             }
         } onCancel: { [weak self] in
             Task { @MainActor in
                 guard let self, self.downloadQuestion == request,
-                    let question = self.panels.question, question.kind == .generatedDownload
+                    let question = self.panels.question, case .generatedDownload = question.kind
                 else { return }
                 self.panels.finish(question, value: nil)
             }
         }
-        return accepted && eligible()
+        guard let answer, eligible() else { return false }
+        unasked = []
+        if remembers, answer == PageQuestion.always { trust?.set(site, allow: true) }
+        return true
     }
 
     #if os(macOS)
@@ -756,6 +788,7 @@ nonisolated enum PageLocation: Equatable, Sendable {
     var location = PageLocation.empty {
         didSet {
             if oldValue != location {
+                if case .web = oldValue, case .web = location { isReopened = false }
                 if hasCall, case .web(let oldAddress, true) = oldValue,
                     secureSite != DeviceRequest.authority(oldAddress)
                 {
@@ -897,8 +930,15 @@ nonisolated enum PageLocation: Equatable, Sendable {
             httpOffer = nil
             missingSite = nil
             missingHTTPS = false
+            stop = nil
         }
     }
+    /// What is known about the page behind ``PageFailure/terminated``.
+    ///
+    /// Every new failure clears it.
+    var stop: PageStop?
+    /// Whether the person opened this page again after it stopped, until they go somewhere else.
+    @ObservationIgnored var isReopened = false
     /// The start page of the website behind ``PageFailure/notFound``.
     ///
     /// Every new failure clears it.

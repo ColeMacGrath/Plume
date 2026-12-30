@@ -10,16 +10,20 @@ struct UpdatePanel: View {
     let status: BrowserUpdates.Status
     /// A previous handoff whose target build did not start.
     let unfinished: Int?
+    /// Whether the feed is too old to show that nothing newer exists.
+    var outdated = false
+    /// Whether the running copy has a serious security problem that a later release corrects.
+    var critical = false
     /// Starts a fresh check under the same network policy.
     let check: () -> Void
 
     private var title: LocalizedStringResource {
         switch status {
         case .checking: "Checking for updates…"
-        case .current: "Plume is up to date"
+        case .current: outdated ? "No newer version confirmed" : "Plume is up to date"
         case .downloading: "Downloading update"
         case .verifying: "Verifying update…"
-        case .ready: "Update ready to install"
+        case .ready: critical ? "Security update ready" : "Update ready to install"
         case .failed(.local): "Updates unavailable in this build"
         case .failed(.location): "Move Plume to Applications"
         case .failed(.policy): "Updates paused"
@@ -31,8 +35,8 @@ struct UpdatePanel: View {
 
     private var symbol: String {
         switch status {
-        case .current: "checkmark.circle.fill"
-        case .ready: "checkmark.seal.fill"
+        case .current: outdated ? "clock.badge.exclamationmark" : "checkmark.circle.fill"
+        case .ready: critical ? "exclamationmark.shield.fill" : "checkmark.seal.fill"
         case .downloading: "arrow.down.circle"
         case .failed(.network): "wifi.exclamationmark"
         case .failed(.local), .failed(.location): "info.circle"
@@ -55,6 +59,10 @@ struct UpdatePanel: View {
                 Text(
                     "Build \(String(unfinished)) didn’t install last time. Make sure you can replace Plume in Applications."
                 )
+            }
+            if critical, status != .current {
+                Text("The version you’re using has a serious security problem that this update fixes.")
+                    .accessibilityIdentifier("about-critical")
             }
             switch status {
             case .checking: EmptyView()
@@ -116,14 +124,24 @@ extension UpdateManifest {
     }
 }
 
-#Preview("Current") {
-    UpdatePanel(status: .current, unfinished: nil) {}.frame(width: Theme.question)
-}
+#if DEBUG
+    #Preview("Current") {
+        UpdatePanel(status: .current, unfinished: nil) {}.frame(width: Theme.question)
+    }
 
-#Preview("Offline") {
-    UpdatePanel(status: .failed(.network), unfinished: 123456789) {}.frame(width: Theme.question)
-}
+    #Preview("Old feed") {
+        UpdatePanel(status: .current, unfinished: nil, outdated: true) {}.frame(width: Theme.question)
+    }
 
-#Preview("Checking") {
-    UpdatePanel(status: .checking, unfinished: nil) {}.frame(width: Theme.question)
-}
+    #Preview("Security problem, offline") {
+        UpdatePanel(status: .failed(.network), unfinished: nil, critical: true) {}.frame(width: Theme.question)
+    }
+
+    #Preview("Offline") {
+        UpdatePanel(status: .failed(.network), unfinished: 123456789) {}.frame(width: Theme.question)
+    }
+
+    #Preview("Checking") {
+        UpdatePanel(status: .checking, unfinished: nil) {}.frame(width: Theme.question)
+    }
+#endif

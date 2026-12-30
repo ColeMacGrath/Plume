@@ -25,9 +25,9 @@ struct HardeningSettings: View {
             Section {
                 choices
             } header: {
-                Text("Hardened browsing").foregroundStyle(Color.primary)
+                Text("Hardened browsing").muted()
             } footer: {
-                note.foregroundStyle(.primary)
+                note.muted()
             }
         #endif
     }

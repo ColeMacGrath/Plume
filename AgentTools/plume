@@ -11,8 +11,8 @@ import tempfile
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from checks import check
-from instruments import FIXTURES, TEMPLATES, profile
+from checks import available, check
+from instruments import FIXTURES, TEMPLATES, profile, readable
 from policy import scope
 from project import changed, fingerprint, git, identity, output, private_dir, read, require, save, session
 
@@ -144,6 +144,7 @@ def validate(folder):
     for key in FIELDS:
         value = details.get(key)
         require(isinstance(value, str) and len(value.strip()) >= 16, f"Complete review.json field {key}.")
+    kept = available(folder, checks)
     if impact["runtime"]:
         current = source_tag()
         for kind in ("apple", "skills"):
@@ -153,21 +154,20 @@ def validate(folder):
         require(before["tree"] == git("rev-parse", "HEAD^{tree}") and after["tree"] == stamp["tree"]
                 and before["recipe"] == after["recipe"] and after["recipe"][:2] == [stamp["base"], stamp["sdk"]],
                 "Missing matching before and after profiles for the staged version.")
-        for item in (before, after):
-            directory = folder / item["trace"]
-            require((directory / "run.trace").exists() and (directory / "toc.xml").is_file(),
-                    "Instruments evidence missing.")
+        for side, item in (("before", before), ("after", after)):
+            readable(folder / item["trace"], *item["recipe"][3:5])
+            kept[side] = [fingerprint(folder / (side + ".json")), fingerprint(folder / item["trace"] / "toc.xml")]
         require(len(re.findall(r"\d+(?:\.\d+)?", details["performance"])) >= 2,
                 "Record actual before and after numbers, units and budget.")
     evidence = {}
-    if impact["ui"] or any(s.startswith("PlumeUITests") for s in checks["tests"]):
+    if impact["ui"] or impact["touch_ui"] or any(s.startswith(("PlumeUITests", "PlumeStoreUITests")) for s in checks["tests"]):
         for mode in ("light", "dark"):
             image = folder / (mode + ".png")
             require(image.is_file() and not image.is_symlink() and image.read_bytes()[:8] == b"\x89PNG\r\n\x1a\n",
                     f"Review and save {mode}.png in the task folder.")
             evidence[mode] = fingerprint(image)
         require(evidence["light"] != evidence["dark"], "Provide both appearances.")
-    return {"stamp": stamp, "images": evidence, "review": fingerprint(folder / "review.json"),
+    return {"stamp": stamp, "images": evidence, "evidence": kept, "review": fingerprint(folder / "review.json"),
             "checks": fingerprint(folder / "checks.json")}
 
 
@@ -188,6 +188,9 @@ def main():
     tests = commands.add_parser("check")
     tests.add_argument("--unit", nargs="+", default=[])
     tests.add_argument("--ui", nargs="+", default=[])
+    tests.add_argument("--store-unit", nargs="+", default=[], help="Unit suites of the App Store app on a simulator")
+    tests.add_argument("--store-ui", nargs="+", default=[], help="Touch interface suites on a simulator")
+    tests.add_argument("--device", help="The simulator for both, for example 'iPhone Air'")
     args = parser.parse_args()
     os.umask(0o077)
     os.chdir(Path(__file__).resolve().parent.parent)
@@ -209,7 +212,7 @@ def main():
     elif args.cmd == "profile":
         profile(session(), args.side, args.fixture, args.template, args.seconds)
     elif args.cmd == "check":
-        check(session(), args.unit, args.ui)
+        check(session(), args.unit, args.ui, args.store_unit, args.store_ui, args.device)
     else:
         folder = session()
         receipt = validate(folder)

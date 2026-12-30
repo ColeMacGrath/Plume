@@ -7,7 +7,8 @@ struct GridView: View {
     @State private var position = ScrollPosition()
 
     var body: some View {
-        let geometry = stage.gridGeometry, space = stage.browser.space, groups = stage.browser.cards
+        let space = stage.browser.space, groups = stage.browser.cards
+        let geometry = stage.gridGeometry(count: groups.count)
         ScrollView {
             ZStack(alignment: .topLeading) {
                 Text(verbatim: space.name)
@@ -55,3 +56,12 @@ struct GridView: View {
         geometry.visible(from: stage.gridRow, count: groups.count).map { Card(index: $0, group: groups[$0]) }
     }
 }
+
+#if DEBUG
+    #Preview("Two tabs") {
+        TouchPreview(prepare: { $0.openGrid() }) { GridView(stage: $0) }
+    }
+    #Preview("Private") {
+        TouchPreview(isPrivate: true, prepare: { $0.openGrid() }) { GridView(stage: $0) }
+    }
+#endif

@@ -47,9 +47,7 @@ struct MainWindow: View {
     @SceneStorage("sidebar") private var savedSidebar = ""
     @Environment(\.openSettings) private var openSettings
     @Environment(SettingsModel.self) private var preferences: SettingsModel?
-    #if DEBUG
-        @Environment(\.openWindow) private var openPreview
-    #endif
+    @Environment(\.openWindow) private var openScene
     @State private var command = false
     @State private var overview = TabOverview()
     @State private var recent = RecentCycle()
@@ -70,6 +68,8 @@ struct MainWindow: View {
     @State private var browseRequest = 0
     @State private var editingAddress = false
     @State private var updated = false
+    /// What the notice beside Downloads says.
+    @State private var ticket = DownloadTicket()
 
     /// Creates a window with its own browser or a supplied preview.
     ///
@@ -171,6 +171,16 @@ struct MainWindow: View {
             return true
         }
         guard available() else { return false }
+        if space != currentProfile, !tabs.calls.isEmpty, let directory {
+            // Changing spaces ends every call of this window, and nobody chose that here.
+            let link: IncomingLinks.Destination =
+                if let authorization {
+                    .authorization(address, authorization)
+                } else if let loopback { .loopback(address, loopback) } else { .web(address) }
+            guard let hasWindow = directory.handOver(link, to: space, from: spaceWindow) else { return false }
+            if !hasWindow { openScene(id: "ordinary") }
+            return true
+        }
         if space != currentProfile { await switchSpace(space) }
         guard currentProfile == space, available() else { return false }
         return ExternalLinks.openTab(
@@ -366,6 +376,12 @@ struct MainWindow: View {
                     </script></html>
                     """
                 return BrowserModel(engine: WebKitPage(restoration: PageRestoration(address: address), simulated: html))
+            }
+            // The page itself comes from -uitest-page.
+            if CommandLine.arguments.contains("-preview-arrival"),
+                let address = AddressInput.destination("upload.example/")
+            {
+                return BrowserModel(engine: space.page(restoring: PageRestoration(address: address)))
             }
             if CommandLine.arguments.contains("-uitest-upload"),
                 let address = AddressInput.destination("upload.example/")
@@ -611,6 +627,18 @@ struct MainWindow: View {
         }
     }
 
+    /// Opens the feather game in its own window.
+    ///
+    /// A private window’s game leaves nothing behind.
+    private func play() { openScene(id: "game", value: isPrivate ? GameMode.forgotten : .saved) }
+
+    /// Opens the game if a person typed its hidden word.
+    private func plays(_ typed: String) -> Bool {
+        guard GameWord.matches(typed) else { return false }
+        play()
+        return true
+    }
+
     private func presentCommand() {
         if command { command = false; return }
         guard tabs.usesStartPage else { tabs.add(); return }
@@ -735,12 +763,13 @@ struct MainWindow: View {
         }
     }
 
-    @ViewBuilder private var transfers: some View {
-        if let privateDownloads {
-            DownloadButton(model: privateDownloads, prepare: relinquishPageInput) { showingDownloads = true }
-        } else {
-            DownloadButton(model: sessions.downloads, prepare: relinquishPageInput)
-        }
+    private var transfers: some View {
+        DownloadButton(
+            model: privateDownloads ?? sessions.downloads, ticket: ticket, prepare: relinquishPageInput,
+            onOpen: { open in
+                if sidebar.floating { sidebar.showDownloads(open) }
+            },
+            present: isPrivate ? { showingDownloads = true } : nil)
     }
 
     private func isRemembered(_ page: PageNavigation) -> Bool {
@@ -861,7 +890,7 @@ struct MainWindow: View {
                         } else if tabs.dropPage(at: point) {
                             AlignmentFeedback.tap()
                         }
-                    }
+                    }, intercept: plays
                 ) {
                     let icons = page.permissionIcons(remembered: remembered)
                     // Three icons need the whole row. What a site is using matters more than the extensions menu.
@@ -1159,7 +1188,8 @@ struct MainWindow: View {
             switchSide: {
                 if let id = tabs.session.selection, let other = tabs.pair?.other(id) { tabs.select(other) }
             }, separate: tabs.separate, proposedLeft: { tabs.landing?.leading },
-            dividerMoved: { tabs.splitDivider = $0 }, retry: tabs.retrySelected
+            dividerMoved: { tabs.splitDivider = $0 }, retry: tabs.retrySelected, closeTab: tabs.closeSelected,
+            play: play
         )
         .overlay(alignment: .topLeading) {
             VStack(spacing: 0) {
@@ -1221,6 +1251,8 @@ struct MainWindow: View {
                     model: browser, covered: covered, inTransit: moving || presenting || grid || peeking || cycling,
                     retry: tabs.retrySelected,
                     newTab: emptyTab,
+                    closeTab: tabs.closeSelected,
+                    play: play,
                     openProxySettings: openRouting,
                     openChild: { tabs.openChild($0, from: browser.navigation) },
                     deviceQuestion: prompt?.id, questionInset: overhang
@@ -1264,9 +1296,9 @@ struct MainWindow: View {
                     privateWindow: isPrivate, pins: pins, focusRequest: searchRequest,
                     tuning: preferences?.shelfTuning ?? .compact,
                     submit: { input in
-                        guard let address = SearchProviders.shared.resolve(input)?.address else { return false }
+                        guard let address = SearchProviders.shared.submitted(input) else { return false }
                         return tabs.visitFromStart(address)
-                    }, select: openPin, returning: trip?.home == shelfID ? trip?.pin.id : nil,
+                    }, intercept: plays, select: openPin, returning: trip?.home == shelfID ? trip?.pin.id : nil,
                     locate: { rect in
                         if trip?.flight?.to == 0 { trip?.icon = rect }
                     }, actions: shelfActions, exit: shelfExit
@@ -1385,9 +1417,20 @@ struct MainWindow: View {
                 TabLift(model: tabs).allowsHitTesting(false).accessibilityHidden(true)
             }
         }
-        .overlay {
-            DownloadArrival(model: privateDownloads ?? sessions.downloads)
-                .allowsHitTesting(false)
+        .overlayPreferenceValue(DownloadButton.Place.self) { button in
+            DownloadArrival(
+                model: privateDownloads ?? sessions.downloads, ticket: ticket, button: button,
+                isDocked: sidebar.visible && !video, edge: { tabs.sidebarEdge },
+                reveal: { withAnimation(still ? nil : .smooth(duration: Theme.slide)) { sidebar.peek() } },
+                onOpen: { if sidebar.floating { sidebar.hold($0) } }
+            )
+            #if DEBUG
+                .modifier(
+                    FakeDownloadArrival(
+                        model: privateDownloads ?? sessions.downloads,
+                        cue: tabs.selected.flatMap { tabs.decoration(for: $0.id).title })
+                )
+            #endif
         }
         .overlayPreferenceValue(TabHover.Target.self) { target in
             if !isPrivate, !blocked, !moving, !presenting, sidebar.visible {
@@ -1452,6 +1495,7 @@ struct MainWindow: View {
                         if sidebar.temporary && !asking { sidebar.panel(entered) }
                     },
                     register: { window in
+                        directory?.register(window, for: spaceWindow)
                         if active { directory?.rememberSettingsTarget(window: window, tabs: tabs, sessions: sessions) }
                     }
                 )
@@ -1509,7 +1553,7 @@ struct MainWindow: View {
             #endif
             .onChange(of: active, initial: true) {
                 if active { directory?.focused = sessions }
-                if !active && !asking && page?.showingScripts != true { sidebar.reset() }
+                if !active && !asking && page?.showingScripts != true && !sidebar.downloadsOpen { sidebar.reset() }
             }
             .onChange(of: page?.showingScripts == true) { _, showing in
                 if sidebar.temporary { sidebar.focus(showing) }
@@ -1544,7 +1588,7 @@ struct MainWindow: View {
                     command: $command,
                     source: WindowCommands(
                         tabs: tabs, library: source?.store, space: source?.space, proxy: sessions.proxy),
-                    blocked: blocked, covered: covered, performCommand: performCommand)
+                    blocked: blocked, covered: covered, performCommand: performCommand, intercept: plays)
             )
             .opacity(covered ? 0 : 1)
             .overlay {
@@ -1594,6 +1638,10 @@ struct MainWindow: View {
                     rules: original.linkRules, proxyBridge: sessions.space.proxyBridge, join: keepIncoming)
             )
             .modifier(
+                HandedLinks(
+                    directory: directory, window: spaceWindow, space: currentProfile, isReady: tabs.ready)
+            )
+            .modifier(
                 LibraryPresentation(
                     library: $library, ready: tabs.ready, blocked: asking || covered || video,
                     tabs: tabs, show: show, visit: performCommand)
@@ -1633,6 +1681,8 @@ struct MainWindow: View {
         windowID = id.uuidString
         await sessions.restore(tabs, as: id, fresh: tabs.usesStartPage)
         await directory?.load()
+        directory?.open(spaceWindow)
+        if let space = directory?.spaceAwaitingWindow { await switchSpace(space) }
         #if DEBUG
             if CommandLine.arguments.contains("-preview-floating"), let page = tabs.current?.navigation,
                 page.secureSite == "birds.example", let window = NSApplication.shared.keyWindow
@@ -1665,7 +1715,7 @@ struct MainWindow: View {
                             destination, owner: spaceWindow, scripts: sessions.scripts,
                             open: { await keepIncoming($0, space: $1, authorization: nil) })
                         {
-                            openPreview(id: "mini")
+                            openScene(id: "mini")
                         }
                     } else {
                         tabs.current?.navigation.peek = PreviewLink(

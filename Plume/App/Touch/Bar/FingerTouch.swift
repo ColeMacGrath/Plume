@@ -12,6 +12,14 @@ struct Finger {
     ///
     /// A busy app can hear of a finger late, so its own timers can miss a hold.
     var held: TimeInterval = 0
+
+    /// How fast it crossed the screen sideways, in points per second.
+    ///
+    /// The last moment alone can be slow, because a finger often rests briefly before it leaves. Then the whole way counts.
+    var push: CGFloat {
+        let whole = held > 0 ? (location.x - start.x) / held : 0
+        return abs(velocity.width) > abs(whole) ? velocity.width : whole
+    }
 }
 
 extension View {

@@ -49,6 +49,18 @@ import Testing
         #expect(defaults.data(forKey: key) == nil && WorkSignIns(space: space, defaults: defaults).choices.isEmpty)
     }
 
+    @Test func `A renewed certificate with the same name is its own choice`() throws {
+        let saved = WorkSignIns(space: UUID(), defaults: nil)
+        let renewed = WorkProof.certificate(name: "Robin", digest: Data(repeating: 0xAB, count: 32))
+        saved.allow(robin, on: "intranet.example")
+        #expect(saved.mark(of: try #require(saved.choices.first)) == nil)
+        saved.allow(renewed, on: "intranet.example")
+        #expect(Set(saved.choices.map(\.id)).count == 2)
+        #expect(Set(saved.choices.compactMap(saved.mark)) == ["01010101", "ABABABAB"])
+        saved.remove(try #require(saved.choices.first { $0.proof == robin }))
+        #expect(saved.trusts(renewed, on: "intranet.example") && !saved.trusts(robin, on: "intranet.example"))
+    }
+
     @Test func `Forgetting a site leaves the other servers and their ports`() throws {
         let saved = WorkSignIns(space: UUID(), defaults: nil)
         for site in ["intranet.example", "intranet.example:8443", "wiki.example"] {

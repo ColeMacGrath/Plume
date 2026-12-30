@@ -4,16 +4,20 @@ import SwiftUI
 struct StorageNotice: ViewModifier {
     /// The window.
     let stage: Stage
+    /// Whether the device’s backup leaves the sealed files out.
+    let leavesBackups: Bool
     @State private var shown: Problem?
 
     private enum Problem {
-        case tabs, archive, history
+        case tabs, archive, history, backup
 
         var message: LocalizedStringKey {
             switch self {
             case .tabs: "Tabs couldn’t be restored or saved. This window may lose changes when you quit."
             case .archive: "Couldn’t archive tabs. They’re still open."
             case .history: "Some visits couldn’t be saved to history."
+            case .backup:
+                "Couldn’t keep Plume’s sealed files out of this device’s backup. Close and open Plume to try again."
             }
         }
     }
@@ -24,7 +28,8 @@ struct StorageNotice: ViewModifier {
         if browser.tabs.storageFailed { return .tabs }
         guard !browser.space.isPrivate else { return nil }
         if browser.tabs.archiveFailed { return .archive }
-        return browser.sessions.history?.missedVisit == true ? .history : nil
+        if browser.sessions.history?.missedVisit == true { return .history }
+        return leavesBackups ? nil : .backup
     }
 
     func body(content: Content) -> some View {

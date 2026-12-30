@@ -105,17 +105,29 @@ import XCUIAutomation
         #expect(app.siteButton("birds.example").waitForExistence(timeout: 8))
     }
 
-    @Test func `Copy address says so and offers the visit from then on`() async throws {
-        let app = try XCUIApplication.touchPlume(["birds.example"])
-        try app.choose("Copy address", from: app.siteButton("birds.example"))
-        #expect(app.buttons["Copied"].firstMatch.waitForExistence(timeout: 4))
-        #expect(app.siteButton("birds.example").waitForExistence(timeout: 8))
-        app.siteButton("birds.example").press(forDuration: 0.6)
-        #expect(app.buttons["Visit copied site"].firstMatch.waitForExistence(timeout: 5))
-        for title in ["Reload", "Share", "Copy address", "New tab", "More", "Close tab"] {
-            #expect(app.buttons[title].firstMatch.exists, "No \(title)")
+    // This one replaces what was copied, so it is only there for a simulator, never for a person’s own device.
+    #if targetEnvironment(simulator)
+        @Test func `Copy address says so and offers the visit from then on`() async throws {
+            let app = try XCUIApplication.touchPlume(["birds.example", "nests.example"])
+            try app.choose("Copy address", from: app.siteButton("nests.example"))
+            #expect(app.buttons["Copied"].firstMatch.waitForExistence(timeout: 4))
+            #expect(app.siteButton("nests.example").waitForExistence(timeout: 8))
+            // On another site, only the address that was really copied can lead back.
+            try app.choose("Close tab", from: app.siteButton("nests.example"))
+            try #require(app.waitForTabs(1))
+            let birds = app.siteButton("birds.example")
+            try #require(birds.waitForExistence(timeout: 12))
+            birds.press(forDuration: 0.6)
+            let visit = app.buttons["Visit copied site"].firstMatch
+            try #require(visit.waitForExistence(timeout: 5))
+            for title in ["Reload", "Share", "Copy address", "New tab", "More", "Close tab"] {
+                #expect(app.buttons[title].firstMatch.exists, "No \(title)")
+            }
+            visit.tap()
+            #expect(app.siteButton("nests.example").waitForExistence(timeout: 8))
+            #expect(app.tabCount == 1)
         }
-    }
+    #endif
 
     @Test func privateTabFromAddress() throws {
         let app = try XCUIApplication.touchPlume(["birds.example"])
@@ -209,11 +221,65 @@ import XCUIAutomation
         card.tap()
         #expect(app.siteButton("birds.example").waitForExistence(timeout: 8))
         #expect(app.tabCount == 2)
+        // The other page closes from its own button. This one stays, and the closed one can come back.
+        app.tabsButton.tap()
+        // Both show the same offline article by now, so they share a name. The newer one comes first.
+        let closes = app.buttons.matching(NSPredicate(format: "label == 'Close Flight feathers'"))
+        try #require(closes.element(boundBy: 1).waitForExistence(timeout: 5))
+        closes.element(boundBy: 0).tap()
+        try #require(closes.element(boundBy: 1).waitForNonExistence(timeout: 5))
+        #expect(closes.count == 1)
+        let undo = app.buttons["Undo close"].firstMatch
+        try #require(undo.waitForExistence(timeout: 5))
+        undo.tap()
+        // The card returns to its place, and all tabs stay open. Its page sleeps, so it is named after its address.
+        let returned = app.buttons["Nests"].firstMatch
+        try #require(returned.waitForExistence(timeout: 5))
+        #expect(app.buttons["Close Nests"].firstMatch.exists)
+        returned.tap()
+        #expect(app.siteButton("nests.example").waitForExistence(timeout: 8))
+        #expect(app.waitForTabs(2))
+    }
+
+    @Test func shelfPinOpensItsTab() throws {
+        let app = try XCUIApplication.touchPlume(["birds.example"])
+        try app.openMore(over: "birds.example")
+        app.buttons["Pin"].firstMatch.tap()
+        try #require(app.buttons["Pinned"].firstMatch.waitForExistence(timeout: 5))
+        let address = app.siteButton("birds.example")
+        try #require(address.waitForExistence(timeout: 8))
+        try app.choose("New tab", from: address)
+        try #require(app.waitForTabs(2))
+        if app.textFields["Search or enter address"].firstMatch.waitForExistence(timeout: 3) {
+            app.buttons["Close"].firstMatch.tap()
+        }
+        let pin = app.buttons["Flight feathers"].firstMatch
+        try #require(pin.waitForExistence(timeout: 5))
+        #expect(pin.value as? String == "birds.example, Open")
+        #expect(pin.frame.width >= 44 && pin.frame.height >= 44)
+        pin.tap()
+        #expect(address.waitForExistence(timeout: 8))
+        #expect(app.tabCount == 2)
     }
 
     @Test func `More opens every screen and pins the site`() async throws {
         let app = try XCUIApplication.touchPlume(["birds.example"])
+        for title in ["Downloads", "History", "Bookmarks", "Spaces", "Settings"] {
+            try app.openMore(over: "birds.example")
+            // Behind the menu, the bar has a Spaces button of its own.
+            let choices = app.buttons.matching(NSPredicate(format: "label == %@", title)).allElementsBoundByIndex
+            let choice = choices.first { $0.isHittable }
+            try #require(choice).tap()
+            #expect(app.navigationBars[title].firstMatch.waitForExistence(timeout: 5), "\(title) did not open")
+            let done = app.buttons["Done"].firstMatch
+            try #require(done.waitForExistence(timeout: 5))
+            done.tap()
+            try #require(done.waitForNonExistence(timeout: 5))
+            try #require(app.siteButton("birds.example").waitForExistence(timeout: 5))
+        }
         try app.openMore(over: "birds.example")
+        // Private browsing must not offer this one, so it has to be here.
+        #expect(app.buttons["Print"].firstMatch.exists)
         try app.auditTouchScreen(bar: ["birds.example"])
         app.buttons["Pin"].firstMatch.tap()
         #expect(app.buttons["Pinned"].firstMatch.waitForExistence(timeout: 5))

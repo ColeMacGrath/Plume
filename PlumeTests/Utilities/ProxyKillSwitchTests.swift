@@ -84,7 +84,7 @@ struct ProxyKillSwitchTests {
         let engine = ProxyRuleEngine(configuration: cfg)
         let configs = ProxyNetworkConfig.configurations(engine: engine, spaceID: nil)
         #expect(configs.count == 1)
-        #expect(configs[0].allowFailover == false)
+        #expect(try #require(configs.first).allowFailover == false)
 
         let sessionConfig = URLSessionConfiguration.ephemeral
         sessionConfig.timeoutIntervalForRequest = 3
@@ -93,13 +93,13 @@ struct ProxyKillSwitchTests {
         defer { session.invalidateAndCancel() }
 
         let target = try #require(URL(string: "https://app.killswitch-offline.invalid/secret"))
-        do {
-            _ = try await session.data(from: target)
-            Issue.record("Request unexpectedly succeeded while required proxy was down.")
-        } catch {
-            let nsError = error as NSError
-            #expect(nsError.domain == NSURLErrorDomain)
-        }
+        // A request on the direct way looks up the name, which never exists. Only a refused proxy gives the other answer.
+        let direct = URLSession(configuration: .ephemeral)
+        defer { direct.invalidateAndCancel() }
+        let lookup = await #expect(throws: URLError.self) { try await direct.data(from: target) }
+        #expect(lookup?.code != .cannotConnectToHost)
+        let error = await #expect(throws: URLError.self) { try await session.data(from: target) }
+        #expect(error?.code == .cannotConnectToHost)
     }
 
     @Test @MainActor
@@ -224,9 +224,10 @@ struct ProxyKillSwitchTests {
 
         let configs = controller.networkConfigurations(for: nil)
         #expect(configs.count == 1)
-        #expect(configs[0].allowFailover == false)
-        #expect(configs[0].matchDomains.isEmpty)
-        #expect(ProxyNetworkConfig.excludedDomains(of: configs[0]).isEmpty)
+        let everything = try #require(configs.first)
+        #expect(everything.allowFailover == false)
+        #expect(everything.matchDomains.isEmpty)
+        #expect(ProxyNetworkConfig.excludedDomains(of: everything).isEmpty)
 
         // Explicit owner reset recovers cleanly from lockout.
         let reset = await controller.resetAfterLockout()
@@ -248,15 +249,10 @@ struct ProxyKillSwitchTests {
             try #require(ProxyRule(rawPattern: ".internal", action: .proxy(server.id))),
         ]
 
-        let savedKey = "proxy.policy.v1"
-        let previous = UserDefaults.standard.object(forKey: savedKey)
-        defer {
-            if let previous {
-                UserDefaults.standard.set(previous, forKey: savedKey)
-            } else {
-                UserDefaults.standard.removeObject(forKey: savedKey)
-            }
-        }
+        // A temporary store keeps its rules, receipt and committed copy under a name of its own.
+        let savedKey = storage.proxyRecord
+        #expect(savedKey != LocalStorage.proxyKey)
+        defer { #expect(throws: Never.self) { try DurableRecord.remove(savedKey) } }
 
         try await storage.saveProxyConfiguration(cfg)
         let rawCiphertext = try #require(UserDefaults.standard.data(forKey: savedKey))
@@ -270,7 +266,8 @@ struct ProxyKillSwitchTests {
         let loaded = try await storage.proxyConfiguration()
         #expect(loaded == cfg)
 
-        // Tampering a single byte must fail decryption (fail closed).
+        // Without a committed copy to go back to, tampering a single byte must fail decryption (fail closed).
+        try FileManager.default.removeItem(at: URL.applicationSupportDirectory.appending(path: "Committed/" + savedKey))
         var tampered = rawCiphertext
         tampered[tampered.count - 1] ^= 0xFF
         UserDefaults.standard.set(tampered, forKey: savedKey)
@@ -289,10 +286,9 @@ struct ProxyKillSwitchTests {
 
     @Test
     func `Deleted or older proxy rules lock browsing instead of opening a direct route`() async throws {
-        let key = LocalStorage.proxyKey
-        let previous = UserDefaults.standard.object(forKey: key)
-        defer { UserDefaults.standard.set(previous, forKey: key) }
         let storage = LocalStorage(temporary: true, keys: FakeStorageKeys())
+        let key = storage.proxyRecord
+        defer { #expect(throws: Never.self) { try DurableRecord.remove(key) } }
         var rules = ProxyConfigurationSet()
         rules.globalRules = [try #require(ProxyRule(rawPattern: "old.example", action: .block))]
         try await storage.saveProxyConfiguration(rules)
@@ -302,14 +298,22 @@ struct ProxyKillSwitchTests {
         let current = try #require(UserDefaults.standard.data(forKey: key))
         #expect(try await storage.proxyConfiguration() == rules)
 
-        // The old copy is authentic, but no longer the last one.
-        UserDefaults.standard.set(old, forKey: key)
-        await #expect(throws: LocalStorage.Failure.invalid) { try await storage.proxyConfiguration() }
-        UserDefaults.standard.removeObject(forKey: key)
-        await #expect(throws: LocalStorage.Failure.invalid) { try await storage.proxyConfiguration() }
+        // The old copy is authentic, but no longer the last one. The committed rules replace it.
+        for stored in [old, Data([1]), nil] {
+            UserDefaults.standard.set(stored, forKey: key)
+            #expect(try await storage.proxyConfiguration() == rules)
+            #expect(UserDefaults.standard.data(forKey: key) == current)
+        }
 
-        // Plume quit between the receipt and the file, so either copy may be the one on disk.
-        try DecisionReceipt.record(current, key: key, replacing: old)
+        // Without the committed copy too, nothing proves which rules are the last ones.
+        try FileManager.default.removeItem(at: URL.applicationSupportDirectory.appending(path: "Committed/" + key))
+        for stored in [old, nil] {
+            UserDefaults.standard.set(stored, forKey: key)
+            await #expect(throws: LocalStorage.Failure.invalid) { try await storage.proxyConfiguration() }
+        }
+
+        // An earlier version quit between the receipt and the file, so either copy may be the one on disk.
+        DecisionReceipt.interrupt(current, replacing: old, key: key)
         for copy in [old, current] {
             UserDefaults.standard.set(copy, forKey: key)
             #expect(try await storage.proxyConfiguration() != nil)
@@ -369,6 +373,24 @@ struct ProxyKillSwitchTests {
         #expect(store.proxyConfigurations.count == 1)
         #expect(store.proxyConfigurations[0].allowFailover == false)
         #expect(store.proxyConfigurations[0].matchDomains.contains("api.internal.example"))
+    }
+
+    @Test @MainActor func `A new host or rule replaces the list that is kept for the next page`() async throws {
+        let server = ProxyEndpoint(name: "Corp Proxy", host: "198.51.100.10", port: 9090)
+        var cfg = ProxyConfigurationSet()
+        cfg.endpoints = [server]
+        cfg.globalRules = [try #require(ProxyRule(rawPattern: ".internal", action: .proxy(server.id)))]
+        let controller = ProxyController(initial: cfg)
+        let bridge = WebKitProxyBridge(controller: controller, spaceID: nil) { _ in true }
+        let first = bridge.currentBlockList()
+        #expect(bridge.currentBlockList() == first && first.json != nil)
+        let url = try #require(URL(string: "https://api.internal.example/v1"))
+        #expect(bridge.openRoute(to: url, controller.decision(for: url, spaceID: nil)))
+        let promoted = bridge.currentBlockList()
+        #expect(promoted.digest != first.digest && promoted.json?.contains("api") == true)
+        _ = await controller.addRules(from: "*-build.example", action: .block, scope: .global)
+        let changed = bridge.currentBlockList()
+        #expect(changed.digest != promoted.digest && changed.json?.contains("build") == true)
     }
 
     @Test @MainActor
@@ -502,7 +524,7 @@ struct ProxyKillSwitchTests {
 
     @Test @MainActor
     func `Chromium page blocks before network start when required proxy is unreachable`() async throws {
-        guard ChromiumEngine.installed else { return }
+        try #require(ChromiumEngine.installed)
         let deadEndpoint = ProxyEndpoint(name: "Offline Proxy", scheme: .http, host: "127.0.0.1", port: 9)
         var cfg = ProxyConfigurationSet()
         cfg.endpoints = [deadEndpoint]
@@ -551,7 +573,7 @@ struct ProxyKillSwitchTests {
 
     @Test @MainActor
     func `Chromium mandatory PAC fails closed inside PlumeEngine when proxy drops mid-flight`() async throws {
-        guard ChromiumEngine.installed else { return }
+        try #require(ChromiumEngine.installed)
         let deadEndpoint = ProxyEndpoint(name: "Midflight Drop", scheme: .http, host: "127.0.0.1", port: 9)
         var cfg = ProxyConfigurationSet()
         cfg.endpoints = [deadEndpoint]
@@ -599,7 +621,7 @@ struct ProxyKillSwitchTests {
 
     @Test @MainActor
     func `Chromium IO-thread ProxyGuard cancels network loads directly when lockout is enforced`() async throws {
-        guard ChromiumEngine.installed else { return }
+        try #require(ChromiumEngine.installed)
         let pageID = UUID().uuidString
         let sessionID = UUID().uuidString
         let receiver = FakeChromiumProxyReceiver()
@@ -644,7 +666,7 @@ struct ProxyKillSwitchTests {
         (["allow\n\n/x"], "/"), (["routed\n\n"], "/"), (["block\n\n" + String(repeating: "x", count: 1024)], "/"),
     ]) @MainActor
     func `Chromium cancels blocked paths and refuses malformed path rules`(paths: [String], path: String) async throws {
-        guard ChromiumEngine.installed else { return }
+        try #require(ChromiumEngine.installed)
         let (page, space) = (UUID().uuidString, UUID().uuidString)
         let receiver = FakeChromiumProxyReceiver()
         try #require(ChromiumEngine.shared.attach(receiver, page: page))
@@ -687,7 +709,7 @@ struct ProxyKillSwitchTests {
 
     @Test @MainActor
     func `Manual kill switch cancels Chromium navigation immediately with proxyBlocked`() async throws {
-        guard ChromiumEngine.installed else { return }
+        try #require(ChromiumEngine.installed)
         var cfg = ProxyConfigurationSet()
         cfg.manualKillSwitch = true
         let controller = ProxyController(initial: cfg)

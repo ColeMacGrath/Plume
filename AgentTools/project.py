@@ -1,5 +1,6 @@
 """Shared Git snapshots and local evidence. No agent SDK or third-party packages."""
 import contextlib
+import fcntl
 import hashlib
 import json
 import os
@@ -42,7 +43,22 @@ def toolchain():
             fingerprint(local) if local.is_file() else None]
 
 
+RUNNER = ("AgentTools/plume", "AgentTools/hooks", ":(glob)AgentTools/*.py", "PlumeEngine/runtime.py")
+
+
+def runner_differences():
+    """Tool files whose working copy isn't the staged one. These files decide what a check asks for."""
+    listed = [["git", "diff", "--name-only", "-z", "--", *RUNNER],
+              ["git", "ls-files", "--others", "-z", "--", *RUNNER]]
+    return sorted({os.fsdecode(item) for command in listed
+                   for item in subprocess.check_output(command).split(b"\0") if item})
+
+
 def identity():
+    """What a result belongs to. The tree names the exact tools too, because the ones running must be the staged ones."""
+    different = runner_differences()
+    require(not different, "The maintenance tools that are running differ from the staged ones: "
+            + ", ".join(different[:6]) + ". Stage them, or move the edits aside, then repeat.")
     return dict(base=git("rev-parse", "HEAD"), tree=git("write-tree"), sdk=toolchain())
 
 
@@ -70,6 +86,22 @@ def session():
     folder = root / name
     require(read(folder / "base.json") == git("rev-parse", "HEAD"), "HEAD changed. Start a new task.")
     return folder
+
+
+@contextlib.contextmanager
+def alone(suffix):
+    """Hold an app identity for one run. Other checkouts of this person would share its data, keys and engine."""
+    path = Path(tempfile.gettempdir()) / f"plume-{suffix}.lock"
+    lock = os.open(path, os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600)
+    try:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise ValueError(f"Another check or recording uses the .{suffix} app. Wait until it ends, "
+                             "because a second one would change both results.") from None
+        yield
+    finally:
+        os.close(lock)
 
 
 @contextlib.contextmanager
@@ -107,10 +139,25 @@ def require_native(src):
             "Unexpected Swift package configuration. Review dependencies before building.")
 
 
+def clean(log):
+    """Refuse a build whose log holds a warning, whichever phase it came from."""
+    with log.open(errors="replace") as stream:
+        require(not any(re.search(r"(^|\s)warning:", line, re.I) for line in stream), f"Warnings. Inspect {log}.")
+
+
 def build(src, destination, log, *args):
     # Isolate automation from both the installed browser and interactive Debug sessions.
     require_native(src)
-    run(["xcodebuild", "-project", "Plume.xcodeproj", "-scheme", "Plume", "-configuration", "Debug",
-         "-destination", "platform=macOS,arch=arm64e", "-derivedDataPath", str(destination),
-         "PLUME_BUNDLE_SUFFIX=.maintenance.debug", "ONLY_ACTIVE_ARCH=YES",
-         "OTHER_DOCC_FLAGS=--warnings-as-errors", *args], log, src)
+    suffix = next((arg.partition("=.")[2] for arg in args if arg.startswith("PLUME_BUNDLE_SUFFIX=.")), "maintenance.debug")
+    with alone(suffix):
+        run(["xcodebuild", "-project", "Plume.xcodeproj", "-scheme", "Plume", "-configuration", "Debug",
+             "-destination", "platform=macOS,arch=arm64e", "-derivedDataPath", str(destination),
+             "PLUME_BUNDLE_SUFFIX=.maintenance.debug", "ONLY_ACTIVE_ARCH=YES",
+             "OTHER_DOCC_FLAGS=--warnings-as-errors", *args], log, src)
+
+
+def build_scheme(src, scheme, platform, destination, log, *args):
+    """Another scheme of the same project. A simulator is its own separate place, so it needs no other identifier."""
+    require_native(src)
+    run(["xcodebuild", "-project", "Plume.xcodeproj", "-scheme", scheme, "-configuration", "Debug",
+         "-destination", platform, "-derivedDataPath", str(destination), *args], log, src)

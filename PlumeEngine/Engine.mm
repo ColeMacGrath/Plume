@@ -586,7 +586,7 @@ void Engine::Receive(xpc_object_t message) {
   if (*operation == message::kInstallExtension || *operation == message::kRemoveExtension) {
     auto request = ReadString(message, "request", 36);
     if (!request || !IsSpaceIdentifier(*request)) return;
-    ErasureReply(*request, ChangeExtension(message, *operation == message::kInstallExtension));
+    ChangeExtension(message, *request, *operation == message::kInstallExtension);
     return;
   }
   if (*operation == message::kChooseExtension) {
@@ -1021,15 +1021,29 @@ void Engine::UseSecurityList(const std::string& request, xpc_object_t message) {
   }
 }
 
-bool Engine::ChangeExtension(xpc_object_t message, bool install) {
-  const auto extension = ReadString(message, "extension", message::kMaxIdentifierBytes);
-  if (!extension || !IsExtensionIdentifier(*extension)) return false;
-  ExtensionFiles files(profiles_);
-  if (!install) return files.Discard(*extension);
-  const auto folder = StagingObject(xpc_dictionary_get_value(message, message::kDirectory), true);
-  return folder && folder->filename() == "Files" &&
-         folder->parent_path().filename().string().starts_with("PlumeExtension-") &&
-         files.Stage(*extension, folder->string());
+void Engine::ChangeExtension(xpc_object_t message, const std::string& request, bool install) {
+  // A package can hold thousands of files, and pages must keep answering while they are copied. One queue keeps the
+  // order in which Plume asked.
+  static const dispatch_queue_t files = dispatch_queue_create("extension files", DISPATCH_QUEUE_SERIAL);
+  // A block keeps a reference as it is, so it gets its own copies.
+  const std::filesystem::path profiles = profiles_;
+  const std::string ticket = request;
+  dispatch_async(files, ^{
+    const auto change = [&] {
+      const auto extension = ReadString(message, "extension", message::kMaxIdentifierBytes);
+      if (!extension || !IsExtensionIdentifier(*extension)) return false;
+      ExtensionFiles store(profiles);
+      if (!install) return store.Discard(*extension);
+      const auto folder = StagingObject(xpc_dictionary_get_value(message, message::kDirectory), true);
+      return folder && folder->filename() == "Files" &&
+             folder->parent_path().filename().string().starts_with("PlumeExtension-") &&
+             store.Stage(*extension, folder->string());
+    };
+    const bool done = change();
+    dispatch_async(dispatch_get_main_queue(), ^{
+      ErasureReply(ticket, done);
+    });
+  });
 }
 
 bool Engine::ChooseExtension(xpc_object_t message) {

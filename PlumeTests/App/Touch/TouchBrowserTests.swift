@@ -40,6 +40,22 @@ import Testing
         #expect(browser.closed == nil)
     }
 
+    /// On a slow connection someone can tap the address before the page arrives.
+    @Test func `The address names the page that is opening, shown or failed, not the one before`() async throws {
+        let browser = try await open()
+        let first = try #require(AddressInput.destination("https://birds.example/nest?q=red"))
+        let second = try #require(AddressInput.destination("https://shore.example/tide"))
+        try #require(browser.tabs.visitFromStart(first))
+        let page = try #require(browser.tab.page)
+        #expect(browser.tab.address == first && browser.tab.host == "birds.example")
+        page.location = .web(first, secure: true)
+        #expect(browser.tab.address == first)
+        page.retryAddress = second
+        #expect(browser.tab.address == first, "Only a failure shows the address to try again")
+        page.failure = .unreachable
+        #expect(browser.tab.address == second && browser.tab.host == "shore.example")
+    }
+
     @Test func `A closed tab comes back to its place`() async throws {
         let browser = try await open(["birds.example", "nests.example", "eggs.example"])
         let middle = browser.list[1]
@@ -96,10 +112,31 @@ import Testing
         #expect(browser.closed == nil)
     }
 
+    /// The overview hides a sleeping pin, so Close All once left it open.
+    @Test func `Close all tabs also closes a sleeping pin`() async throws {
+        let earlier = try await open(["birds.example"])
+        let id = earlier.tab.id
+        earlier.tabs.togglePin(id)
+        try add("eggs.example", to: earlier)
+        earlier.close()
+        await root.finishClosing()
+        // The window comes back with another tab in front, so nothing woke the pin.
+        let browser = TouchBrowser(root)
+        _ = await browser.open(nil, last: nil)
+        let pin = browser.handle(id)
+        try #require(pin.record?.state == .asleep)
+        try #require(!browser.list.contains { $0 === pin })
+        browser.closeAll()
+        #expect(pin.record?.state == .closed && pin.record?.address?.authority == "birds.example")
+        #expect(browser.list.count == 1 && browser.tab.isBlank)
+    }
+
     @Test func `A full space takes no more tabs and can still be emptied`() async throws {
         let browser = try await open(["birds.example"])
         let address = try #require(AddressInput.destination("nests.example"))
-        while browser.tabs.session.tabs.count < 1000 { try #require(browser.tabs.openTab(address, selecting: false)) }
+        while browser.tabs.session.tabs.count < 1000 {
+            _ = try #require(browser.tabs.openTab(address, selecting: false))
+        }
         #expect(!browser.addTab() && !browser.addTab(address))
         #expect(browser.tabs.session.tabs.count == 1000)
         // Both once took a minute, because every tab looked through all the others.
@@ -122,6 +159,34 @@ import Testing
         #expect(browser.tabs.pinAnotherSite(browser.tab.id))
         let pins = browser.tabs.session.tabs.filter(\.pinned)
         #expect(pins.map { ($0.savedAddress ?? $0.address)?.authority } == ["birds.example", "nests.example"])
+    }
+
+    /// A full window once lost the first pin with its name, instead of saying that there is no room.
+    @Test(arguments: [999, 1000])
+    func `Pin never removes the first site when the window is full`(count: Int) async throws {
+        let browser = try await open(["birds.example"])
+        let stage = Stage(browser, settings: SettingsModel())
+        browser.tabs.togglePin(browser.tab.id)
+        let pin = try #require(browser.tab.record)
+        #expect(browser.tabs.customize(pin, name: "Birds", artwork: nil))
+        let other = try #require(AddressInput.destination("nests.example"))
+        while browser.tabs.session.tabs.count < count {
+            _ = try #require(browser.tabs.openTab(other, selecting: false))
+        }
+        browser.tab.page?.location = .web(other, secure: true)
+        try #require(!browser.tab.isPinnedHere)
+        let before = browser.tab.record
+        #expect(browser.tab.canPin == (count < 1000))
+        stage.togglePin(browser.tab)
+        let pins = browser.tabs.session.tabs.filter(\.pinned)
+        if count < 1000 {
+            #expect(pins.map { ($0.savedAddress ?? $0.address)?.authority } == ["birds.example", "nests.example"])
+            #expect(pins.first?.customName == "Birds")
+        } else {
+            #expect(browser.tab.record == before && pins.count == 1 && pins.first?.customName == "Birds")
+        }
+        // Taking the site itself off the shelf always works.
+        #expect(count < 1000 || browser.tabs.session.tabs.count == 1000)
     }
 
     // MARK: Two pages
@@ -192,6 +257,29 @@ import Testing
     }
 
     // MARK: Spaces
+
+    /// The strip shows six spaces with Private, so the sixth ordinary one was out of reach on a phone.
+    @Test func `The sixth space opens without changing the order, and a new name reaches other windows`() async throws {
+        let first = try await open(), second = try await open()
+        let added = ["Studio", "Garden", "Harbor", "Forest", "Desert"].enumerated().map { index, name in
+            SpaceListing(SpaceDetails(id: UUID(), name: name, position: index + 1, tint: .lagoon))
+        }
+        try #require(await root.directory.save(root.directory.listings + added, removing: nil))
+        let order = root.directory.listings.map(\.id), sixth = try #require(order.last)
+        #expect(order.count == 6 && first.spaces.count == 7)
+        first.select(sixth)
+        #expect(first.space.id == sixth && root.directory.listings.map(\.id) == order)
+        second.select(sixth)
+        var changed = root.directory.listings
+        changed[5].name = "Workshop"
+        changed[5].tint = try #require(SpaceTint.allCases.last)
+        try #require(await root.directory.save(changed, removing: nil))
+        // Each window follows the directory, as its stage does when the list changes.
+        for browser in [first, second] {
+            browser.refresh()
+            #expect(browser.space.name == "Workshop" && browser.space == TouchSpace(changed[5]))
+        }
+    }
 
     @Test func `Every space keeps its own tabs`() async throws {
         let studio = SpaceListing(SpaceDetails(id: UUID(), name: "Studio", position: 1))
@@ -269,6 +357,38 @@ import Testing
         #expect(browser.secret == nil && !browser.space.isPrivate)
     }
 
+    /// A deletion refuses other changes of spaces while it runs.
+    @Test func `Private browsing ends completely while the directory is busy`() async throws {
+        let browser = try await open(["birds.example"])
+        let directory = root.directory, ordinary = browser.space.id
+        let studio = SpaceListing(SpaceDetails(id: UUID(), name: "Studio", position: 1, tint: .iris))
+        let kept = directory.listings
+        try #require(await directory.save(kept + [studio], removing: nil))
+        browser.select(try #require(browser.spaces.last).id)
+        try await settle { browser.tabs.ready }
+        let deletion = Task { await directory.save(kept, removing: studio.id) }
+        try await settle { directory.busy }
+        browser.endPrivate()
+        #expect(directory.busy)
+        #expect(browser.secret == nil && !browser.space.isPrivate && browser.space.id == ordinary)
+        #expect(browser.tabs.ready && sites(browser) == ["birds.example"])
+        #expect(await deletion.value)
+    }
+
+    @Test func `Nothing of an ended private session stays in memory`() async throws {
+        let browser = try await open(["birds.example"])
+        weak var tabs: TabsModel?
+        weak var page: PageNavigation?
+        browser.select(try #require(browser.spaces.last).id)
+        try await settle { browser.tabs.ready }
+        for site in ["nests.example", "eggs.example"] { try add(site, to: browser) }
+        tabs = browser.tabs
+        page = browser.tab.page
+        #expect(browser.list.count == 2 && tabs != nil && page != nil)
+        browser.endPrivate()
+        try await settle { tabs == nil && page == nil }
+    }
+
     @Test func `Private tabs never reach the saved window`() async throws {
         let browser = try await open(["birds.example"])
         browser.select(try #require(browser.spaces.last).id)
@@ -282,12 +402,6 @@ import Testing
         #expect(!sites(next).contains("secret.example"))
         let library = root.previewLibrary
         #expect(try await library.store.search("", in: .history, space: library.space, limit: 10).isEmpty)
-    }
-
-    private func settle(_ done: () -> Bool) async throws {
-        let deadline = ContinuousClock.now + .seconds(5)
-        while !done(), .now < deadline { try await Task.sleep(for: .milliseconds(5)) }
-        try #require(done())
     }
 
     // MARK: A page that never opened

@@ -12,7 +12,9 @@ struct ShelfLiftTests {
 
     private func lifted(_ index: Int) -> ShelfLift {
         let center = CGPoint(x: 248 + Double(index) * 76, y: 62)
-        return ShelfLift(id: UUID(), origin: index, center: center, pointer: CGPoint(x: center.x + 9, y: 70))
+        let pins = (0..<5).map { _ in UUID() }
+        return ShelfLift(
+            id: pins[index], page: pins, origin: index, center: center, pointer: CGPoint(x: center.x + 9, y: 70))
     }
 
     @discardableResult
@@ -46,6 +48,20 @@ struct ShelfLiftTests {
         // The same rule holds beside the plate.
         move(&lift, to: 210 - 44, 60)
         #expect(lift.removing)
+    }
+
+    /// Another window can change the shelf while a pin is in the air.
+    ///
+    /// Its places then point at other pins.
+    @Test func `A drag ends without an effect once the shelf changed`() {
+        let lift = lifted(2)
+        let pins = lift.page
+        #expect(lift.fits(pins))
+        #expect(!lift.fits(pins.filter { $0 != lift.id }))
+        #expect(!lift.fits([pins[1], pins[0], pins[2], pins[3], pins[4]]))
+        #expect(!lift.fits(pins + [UUID()]))
+        #expect(!lift.fits(Array(pins.prefix(3))) && !lift.fits([]))
+        #expect(!lift.fits(pins.dropLast() + [UUID()]))
     }
 
     @Test func `A held pin stays on the page and ignores positions that aren’t numbers`() {

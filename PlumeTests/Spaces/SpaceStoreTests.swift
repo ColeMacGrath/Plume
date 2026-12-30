@@ -5,6 +5,16 @@ import Testing
 
 /// Checks that registering a returning profile preserves its restrictions.
 struct SpaceStoreTests {
+    /// The first use of a database registers its first space, whatever that use is.
+    @Test func `One space can be read and changed before anything else opened the database`() async throws {
+        let initial = UUID()
+        #expect(try await LocalStorage(temporary: true, initialSpace: initial).space(initial).id == initial)
+        let store = LocalStorage(temporary: true, initialSpace: initial)
+        try await store.updateAutoplay(["media.example"], in: initial)
+        #expect(try await store.space(initial).autoplaySites == ["media.example"])
+        await #expect(throws: LocalStorage.Failure.invalid) { try await store.space(UUID()) }
+    }
+
     @Test func `Changing order preserves the latest script blocks and rejects duplicate names`() async throws {
         let initial = UUID()
         let store = LocalStorage(temporary: true, initialSpace: initial)
@@ -13,6 +23,7 @@ struct SpaceStoreTests {
         let entries = [SpaceListing(first), SpaceListing(second)]
         try await store.saveDirectory(entries, removing: nil, windows: [])
         try await store.updateAutoplay(["media.example"], in: second.id)
+        try await store.updateDownloads(["files.example"], in: second.id)
         try await store.updateScripts(["example.com"], in: second.id)
         try await store.saveDirectory(Array(entries.reversed()), removing: nil, windows: [])
         let updated = try await store.spaces()
@@ -20,6 +31,8 @@ struct SpaceStoreTests {
         #expect(updated.first?.blockedScripts == ["example.com"])
         #expect(updated.first?.autoplaySites == ["media.example"])
         #expect(updated.last?.autoplaySites.isEmpty == true)
+        #expect(updated.first?.downloadSites == ["files.example"])
+        #expect(updated.last?.downloadSites.isEmpty == true)
         #expect(updated.first?.tint == .iris)
         var copy = entries
         copy[0].name = "STUDIO"
@@ -40,7 +53,9 @@ struct SpaceStoreTests {
         try await source.writeWindow(original, window: window, owner: second)
         await #expect(throws: (any Error).self) { try await source.load(window) }
         await #expect(throws: (any Error).self) { try await source.save(.initial, for: window) }
-        let data = try await source.exportBackup(windows: [], initial: first) { $0 == second ? [window] : [] }
+        let data = try await source.exportBackup(windows: .windows([]), initial: first) {
+            $0 == second ? .windows([window]) : .windows([])
+        }
         let target = LocalStorage(temporary: true)
         let imported = try await target.restoreBackup(data)
         #expect(imported.windows.isEmpty)

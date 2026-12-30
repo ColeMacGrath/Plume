@@ -21,3 +21,9 @@ struct FirstPicture: View {
         .accessibilityHidden(true)
     }
 }
+
+#if DEBUG
+    #Preview {
+        FirstPicture()
+    }
+#endif

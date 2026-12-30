@@ -93,7 +93,7 @@ struct LibraryView: View {
                     .menuStyle(.button)
                 }
                 Spacer()
-                Button("Newer") { model.turn(forward: false) }.disabled(model.loading || model.offset == 0)
+                Button("Newer") { model.turn(forward: false) }.disabled(model.loading || model.isFirst)
                 Button("Older") { model.turn(forward: true) }.disabled(!model.more)
             }
             .buttonStyle(.glass)

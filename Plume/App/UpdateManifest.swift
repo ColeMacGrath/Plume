@@ -52,7 +52,8 @@ nonisolated struct UpdateManifest: Codable, Equatable {
     let revision: String
     /// Signed version of Plume itself, always three numbers and absent in early feeds.
     ///
-    /// Build remains the only ordering key. Apple’s version field takes no fourth number.
+    /// Build remains the only ordering key. Apple’s version field takes no fourth number. About can show a feed without
+    /// it, but the installer never uses one.
     var version: String?
     /// The same version with a fourth number that counts Chromium updates, absent in feeds before it existed.
     ///
@@ -129,7 +130,9 @@ nonisolated struct UpdateManifest: Codable, Equatable {
         guard let systems else { return true }
         return (1...8).contains(systems.count)
             && systems.allSatisfy { major, version in
-                version.utf8.count <= 16 && version.hasPrefix(major + ".")
+                // The lookup uses only the first number, so a longer name would never be found.
+                major.wholeMatch(of: /[1-9][0-9]+/) != nil && version.utf8.count <= 16
+                    && version.hasPrefix(major + ".")
                     && version.wholeMatch(of: /[1-9][0-9]+(\.[0-9]+){1,2}/) != nil
             }
     }

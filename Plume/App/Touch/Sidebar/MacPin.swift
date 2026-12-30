@@ -25,3 +25,9 @@ struct MacPin: View {
         .accessibilityAddTraits(isCurrent ? .isSelected : [])
     }
 }
+
+#if DEBUG
+    #Preview {
+        TouchPreview { MacPin(tab: $0.browser.tab, stage: $0).frame(width: 60, height: 60) }
+    }
+#endif

@@ -7,6 +7,8 @@ import Foundation
 nonisolated struct ShelfLift: Equatable, Sendable {
     /// The pin under the pointer.
     let id: UUID
+    /// The pins of the visible page when this one was picked up, in their order.
+    let page: [UUID]
     /// Where the pin left the shelf, counted on the visible page.
     let origin: Int
     /// The distance from the pointer to the middle of the pin.
@@ -23,11 +25,13 @@ nonisolated struct ShelfLift: Equatable, Sendable {
     ///
     /// - Parameters:
     ///   - id: The pin.
+    ///   - page: The pins of the visible page in their order, including this one.
     ///   - origin: Its place on the visible page.
     ///   - center: The middle of the pin where it stood.
     ///   - pointer: Where the button went down.
-    init(id: UUID, origin: Int, center: CGPoint, pointer: CGPoint) {
+    init(id: UUID, page: [UUID], origin: Int, center: CGPoint, pointer: CGPoint) {
         self.id = id
+        self.page = page
         self.origin = origin
         self.center = center
         grip = CGSize(width: center.x - pointer.x, height: center.y - pointer.y)
@@ -66,6 +70,15 @@ nonisolated struct ShelfLift: Equatable, Sendable {
         slot = next
         return true
     }
+
+    /// Whether the visible page is still the one this pin was taken from.
+    ///
+    /// Another window or a synced change can move, add or remove pins during a drag, and a resize can show others.
+    /// The places in this value then mean nothing.
+    ///
+    /// - Parameter pins: The pins of the visible page now.
+    /// - Returns: False once anything changed, and the drag has to end without an effect.
+    func fits(_ pins: [UUID]) -> Bool { pins == page }
 
     /// The place of another pin while this one is in the air.
     ///

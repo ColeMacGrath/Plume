@@ -22,11 +22,11 @@ The Library sheet keeps the underlying browser out of the reading order. Search 
 
 Open the Library menu. Shift-Command-H opens history and Shift-Command-B opens bookmarks. Command-D starts a new bookmark. Its editor can start from a committed secure site. Check the whole address, including any query or fragment, before saving. Type an optional folder name to group bookmarks and search by that name. The <doc:CommandBarFlow> searches these records locally and leaves room for both a bookmark and a recent visit even when many tabs match.
 
-``LibraryBrowser`` requests 40 matches and one lookahead record per page. Older and Newer change the offset. A new search starts at the beginning and cancels earlier work. The store still scans earlier matches for a deep offset. Edits and deletions compare the complete saved bookmark with the version originally presented. Reopen the library to see changes from another window.
+``LibraryBrowser`` requests 40 matches and one lookahead record per page. Each page names the entry it ended with, and Older continues after that entry. A visit added or deleted meanwhile neither repeats nor hides another, and a page deep in the history costs as much as the first one. Newer returns to the pages already seen. A new search starts at the beginning and cancels earlier work. On iPhone and iPad the list grows as you scroll and offers Try again when the next part can’t be read. Edits and deletions compare the complete saved bookmark with the version originally presented. Reopen the library to see changes from another window.
 
 ### Protection on disk
 
-``StorageCipher`` requires a 256-bit key and uses CryptoKit AES-GCM for entries, pictures, identifiers, search text and the separate saved tabs. Each field authenticates its purpose and owner. The database still reveals identifiers for spaces and windows, block counts, order, sizes, space names and script rules. WebKit manages its own website data separately.
+``StorageCipher`` requires a 256-bit key and uses CryptoKit AES-GCM for entries, pictures, identifiers, search text and the separate saved tabs. Each field authenticates its purpose and owner. The database still reveals identifiers for spaces and windows, block counts, order and sizes. A space’s name, color, position and site choices are sealed in one block, tied to that space. WebKit manages its own website data separately.
 
 The Mac Keychain holds the random 256-bit key. The database stores a reference and an authenticated check value. A populated database needs a verified storage identity. Leave unsupported data in place. A missing or inaccessible key stops protected reads and writes. Keep the original Keychain item. Older unencrypted files, database pages and backups can still contain readable records.
 
@@ -44,7 +44,11 @@ Use the menu on a visit to remove one entry or **all visits to that exact host a
 
 Quit Plume first. From Terminal run the Release executable inside the app with the single argument `--export-backup`. For an installed copy use `/Applications/Plume.app/Contents/MacOS/Plume --export-backup`. The result is `Plume.backup` in the app container’s Library/Application Support directory. Move the file somewhere private before another export. An existing file is never overwritten.
 
-Export also registers the original profile when upgrading directly from a tab-only database.
+The command and the browser hold the same lock in the storage folder. Open copies of Plume share it, and a command needs it alone, so an export or a restore never runs beside an open browser. A browser that starts during a command waits for it to finish.
+
+The export takes every window that a space lists. If a list is lost, it takes every saved window that authenticates for that space. The result names the number of saved windows that belong to no open space, because the file leaves them out. A window that may only bring back its pins exports nothing else.
+
+Plume recognizes a database from before encryption only to leave it alone. Neither the browser nor an export opens one, and ``LocalMigration`` stops before anything changes. Never try old data with your only copy. Duplicate the container first and open the duplicate with an isolated build.
 
 Only restore a backup you trust. Use an empty installation before its first browser launch. Place the file at the same relative path in the new container and run the executable with `--restore-backup`. Launch normally afterward. Opening restored tabs can contact the saved sites.
 
@@ -54,4 +58,4 @@ The same save records the new profile and window identifiers. The browser enters
 
 ### Archived tabs
 
-This collection uses the same encrypted index and per-space key context as visits. Each record holds a destination, short title and archive date. Type a title or site and choose a row to open a fresh tab. The archived entry is removed after the window saves. If a second write fails, the archive can retain a copy. The trash action deletes just that copy. Clearing history by site or interval removes corresponding archived records in the same transaction. The interval uses the archive date. Separate backups still contain their original records.
+This collection uses the same encrypted index and per-space key context as visits. Each record holds a destination, short title and archive date. Type a title or site and choose a row to open a fresh tab. The archived entry is removed after the window saves. If a second write fails, the archive can retain a copy. Each archived tab gets its identity from the space, the tab, the time it fell asleep and its address, so archiving it again after an interruption doesn’t list it twice. The trash action deletes just that copy. Clearing history by site or interval removes corresponding archived records in the same transaction. The interval uses the archive date. Separate backups still contain their original records.

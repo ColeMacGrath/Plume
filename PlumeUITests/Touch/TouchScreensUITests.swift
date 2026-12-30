@@ -7,83 +7,83 @@ import XCUIAutomation
 /// The full screens, private browsing, and the style of the Mac on iPad.
 @MainActor @Suite(.serialized, .endsPlume) struct TouchScreensUITests {
     nonisolated private static let screens = ["downloads", "history", "bookmarks", "archive", "spaces", "settings"]
-    /// Headers and footers of lists. iOS draws them in its own gray, about 3.3:1, in every app.
-    private static let gray: Set<String> = [
-        "Search", "Privacy", "Layout", "Closed, it fills the whole line.",
-        "Each space has separate tabs, logins and history.",
-        "Sends what you type in the address field to Google, and only when Google is the default. Never in private browsing.",
-        "Links without a rule open in a new tab in the current space.",
-        "Applies to all ordinary spaces. Restore tabs from More → History → Archive.",
-    ]
     /// The largest size a person can choose in the system’s settings.
     private static let largest = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
 
-    /// Uses a fresh simulator with one Plume Debug icon, never a personal Home Screen.
-    @Test func homeScreenActions() async throws {
-        let app = try XCUIApplication.touchPlume()
-        app.terminate()
-        let home = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-        func visibleIcon() async throws -> XCUICoordinate? {
-            // After unfolding, SpringBoard can still report coordinates from the cover display.
-            // Look for the visible label in this disposable simulator, without saving the image.
-            let window = home.windows.firstMatch
-            let image = window.screenshot().pngRepresentation
-            let words = try await RecognizeTextRequest().perform(on: image)
-            guard let label = words.first(where: { $0.topCandidates(1).first?.string == "Plume Debug" }) else {
-                return nil
+    #if targetEnvironment(simulator)
+        /// Looks at the Home Screen, so it is only there for a simulator, never for a person’s own device.
+        @Test func homeScreenActions() async throws {
+            let app = try XCUIApplication.touchPlume()
+            app.terminate()
+            let home = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+            func visibleIcon() async throws -> XCUICoordinate? {
+                // After unfolding, SpringBoard can still report coordinates from the cover display.
+                // Look for the visible label in this disposable simulator, without saving the image.
+                let window = home.windows.firstMatch
+                let image = window.screenshot().pngRepresentation
+                let words = try await RecognizeTextRequest().perform(on: image)
+                guard let label = words.first(where: { $0.topCandidates(1).first?.string == "Plume Debug" }) else {
+                    return nil
+                }
+                let box = label.boundingBox.cgRect
+                let point = CGVector(dx: box.midX, dy: 1 - box.maxY)
+                return window.coordinate(withNormalizedOffset: point).withOffset(CGVector(dx: 0, dy: -28))
             }
-            let box = label.boundingBox.cgRect
-            let point = CGVector(dx: box.midX, dy: 1 - box.maxY)
-            return window.coordinate(withNormalizedOffset: point).withOffset(CGVector(dx: 0, dy: -28))
+            func choose(_ name: String) async throws {
+                XCUIDevice.shared.press(.home)
+                // Wait for iPad to finish shrinking the window. On Duo the button can leave the app in front.
+                if app.state == .runningForeground, !app.wait(for: .runningBackground, timeout: 3),
+                    app.state == .runningForeground
+                {
+                    let window = app.windows.firstMatch
+                    let edge = window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.997))
+                    let middle = window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+                    edge.press(forDuration: 0.05, thenDragTo: middle, withVelocity: 2200, thenHoldForDuration: 0)
+                }
+                try #require(home.wait(for: .runningForeground, timeout: 5))
+                // SpringBoard can report foreground during the transition from the app switcher.
+                // Wait for an icon before measuring the label on the active display.
+                try #require(home.icons.firstMatch.waitForExistence(timeout: 5))
+                var target = try await visibleIcon()
+                // Termination can leave the simulator in the App Library or on the first of two pages.
+                if target == nil {
+                    home.swipeRight()
+                    target = try await visibleIcon()
+                }
+                for _ in 0..<2 where target == nil {
+                    home.swipeLeft()
+                    target = try await visibleIcon()
+                }
+                let icon = try #require(target)
+                icon.press(forDuration: 0.8)
+                let item = home.descendants(matching: .any)[name].firstMatch
+                try #require(item.waitForExistence(timeout: 5))
+                item.tap()
+            }
+            /// Reads the screen itself. After the app was suspended, XCTest can keep the elements from before.
+            func shows(_ wanted: [String], not gone: [String] = []) async throws -> Bool {
+                let limit = ContinuousClock.now + .seconds(20)
+                while .now < limit {
+                    try await Task.sleep(for: .milliseconds(500))
+                    let picture = XCUIScreen.main.screenshot().pngRepresentation
+                    let words = try await RecognizeTextRequest().perform(on: picture)
+                        .compactMap { $0.topCandidates(1).first?.string }.joined(separator: "\n")
+                    if wanted.allSatisfy(words.contains), !gone.contains(where: words.contains) { return true }
+                }
+                return false
+            }
+            let privacy = "Plume forgets these pages"
+            try await choose("New Private Tab")
+            #expect(try await shows([privacy]))
+            // The next choice replaces the screen of the one before, and leaves private browsing.
+            try await choose("Show Bookmarks")
+            #expect(try await shows(["Bookmarks", "Archive", "No entries here"], not: [privacy]))
+            try await choose("Show Downloads")
+            #expect(try await shows(["No downloads yet"], not: ["No entries here"]))
+            try await choose("New Tab")
+            #expect(try await shows(["Personal", "Search"], not: ["No downloads yet", privacy]))
         }
-        func choose(_ name: String) async throws {
-            XCUIDevice.shared.press(.home)
-            // Wait for iPad to finish shrinking the window. On Duo the button can leave the app in front.
-            if app.state == .runningForeground, !app.wait(for: .runningBackground, timeout: 3),
-                app.state == .runningForeground
-            {
-                let window = app.windows.firstMatch
-                let edge = window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.997))
-                let middle = window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-                edge.press(forDuration: 0.05, thenDragTo: middle, withVelocity: 2200, thenHoldForDuration: 0)
-            }
-            try #require(home.wait(for: .runningForeground, timeout: 5))
-            // SpringBoard can report foreground during the transition from the app switcher.
-            // Wait for an icon before measuring the label on the active display.
-            try #require(home.icons.firstMatch.waitForExistence(timeout: 5))
-            var target = try await visibleIcon()
-            // Termination can leave the simulator in the App Library or on the first of two pages.
-            if target == nil {
-                home.swipeRight()
-                target = try await visibleIcon()
-            }
-            for _ in 0..<2 where target == nil {
-                home.swipeLeft()
-                target = try await visibleIcon()
-            }
-            let icon = try #require(target)
-            icon.press(forDuration: 0.8)
-            let item = home.descendants(matching: .any)[name].firstMatch
-            try #require(item.waitForExistence(timeout: 5))
-            item.tap()
-            try #require(app.wait(for: .runningForeground, timeout: 10))
-        }
-        try await choose("New Private Tab")
-        let spaces = app.buttons.matching(NSPredicate(format: "label == 'Spaces' AND value == 'Private'")).firstMatch
-        try #require(spaces.waitForExistence(timeout: 10))
-        try #require(app.siteButton("Search").waitForExistence(timeout: 5))
-        try await choose("Show Bookmarks")
-        try #require(app.navigationBars["Bookmarks"].waitForExistence(timeout: 8))
-        try #require(app.buttons["Done"].firstMatch.isHittable)
-        app.buttons["Done"].firstMatch.tap()
-        #expect(!spaces.exists)
-        try await choose("Show Downloads")
-        try #require(app.navigationBars["Downloads"].waitForExistence(timeout: 8))
-        app.buttons["Done"].firstMatch.tap()
-        try await choose("New Tab")
-        try #require(app.siteButton("Search").waitForExistence(timeout: 5))
-        #expect(!spaces.exists)
-    }
+    #endif
 
     @Test func hardenedBrowsing() async throws {
         let app = XCUIApplication.startTouch(options: ["-uitest-sheet", "settings"])
@@ -108,43 +108,100 @@ import XCUIAutomation
         all.switches.firstMatch.tap()
         #expect(all.value as? String == "0" && space.value as? String == "0")
         #expect(space.isEnabled && privateTabs.isEnabled)
-        var unsure: [String: CGFloat] = [:]
-        try app.auditTouchScreen(known: Self.gray) { unsure[$0] = $1.height }
+        var unsure: Set<TextSample> = []
+        try app.auditTouchScreen { unsure.insert($0) }
         // The system's inline navigation title has a fixed size. Verify the whole title in the picture.
-        if unsure["Settings"] != nil, app.navigationBars.staticTexts["Settings"].firstMatch.exists {
+        if unsure.contains(where: { $0.label == "Settings" }),
+            app.navigationBars.staticTexts["Settings"].firstMatch.exists
+        {
             #expect(app.navigationBars.staticTexts["Settings"].firstMatch.showsWholeLabel)
-            unsure.removeValue(forKey: "Settings")
+            unsure = unsure.filter { $0.label != "Settings" }
         }
         try await checkGrowth(unsure, screen: "settings")
     }
 
-    @Test(arguments: screens) func `Every screen passes the accessibility audit`(screen: String) async throws {
-        let app = try await open(screen, options: [])
-        var unsure: [String: CGFloat] = [:]
-        try app.auditTouchScreen(known: Self.gray) { unsure[$0] = $1.height }
-        // The rest of a long list. Text size and clipping were asked above and below.
+    @Test(arguments: screens, Appearance.allCases)
+    func `Every screen passes the accessibility audit`(screen: String, appearance: Appearance) async throws {
+        let app = try await open(screen, appearance: appearance, options: [])
+        // Without this, a test for dark could look at a light screen and still count as both.
+        try #require(appearance.matches(app.screenshot(), sampleLeadingPadding: true), "Not \(appearance)")
+        Attachment.record(app.screenshot().pngRepresentation, named: "\(screen), \(appearance).png")
+        var unsure: Set<TextSample> = []
+        try app.auditTouchScreen { unsure.insert($0) }
+        app.measureAllText()
+        // The rest of a long list.
         for _ in 0..<2 where screen == "settings" {
             app.swipeUp()
-            try app.auditTouchScreen(for: [.contrast, .hitRegion, .sufficientElementDescription], known: Self.gray)
+            try app.auditTouchScreen { unsure.insert($0) }
+            app.measureAllText()
         }
         app.buttons["Done"].firstMatch.tap()
         #expect(app.tabsButton.waitForExistence(timeout: 5))
-        try await checkGrowth(unsure, screen: screen)
+        // Colors don’t change the size of text, so one appearance answers for both.
+        if appearance == .light { try await checkGrowth(unsure, screen: screen) }
     }
 
-    private func checkGrowth(_ sizes: [String: CGFloat], screen: String) async throws {
-        guard !sizes.isEmpty else { return }
-        var unsure = sizes
+    /// The check itself, with words as a picture gives them.
+    @Test func `A shortened label never counts as whole`() {
+        #expect(TextSample.reads("Each space has sepa-\nrate tabs", all: "Each space has separate tabs"))
+        #expect(TextSample.reads("Politica de privacidad", all: "Política de privacidad"))
+        // It grew by a line and still lost its end.
+        #expect(!TextSample.reads("Each space has separate…", all: "Each space has separate tabs"))
+        // One word on screen can’t stand in for two.
+        #expect(!TextSample.reads("Never ask again", all: "Never, never ask again"))
+        #expect(!TextSample.reads("again Never ask", all: "Never ask again"))
+        #expect(!TextSample.reads("", all: "…"))
+    }
+
+    /// Looks for the same text at the largest size, on the screen itself and not in the bar behind it.
+    ///
+    /// Text that seemed cut off has to show all its words there. Text that seemed to keep its size has to grow.
+    private func checkGrowth(_ samples: Set<TextSample>, screen: String) async throws {
+        guard !samples.isEmpty else { return }
+        var unsure = samples
         let large = try await open(screen, options: Self.largest)
-        for step in 0..<14 where !unsure.isEmpty {
-            if step > 0 { large.swipeUp(velocity: .slow) }
-            // The bar behind the screen can have the same word, so every element of that name counts.
-            unsure = unsure.filter { name, height in
-                let texts = large.descendants(matching: .any).matching(NSPredicate(format: "label == %@", name))
-                return !texts.allElementsBoundByIndex.contains { $0.frame.height > height * 1.3 }
+        // On iPad the screen is a sheet in the middle of the window, so only its own list counts.
+        let view = large.windows.firstMatch.frame
+        let list = large.collectionViews.allElementsBoundByIndex.first(where: \.isHittable)?.frame ?? view
+        let area = list.intersection(view)
+        for step in 0..<40 where !unsure.isEmpty {
+            // Less than half a screen without a push, so no text passes by between two looks.
+            if step > 0 {
+                let x = area.minX + area.width * 0.4
+                large.drag(
+                    from: CGPoint(x: x, y: area.minY + area.height * 0.75),
+                    to: CGPoint(x: x, y: area.minY + area.height * 0.35), velocity: .slow)
+            }
+            unsure = unsure.filter { sample in
+                // The system's title keeps its size by design, so it only has to show all its words.
+                let title = large.navigationBars.staticTexts.named(sample.label)
+                if sample.type == .staticText, title.exists { return !title.showsWholeLabel }
+                let same = NSPredicate(format: "label == %@", sample.label)
+                // A row that speaks as one takes the touches of its text, so what is inside the list counts too.
+                let rows = large.collectionViews.descendants(matching: sample.type).matching(same)
+                    .allElementsBoundByIndex.filter { !$0.frame.isEmpty }
+                let seen =
+                    rows.isEmpty
+                    ? large.descendants(matching: sample.type).matching(same).allElementsBoundByIndex
+                        .filter(\.isHittable) : rows
+                if sample.isCutOff {
+                    // Only an element that is wholly in sight can show all of it. A paragraph taller than a small
+                    // screen shows its last words, which are the ones that get cut off.
+                    let whole = seen.filter { view.contains($0.frame) && !large.isCut($0.frame) }
+                    let ends = seen.filter {
+                        $0.frame.height > area.height * 0.5 && $0.frame.maxY > area.midY
+                            && $0.frame.maxY < area.maxY - 40
+                    }
+                    return whole.isEmpty && ends.isEmpty || !whole.allSatisfy(\.showsWholeLabel)
+                        || !ends.allSatisfy(\.showsEndOfLabel)
+                }
+                // Every one in sight has to grow, so a second item with the same words can't stand in for the first.
+                return seen.isEmpty || !seen.allSatisfy { $0.frame.height > sample.height * 1.3 }
             }
         }
-        #expect(unsure.isEmpty, "These don’t grow with the text size: \(unsure.keys.sorted())")
+        let cut = unsure.filter(\.isCutOff).map(\.label).sorted(), fixed = unsure.filter { !$0.isCutOff }
+        #expect(cut.isEmpty, "These don’t show all their words at the largest size: \(cut)")
+        #expect(fixed.isEmpty, "These don’t grow with the text size: \(fixed.map(\.label).sorted())")
     }
 
     @Test(arguments: screens) func `Every screen can still be read and closed with the largest text`(
@@ -154,15 +211,32 @@ import XCUIAutomation
         let done = app.buttons["Done"].firstMatch
         #expect(done.isHittable)
         #expect(app.windows.firstMatch.frame.contains(done.frame))
+        // A row below the edge of a sheet looks cut off, so the list is scrolled to it afterwards.
+        var unsure: Set<TextSample> = []
         try app.auditTouchScreen(
-            for: [.contrast, .hitRegion, .sufficientElementDescription, .trait, .textClipped], known: Self.gray)
+            for: [.contrast, .hitRegion, .sufficientElementDescription, .trait, .textClipped]
+        ) { unsure.insert($0) }
+        // The end of a long list counts as well. The list stops there by itself.
+        if screen == "settings" {
+            for _ in 0..<12 { app.swipeUp(velocity: .fast) }
+            Attachment.record(app.screenshot().pngRepresentation, named: "Before the audit, end of \(screen).png")
+            // The audit changes the text size, and the end of the list leaves the screen meanwhile. Its doubts about cut
+            // off words are checked afterwards on the screen as a person sees it.
+            try app.auditTouchScreen(
+                for: [.hitRegion, .sufficientElementDescription, .trait, .textClipped]
+            ) { unsure.insert($0) }
+        }
         done.tap()
         #expect(done.waitForNonExistence(timeout: 5))
+        try await checkGrowth(unsure, screen: screen)
     }
 
     /// Every address shows Plume’s own article here, so the test never contacts the website.
-    @Test(arguments: [("en", ["Privacy Policy", "Support"]), ("es", ["Política de privacidad", "Ayuda"])])
-    func `Settings opens the policy and support in a tab`(language: String, titles: [String]) async throws {
+    @Test(
+        arguments: [("en", ["Privacy Policy", "Support"]), ("es", ["Política de privacidad", "Ayuda"])],
+        ["privacy", "support"])
+    func `Settings opens the policy and support in a tab`(words: (String, [String]), page: String) async throws {
+        let (language, titles) = words
         let app = XCUIApplication.startTouch(
             ["birds.example"], options: ["-uitest-sheet", "settings", "-AppleLanguages", "(\(language))"])
         let policy = app.links["website-privacy"].firstMatch, help = app.links["website-support"].firstMatch
@@ -171,16 +245,25 @@ import XCUIAutomation
         #expect([policy.label, help.label] == titles)
         #expect(min(policy.frame.height, help.frame.height) >= 44)
         Attachment.record(app.screenshot().pngRepresentation, named: "Settings links \(language).png")
-        policy.tap()
-        #expect(app.siteButton("colemacgrath.github.io").waitForExistence(timeout: 10))
+        (page == "privacy" ? policy : help).tap()
+        let site = app.siteButton("colemacgrath.github.io")
+        try #require(site.waitForExistence(timeout: 10))
         #expect(!policy.exists)
-        Attachment.record(app.screenshot().pngRepresentation, named: "Policy tab \(language).png")
+        Attachment.record(app.screenshot().pngRepresentation, named: "\(page) tab \(language).png")
+        // Both links lead to the same site, so only the whole address tells them apart.
+        site.tap()
+        let field = app.textFields.firstMatch
+        try #require(field.waitForExistence(timeout: 5))
+        let path = "colemacgrath.github.io/Plume/" + (language == "es" ? "es/" : "") + page
+        #expect((field.value as? String)?.contains(path) == true, "\(field.value ?? "nothing")")
     }
 
     /// Starts Plume with one screen open.
-    private func open(_ screen: String, options: [String]) async throws -> XCUIApplication {
+    private func open(
+        _ screen: String, appearance: Appearance = .light, options: [String]
+    ) async throws -> XCUIApplication {
         // The bar lies behind the screen, so only the screen’s own button counts here.
-        let app = XCUIApplication.startTouch(options: ["-uitest-sheet", screen] + options)
+        let app = XCUIApplication.startTouch(appearance: appearance, options: ["-uitest-sheet", screen] + options)
         try #require(app.buttons["Done"].firstMatch.waitForExistence(timeout: 15))
         return app
     }
@@ -198,7 +281,7 @@ import XCUIAutomation
         // Nothing here may keep the page.
         try app.openMore(over: "nests.example")
         #expect(app.buttons["Close private tabs"].firstMatch.exists)
-        for title in ["Pin", "Add bookmark", "History", "Bookmarks"] {
+        for title in ["Pin", "Add bookmark", "History", "Bookmarks", "Print"] {
             #expect(!app.buttons[title].firstMatch.exists, "Private browsing offers \(title)")
         }
         app.buttons["Close private tabs"].firstMatch.tap()
@@ -230,8 +313,8 @@ import XCUIAutomation
         let hide = app.buttons["Hide sidebar"].firstMatch
         try #require(hide.waitForExistence(timeout: 8))
         #expect(!app.tabsButton.exists)
-        // The address and the title above it stay on one line. Their second line and the space use the system’s gray.
-        try app.auditTouchScreen(bar: ["nests.example", "Flight feathers"], known: ["nests.example", "Personal"])
+        // The address and the title above it stay on one line.
+        try app.auditTouchScreen(bar: ["nests.example", "Flight feathers"])
         // Holding a tab offers to close them all, with the same question as everywhere.
         let row = app.buttons["Birds"].firstMatch
         try #require(row.waitForExistence(timeout: 5))
@@ -247,5 +330,135 @@ import XCUIAutomation
         #expect(show.waitForExistence(timeout: 5))
         show.tap()
         #expect(hide.waitForExistence(timeout: 5))
+        // New tabs appear first. Select the older page, close it and keep this window.
+        app.typeKey("2", modifierFlags: .command)
+        let birds = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "birds.example")).firstMatch
+        try #require(birds.waitForExistence(timeout: 5))
+        app.typeKey("w", modifierFlags: .command)
+        let nests = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "nests.example")).firstMatch
+        try #require(nests.waitForExistence(timeout: 5))
+        #expect(hide.exists && !birds.exists)
+        app.webViews.firstMatch.tap()
+        app.typeKey("f", modifierFlags: .command)
+        #expect(app.searchFields.firstMatch.waitForExistence(timeout: 5))
+        app.terminate()
+        try await checkShortcutSettings()
+    }
+
+    /// Eighty pins once pushed the tabs and the buttons below out of the window.
+    @Test func `Many pins in the sidebar leave the tabs and the buttons in reach`() async throws {
+        let app = try XCUIApplication.touchPlume(
+            ["birds.example", "nests.example"], options: ["-uitest-pins", "80"])
+        try app.openMore(over: "nests.example")
+        let layout = app.buttons["Layout"].firstMatch, mac = app.buttons["Mac"].firstMatch
+        guard app.windowSize.width >= 744, layout.exists else { return }
+        layout.tap()
+        if app.staticTexts["Address when open"].firstMatch.waitForExistence(timeout: 3) { return }
+        try #require(mac.waitForExistence(timeout: 5))
+        mac.tap()
+        let settings = app.buttons["Settings"].firstMatch
+        try #require(settings.waitForExistence(timeout: 8))
+        #expect(settings.isHittable && app.windows.firstMatch.frame.contains(settings.frame))
+        #expect(app.buttons["Birds"].firstMatch.isHittable)
+        let first = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Pin0,")).firstMatch
+        let last = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Pin79,")).firstMatch
+        try #require(first.waitForExistence(timeout: 5))
+        Attachment.record(app.screenshot().pngRepresentation, named: "Many pins.png")
+        // The first pin leaves the screen, so every drag starts at the same place of the shelf.
+        let shelf = app.coordinate(withNormalizedOffset: .zero).withOffset(
+            CGVector(dx: 130, dy: app.windowSize.height * 0.35))
+        for _ in 0..<12 where !last.exists || !last.isHittable {
+            shelf.press(forDuration: 0.02, thenDragTo: shelf.withOffset(CGVector(dx: 0, dy: -160)))
+        }
+        #expect(last.exists && last.isHittable)
+        #expect(settings.isHittable && app.buttons["Birds"].firstMatch.isHittable)
+        Attachment.record(app.screenshot().pngRepresentation, named: "Many pins, last one.png")
+    }
+
+    /// Sites past the last line once had no way onto the screen.
+    @Test func `More pins than fit stand on pages that a push or the dots turn`() async throws {
+        let app = try XCUIApplication.touchPlume(options: ["-uitest-pins", "200"])
+        let dots = app.descendants(matching: .any)["shelfPages"].firstMatch
+        try #require(dots.waitForExistence(timeout: 10))
+        let first = app.buttons["Pin0"].firstMatch
+        try #require(first.isHittable)
+        #expect((dots.value as? String)?.hasPrefix("1 ") == true && !app.buttons["Pin199"].exists)
+        #expect(dots.frame.height >= 44 && app.windows.firstMatch.frame.contains(dots.frame))
+        Attachment.record(app.screenshot().pngRepresentation, named: "Pins, first page.png")
+        let row = first.frame.midY, width = app.windowSize.width
+        app.drag(
+            from: CGPoint(x: width * 0.75, y: row), to: CGPoint(x: width * 0.2, y: row), hold: 0, velocity: .fast,
+            stay: 0)
+        try #require(first.waitForNonExistence(timeout: 5))
+        #expect((dots.value as? String)?.hasPrefix("2 ") == true)
+        Attachment.record(app.screenshot().pngRepresentation, named: "Pins, second page.png")
+        // The leading half of the dots goes back, the other one on.
+        dots.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.5)).tap()
+        #expect(first.waitForExistence(timeout: 5))
+        let last = app.buttons["Pin199"].firstMatch
+        for _ in 0..<20 where !last.exists {
+            dots.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.5)).tap()
+            _ = last.waitForExistence(timeout: 1)
+        }
+        try #require(last.isHittable)
+        Attachment.record(app.screenshot().pngRepresentation, named: "Pins, last page.png")
+        try app.auditTouchScreen(for: [.hitRegion, .sufficientElementDescription, .trait])
+        last.tap()
+        #expect(app.siteButton("pin199.example").waitForExistence(timeout: 10))
+    }
+
+    @Test func `A tap opens a space and the pencil edits it`() async throws {
+        let app = try await open("spaces", options: [])
+        app.buttons["Add space"].firstMatch.tap()
+        let name = app.textFields["Space name"].firstMatch
+        try #require(name.waitForExistence(timeout: 5))
+        name.tap()
+        name.typeText("Work")
+        app.buttons["Save"].firstMatch.tap()
+        let work = app.buttons.matching(NSPredicate(format: "identifier == 'openSpace' AND label == 'Work'")).firstMatch
+        try #require(work.waitForExistence(timeout: 8))
+        #expect(!work.isSelected && app.buttons["Personal"].firstMatch.isSelected)
+        Attachment.record(app.screenshot().pngRepresentation, named: "Spaces list.png")
+        app.buttons["Edit Work"].firstMatch.tap()
+        try #require(name.waitForExistence(timeout: 5))
+        #expect(name.value as? String == "Work")
+        app.buttons["BackButton"].firstMatch.tap()
+        try #require(work.waitForExistence(timeout: 5))
+        work.tap()
+        let current = NSPredicate(format: "label == 'Spaces' AND value == 'Work'")
+        #expect(app.buttons.matching(current).firstMatch.waitForExistence(timeout: 8))
+        #expect(!app.navigationBars["Spaces"].exists)
+    }
+
+    @Test func `After two early ends nothing loads until the person decides`() async throws {
+        for (choice, shows) in [("Start with a new tab", "Search"), ("Review saved tabs", "New tab")] {
+            let app = XCUIApplication.startTouch(options: ["-uitest-restore-question"])
+            let question = app.alerts["Plume stopped while opening your last page."].firstMatch
+            try #require(question.waitForExistence(timeout: 15))
+            #expect(!app.webViews.firstMatch.exists)
+            Attachment.record(app.screenshot().pngRepresentation, named: "Restore question, \(choice).png")
+            try app.performAccessibilityAuditAtAnyScale(for: [.hitRegion, .textClipped, .sufficientElementDescription])
+            question.buttons[choice].firstMatch.tap()
+            #expect(question.waitForNonExistence(timeout: 5))
+            #expect(app.buttons[shows].firstMatch.waitForExistence(timeout: 5), "\(choice)")
+            #expect(!app.webViews.firstMatch.exists)
+            app.terminate()
+        }
+    }
+
+    private func checkShortcutSettings() async throws {
+        let app = try await open("settings", options: [])
+        let close = app.buttons["close"].firstMatch
+        // The form creates shortcut rows as they scroll into view.
+        for _ in 0..<4 where !close.isHittable { app.swipeUp(velocity: .slow) }
+        try #require(close.waitForExistence(timeout: 5))
+        #expect(close.label == "Close tab, ⌥⌘K")
+        close.tap()
+        let alternate = app.buttons["⌃⌘K"].firstMatch
+        try #require(alternate.waitForExistence(timeout: 5))
+        alternate.tap()
+        try #require(close.wait(for: \.label, toEqual: "Close tab, ⌃⌘K", timeout: 5))
+        app.buttons["Restore Standard Shortcuts"].firstMatch.tap()
+        #expect(close.wait(for: \.label, toEqual: "Close tab, ⌥⌘K", timeout: 5))
     }
 }

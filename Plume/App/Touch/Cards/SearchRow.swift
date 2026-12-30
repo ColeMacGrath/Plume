@@ -8,8 +8,13 @@ struct SearchRow: View {
     let stage: Stage
     /// Runs when a person chooses it.
     let choose: (CommandMatch) -> Void
+    @Environment(\.dynamicTypeSize) private var size
 
     private var detail: String { match.host.isEmpty ? match.source : match.host }
+    /// Only a title that is the site itself says enough.
+    ///
+    /// A page chooses its title, so a site inside it proves nothing and its end may not even be on screen.
+    private var isSite: Bool { match.title == detail }
 
     var body: some View {
         Button {
@@ -17,18 +22,28 @@ struct SearchRow: View {
         } label: {
             HStack(spacing: 12) {
                 Image(systemName: match.symbol == "macwindow" ? "square.on.square" : match.symbol)
-                    .foregroundStyle(stage.browser.space.color)
-                    .frame(width: 26)
-                Text(verbatim: match.title).lineLimit(1)
-                Spacer(minLength: 8)
-                if !match.title.contains(detail) {
-                    Text(verbatim: detail)
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .truncationMode(.head)
-                        .frame(maxWidth: 130, alignment: .trailing)
-                        .fixedSize(horizontal: true, vertical: false)
+                    .spaceInk(stage.browser.space.color)
+                    .frame(minWidth: 26)
+                let words =
+                    size.isAccessibilitySize
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2)) : AnyLayout(HStackLayout(spacing: 8))
+                words {
+                    Text(verbatim: match.title)
+                        .lineLimit(size.isAccessibilitySize ? 2 : 1)
+                        .truncationMode(isSite ? .head : .tail)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    if !isSite {
+                        Text(verbatim: detail)
+                            .font(.footnote)
+                            .muted()
+                            .lineLimit(1)
+                            .truncationMode(.head)
+                            .frame(
+                                maxWidth: size.isAccessibilitySize ? .infinity : 150,
+                                alignment: size.isAccessibilitySize ? .leading : .trailing
+                            )
+                            .fixedSize(horizontal: !size.isAccessibilitySize, vertical: false)
+                    }
                 }
             }
             .frame(minHeight: 48)
@@ -38,3 +53,19 @@ struct SearchRow: View {
         .accessibilityHint(Text(verbatim: match.source))
     }
 }
+
+#if DEBUG
+    #Preview {
+        TouchPreview { stage in
+            VStack {
+                SearchRow(match: .example(title: "Birds", host: "birds.example"), stage: stage) { _ in }
+                SearchRow(
+                    match: .example(
+                        title: "birds.example has a title that is much longer than one line can show",
+                        host: "a-very-long-name.nests.example"), stage: stage
+                ) { _ in }
+            }
+            .padding()
+        }
+    }
+#endif

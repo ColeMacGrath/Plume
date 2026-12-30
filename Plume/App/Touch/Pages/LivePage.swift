@@ -80,13 +80,15 @@ struct LivePage: View {
                 reason: page.failure ?? .unavailable, retry: { tab.reload() },
                 newTab: { stage.newTab(from: stage.lastTap) }, connection: page.connectionFailure,
                 reviewHTTP: reviewHTTP, missingHTTPS: page.missingHTTPS, home: page.missingSite,
-                openHome: model.openSite, openLink: openLink)
+                openHome: model.openSite, openLink: openLink, stop: page.stop,
+                reopen: model.canReopen ? { model.reopen($0) } : nil,
+                closeTab: { stage.closeTab(tab, from: stage.lastTap) }, play: stage.play)
         } else if let reason = page.failure {
             RecoveryPage(
                 reason: reason, retry: page.retryAddress == nil ? nil : { model.retryFailure() },
                 back: { model.returnToPage() }, previous: page.location, connection: page.connectionFailure,
                 reviewHTTP: reviewHTTP, missingHTTPS: page.missingHTTPS, home: page.missingSite,
-                openHome: model.openSite, openLink: openLink)
+                openHome: model.openSite, openLink: openLink, play: stage.play)
         } else if model.phase == .loading {
             // The plain page color behind this fills the window. Progress runs around the main button instead.
             if stage.isMac { LoadProgress(status: page).frame(maxHeight: .infinity, alignment: .top) }

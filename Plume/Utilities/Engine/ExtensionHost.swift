@@ -78,6 +78,10 @@ enum AddonState: Equatable {
     /// Loading it again still requires the same developer, identifier, signature and access.
     func refresh() async {
         guard !clearing else { return }
+        // A withdrawal that couldn’t be recorded earlier is tried again. An inspection may be recording a new one.
+        for record in records where !busy && UserDefaults.standard.data(forKey: prefix + record)?.isEmpty == true {
+            _ = await withdraw(record)
+        }
         let found = await search()
         guard !Task.isCancelled, !clearing else { return }
         for addon in states.keys where !found.contains(addon) {
@@ -141,6 +145,22 @@ enum AddonState: Equatable {
     private var records: [String] {
         UserDefaults.standard.dictionaryRepresentation().keys.filter { $0.hasPrefix(prefix) }
             .map { String($0.dropFirst(prefix.count)) }
+    }
+
+    /// Takes back an approval, so no earlier copy of the preferences can grant access again.
+    ///
+    /// An empty record stays in its place until the receipt says so too.
+    ///
+    /// - Parameter record: The stored name of the provider.
+    /// - Returns: Whether the receipt was replaced.
+    private func withdraw(_ record: String) async -> Bool {
+        UserDefaults.standard.set(Data(), forKey: prefix + record)
+        do { try await approvals?.revokeApproval(record, space: profile) } catch { return false }
+        // Someone may have approved it again meanwhile.
+        if UserDefaults.standard.data(forKey: prefix + record)?.isEmpty == true {
+            UserDefaults.standard.removeObject(forKey: prefix + record)
+        }
+        return true
     }
 
     // Presence only schedules validation. It never authorizes a web extension.
@@ -221,9 +241,9 @@ enum AddonState: Equatable {
                 sites: plugin.allRequestedMatchPatterns.map(\.string).sorted())
             guard rights.unavailable.isEmpty else {
                 guard token == generation[addon], !Task.isCancelled else { return }
-                UserDefaults.standard.removeObject(forKey: key(addon))
                 states[addon] = .unsupported(rights.unavailable)
-                try? await approvals?.revokeApproval(addon.record, space: profile)
+                // The next search tries again when this fails.
+                _ = await withdraw(addon.record)
                 return
             }
             guard rights.supported, let origin = Self.origin() else { throw Failure.identity }
@@ -238,11 +258,10 @@ enum AddonState: Equatable {
                 approval = saved
             } else {
                 guard token == generation[addon], !Task.isCancelled else { return }
-                if record(addon) != nil {
-                    try await approvals.revokeApproval(addon.record, space: profile)
+                if UserDefaults.standard.object(forKey: key(addon)) != nil {
+                    guard await withdraw(addon.record) else { throw Failure.identity }
                     guard token == generation[addon], !Task.isCancelled else { return }
                 }
-                UserDefaults.standard.removeObject(forKey: key(addon))
                 states[addon] = .review(rights)
                 return
             }
@@ -280,14 +299,10 @@ enum AddonState: Equatable {
     /// - Parameter addon: The extension to disable.
     func disable(_ addon: BrowserAddon) async {
         generation[addon] = nil
-        UserDefaults.standard.removeObject(forKey: key(addon))
-        guard stop(addon) else { return }
-        states[addon] = .off
-        do {
-            try await approvals?.revokeApproval(addon.record, space: profile)
-        } catch {
-            if states[addon] == .off { states[addon] = .failed }
-        }
+        // Even an extension that WebKit can’t release yet has lost its approval for the next start.
+        let isStopped = stop(addon)
+        if isStopped { states[addon] = .off }
+        if await !withdraw(addon.record), isStopped, states[addon] == .off { states[addon] = .failed }
     }
 
     /// Prevents a provider from reopening while its address or storage changes.
@@ -309,8 +324,7 @@ enum AddonState: Equatable {
         guard clearing, loaded.isEmpty else { return false }
         for addon in states.keys { await disable(addon) }
         for record in self.records {
-            UserDefaults.standard.removeObject(forKey: prefix + record)
-            do { try await approvals?.revokeApproval(record, space: profile) } catch { return false }
+            guard await withdraw(record) else { return false }
         }
         let types = WKWebExtensionController.allExtensionDataTypes
         let records = await controller.dataRecords(ofTypes: types)

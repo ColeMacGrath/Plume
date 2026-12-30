@@ -25,10 +25,16 @@ struct WorkSites: View {
                         Text(verbatim: choice.site).font(Theme.host)
                         (choice.proof.name.map { Text(verbatim: $0) } ?? Text("Work account"))
                             .foregroundStyle(theme.muted)
+                        if let mark = saved.mark(of: choice) {
+                            Text("Fingerprint ends in \(mark)").font(.callout).foregroundStyle(theme.muted)
+                        }
                     }
                     Spacer()
                     Button("Remove") { saved.remove(choice) }
-                        .accessibilityHint(Text(verbatim: choice.site))
+                        .accessibilityHint(
+                            Text(
+                                verbatim: [choice.site, choice.proof.name, saved.mark(of: choice)]
+                                    .compactMap(\.self).joined(separator: ", ")))
                 }
             }
         }

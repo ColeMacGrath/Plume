@@ -97,7 +97,9 @@ In an ordinary space, expand HTTP exceptions on a secure page to remove a rememb
 
 Open the lock in the address bar or press Option-Command-J. While a verified page is loading, the panel opens with connection details expanded. The native popover stays attached to the address, including when the sidebar appears temporarily. The native glass rim and arrow surround a single solid area for the site and controls. This keeps changing page colors away from permission labels. Reduce Transparency or increased contrast restores a solid surface. Click outside or press Escape to dismiss. Plume checks the Mac’s current camera and microphone restrictions when the ordinary popover opens without asking for new access. The site is the committed HTTPS authority. Expand Encrypted connection to inspect the leaf certificate subject and expiration when macOS provides an evaluated chain. A certificate subject is supplied by the certificate and cannot rename the site. The control never initiates a new trust evaluation. Open the lock as soon as the committed page has verified transport, even if it is still loading resources. The site name and available connection details can be inspected while loading. The settings, permission changes, data removal and zoom controls become available once loading ends. A new provisional navigation closes the popover and requires fresh evidence before reopening.
 
-Zoom updates the live page. Reset site permissions revokes the site's device decisions. Forget site clears the displayed WebKit data group, visits, device and location choices, zoom, page color, link cleaning, autoplay, lowered tracking protection, HTTP exceptions and the saved work sign-in for that site. On a Chromium page it also clears the site’s cookies and storage there. Other hosts in the data group may be signed out. Open tabs, bookmarks, saved files, saved logins and blocked JavaScript stay. A failure may leave a partially cleared site.
+Save files without asking lets this exact HTTPS site and port save ordinary files that it starts by itself. Apps, installers and scripts still ask. The same choice is in the question about a file. See <doc:DownloadsFlow>.
+
+Zoom updates the live page. Reset site permissions revokes the site's device decisions. Forget site clears the displayed WebKit data group, visits, device and location choices, zoom, page color, link cleaning, autoplay, saving files without asking, lowered tracking protection, HTTP exceptions and the saved work sign-in for that site. On a Chromium page it also clears the site’s cookies and storage there. Other hosts in the data group may be signed out. Open tabs, bookmarks, saved files, saved logins and blocked JavaScript stay. A failure may leave a partially cleared site.
 
 ### Open in the app of a website
 
@@ -143,7 +145,7 @@ Following a link that replaces the document ends its streams and opens the desti
 
 The native upload picker accepts regular files only on an unambiguous ordinary page. In Chromium, a file request doesn’t say which frame made it. If every frame shares the page’s verified origin or is blank, the picker opens at once. With another website embedded, it opens only when nobody has clicked or typed in that website for six seconds. See <doc:Security>.
 
-## Consent and clearing
+### Consent and clearing
 
 Device approval has a short delay to avoid accepting a prompt with the click that opened it. Denial remains available. Keep location choices for one use, 24 hours or until revoked. A missing or mismatched local receipt requires fresh permission. Use the native stop control to end capture.
 

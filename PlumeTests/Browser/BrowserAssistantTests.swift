@@ -77,14 +77,17 @@ import WebKit
                         "protocolVersion": "2025-11-25",
                     ], id: 1))
             await server.receive(try frame("notifications/initialized", [:]))
+            await server.flush()
             #expect(try result(0)["protocolVersion"] as? String == "2025-11-25")
         } else {
             await server.receive(try frame("server/discover", ["_meta": meta], id: 1))
+            await server.flush()
             #expect(try (result(0)["supportedVersions"] as? [String])?.first == "2026-07-28")
         }
         let instructions = try #require(result(0)["instructions"] as? String)
         #expect(instructions.contains("JavaScript requires WebKit"))
         await server.receive(try frame("tools/list", ["_meta": meta], id: 2))
+        await server.flush()
         let tools = try #require(result(1)["tools"] as? [[String: Any]])
         #expect(tools.compactMap { $0["name"] as? String } == BrowserTool.allCases.map(\.rawValue))
         let scripts = try #require(tools.first { $0["name"] as? String == "enable_site_scripts" })
@@ -121,6 +124,7 @@ import WebKit
              "io.modelcontextprotocol/clientCapabilities":{}}}}
             """
         await server.receive(Data(request.utf8))
+        await server.flush()
         let line = try #require(replies.withLock { $0.first })
         let json = try #require(JSONSerialization.jsonObject(with: line) as? [String: Any])
         let result = try #require(json["result"] as? [String: Any])
@@ -146,6 +150,7 @@ import WebKit
             #"{"jsonrpc":"2.0","method":"initialize","id":2,"params":{}}"#,
             #"{"jsonrpc":"2.0","method":"server/discover","id":3,"params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"future"}}}"#,
         ] { await server.receive(Data(frame.utf8)) }
+        await server.flush()
         let lines = replies.withLock { $0 }
         #expect(lines.count == 7)
         for line in lines {
@@ -501,8 +506,30 @@ import WebKit
                 "io.modelcontextprotocol/clientCapabilities":{}}}}
                 """
             await server.receive(Data(request.utf8))
+            await server.flush()
         }
         #expect(replies.withLock { $0.count } == 2)
         #expect(names.withLock { $0 } == ["Claude", "Claude"])
+    }
+
+    /// A client that keeps the connection open without reading once held the whole session, even its Stop.
+    @Test func `A client that stops reading can’t delay a stop`() async throws {
+        let isStuck = Mutex(true)
+        defer { isStuck.withLock { $0 = false } }
+        let written = Mutex(0)
+        let server = AssistantProtocol(
+            connected: { _ in true }, perform: { _ in nil },
+            write: { _ in
+                written.withLock { $0 += 1 }
+                while isStuck.withLock({ $0 }) { usleep(1000) }
+            })
+        let start = ContinuousClock.now
+        for _ in 0..<3 { await server.receive(Data("[]".utf8)) }
+        await server.flush(within: .milliseconds(50))
+        await server.close()
+        #expect(start.duration(to: .now) < .seconds(2))
+        isStuck.withLock { $0 = false }
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(written.withLock { $0 } == 1)
     }
 }

@@ -23,12 +23,18 @@ import Network
             guard !enabled else { return }
             job?.cancel()
             checked = nil
+            delivery = nil
             defaults.removeObject(forKey: Self.checkedKey)
             try? FileManager.default.removeItem(at: file)
         }
     }
     /// When Plume last confirmed that it has the current list.
     private(set) var checked: Date?
+    /// What the running engine answered when it last received the list, or nil before that.
+    ///
+    /// Chromium has no signal for the moment it applies a list. The engine confirms that it handed the list over and
+    /// that Chromium’s reading steps ended.
+    private(set) var delivery: ChromiumEngine.Delivery?
 
     @ObservationIgnored private(set) var job: Task<Void, Never>?
     @ObservationIgnored private var next = Date.distantPast
@@ -63,7 +69,9 @@ import Network
         /// Turns a permitted route into a session policy.
         var configuration: @Sendable ([ProxyConfiguration]) -> URLSessionConfiguration = SecurityLists.configuration
         /// Hands a verified list to a running engine and waits until Chromium has it.
-        var use: @MainActor @Sendable (SecurityList) async -> Void = { await ChromiumEngine.shared.use($0) }
+        var use: @MainActor @Sendable (SecurityList) async -> ChromiumEngine.Delivery = {
+            await ChromiumEngine.shared.use($0)
+        }
     }
 
     /// Reads the saved choice without contacting anyone.
@@ -126,7 +134,7 @@ import Network
             }
             checked = now
             defaults.set(now, forKey: Self.checkedKey)
-            if let list = found.list { await source.use(list) }
+            if let list = found.list { delivery = await source.use(list) }
         }
     }
 
@@ -134,12 +142,13 @@ import Network
     ///
     /// Returns once Chromium has it, so the first page can wait for that.
     func engineStarted() async {
+        delivery = nil
         guard enabled else { return }
         let list = try? await Self.read(file, source: source)
         guard enabled else { return }
         // Without a usable list, the next visit to Chromium may ask for one at once.
         guard let list else { return checked = nil }
-        await source.use(list)
+        delivery = await source.use(list)
     }
 
     // MARK: Parts
@@ -194,41 +203,18 @@ import Network
     ) async throws -> Answer {
         let current = version ?? "0"
         let answer = try await download(checking: true, limit: 65_536, route: route, source: source)
-        guard confirms(answer, id: source.id) else { throw URLError(.cannotParseResponse) }
-        guard ChromeStore.newer(answer, than: [(source.id, current)]) == [source.id] else { return Answer() }
+        switch ChromeUpdates.read(answer, for: [source.id])[source.id] {
+        case .current: return Answer()
+        case .offered(let offer): guard ChromeStore.isVersion(offer, newerThan: current) else { return Answer() }
+        // An error isn’t a check, even if the rest of the answer looks right. It may only be tried again sooner.
+        case .failed, .withdrawn, nil: throw URLError(.cannotParseResponse)
+        }
         let package = try await download(checking: false, limit: SecurityList.limit, route: route, source: source)
         let list = try SecurityList(package, id: source.id, publisher: source.publisher)
         guard list.isNewer(than: version), list.version == source.oldest || list.isNewer(than: source.oldest) else {
             throw ChromePackage.Failure.mismatch
         }
         return Answer(package: package, list: list)
-    }
-
-    /// Whether the service really looked up this component.
-    ///
-    /// An error isn’t a check, even if the rest of the answer looks right. It may only be tried again sooner.
-    ///
-    /// - Parameters:
-    ///   - answer: The service’s XML.
-    ///   - id: The component’s identifier.
-    /// - Returns: True for one entry about this component whose own status and update status are both fine.
-    nonisolated static func confirms(_ answer: Data, id: String) -> Bool {
-        let text = String(decoding: answer, as: UTF8.self)
-        func status(_ tag: Substring) -> Substring? {
-            tag.firstMatch(of: /\sstatus\s*=\s*["']([^"']*)["']/)?.output.1
-        }
-        // An entry that closes itself has nothing inside, so what follows belongs to another one.
-        let entries = text.matches(of: /<app\s[^>]*[^>\/]>/).filter {
-            $0.output.firstMatch(of: /\sappid\s*=\s*["']([^"']*)["']/).map { String($0.output.1) } == id
-        }
-        guard entries.count == 1, let entry = entries.first, (status(entry.output) ?? "ok") == "ok" else {
-            return false
-        }
-        let rest = text[entry.range.upperBound...]
-        let inside = rest[..<(rest.firstRange(of: "</app>")?.lowerBound ?? rest.startIndex)]
-        let checks = inside.matches(of: /<updatecheck\s[^>]*>/)
-        guard checks.count == 1, let result = checks.first.flatMap({ status($0.output) }) else { return false }
-        return result == "ok" || result == "noupdate"
     }
 
     private nonisolated static func download(

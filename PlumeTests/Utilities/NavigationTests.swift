@@ -151,6 +151,8 @@ import WebKit
         defer { engine.close() }
         var outcomes: [Bool] = []
         let view = try #require(engine.open { outcomes.append($0) } as? WKWebView)
+        let deadline = ContinuousClock.now + .seconds(3)
+        while request == nil && .now < deadline { await Task.yield() }
         let first = try #require(request)
         engine.webView(view, didFailProvisionalNavigation: first, withError: URLError(.cancelled))
         #expect(outcomes.isEmpty)
@@ -162,7 +164,7 @@ import WebKit
         #expect(engine.status.failure == nil)
     }
 
-    @Test func `A first document that fails after commit ends the loading screen`() throws {
+    @Test func `A first document that fails after commit ends the loading screen`() async throws {
         var request: WKNavigation?
         let engine = WebKitPage { view, html in
             request = view.loadHTMLString(html, baseURL: nil)
@@ -171,6 +173,8 @@ import WebKit
         defer { engine.close() }
         var outcomes: [Bool] = []
         let view = try #require(engine.open { outcomes.append($0) } as? WKWebView)
+        let deadline = ContinuousClock.now + .seconds(3)
+        while request == nil && .now < deadline { await Task.yield() }
         let navigation = try #require(request)
         // Simulate the published location between the initial commit and completion.
         engine.status.location = .local

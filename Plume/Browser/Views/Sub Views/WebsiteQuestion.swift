@@ -16,6 +16,11 @@ struct WebsiteQuestion: View {
         if case .appLink = item.kind { true } else { false }
     }
 
+    /// Whether a file can be saved for this site from now on, or nil for any other question.
+    private var remembers: Bool? {
+        if case .generatedDownload(let remembers) = item.kind { remembers } else { nil }
+    }
+
     /// Whether an earlier answer was refused, or nil for any other question.
     private var retrying: Bool? {
         if case .signIn(let retry) = item.kind { retry } else { nil }
@@ -53,7 +58,7 @@ struct WebsiteQuestion: View {
                     QuestionHeading(title: "Sign in", symbol: "key.fill", site: item.site, compact: true)
                 } else if filling != nil {
                     QuestionHeading(title: "Fill in your login", symbol: "key.fill", site: item.site, compact: true)
-                } else if item.kind == .generatedDownload {
+                } else if remembers != nil {
                     QuestionHeading(
                         title: "Download this file?", symbol: "arrow.down.to.line", site: item.site, compact: true)
                 } else if item.kind == .externalApp {
@@ -88,7 +93,7 @@ struct WebsiteQuestion: View {
                         .fixedSize(horizontal: false, vertical: true)
                     SignInFields(
                         name: $name, password: $password, asksName: filling.name, asksPassword: filling.password)
-                } else if item.kind == .generatedDownload {
+                } else if remembers != nil {
                     Text("Only save this file if you requested it. It won’t open automatically.")
                 } else {
                     if item.kind == .localApp {
@@ -123,64 +128,82 @@ struct WebsiteQuestion: View {
                     TextField("Reply to website", text: $response)
                         .onAppear { response = suggested }
                 }
-                HStack(spacing: Theme.space) {
-                    if item.kind == .leave {
-                        Button("Stay") { panels.finish(item, value: nil) }
-                            .keyboardShortcut(.cancelAction)
-                            .focused($refusing)
-                        Button("Leave page", role: .destructive) { panels.finish(item, value: "") }
-                            .keyboardShortcut("l", modifiers: [.command, .shift])
-                            .agrees()
-                    } else if retrying != nil {
-                        Button("Cancel") { panels.finish(item, value: nil) }
-                            .keyboardShortcut(.cancelAction)
-                        // HTTP separates the two with a colon, so a name can't contain one.
-                        Button("Sign in") { panels.finish(item, value: "\(name):\(password)") }
-                            .keyboardShortcut(.defaultAction)
-                            .disabled(name.isEmpty || name.contains(":"))
-                            .agrees()
-                    } else if filling != nil {
-                        Button("Cancel") { panels.finish(item, value: nil) }
-                            .keyboardShortcut(.cancelAction)
-                        Button("Fill") { panels.finish(item, value: name + "\n" + password) }
-                            .keyboardShortcut(.defaultAction)
-                            // A line break separates the two on their way to the page.
-                            .disabled(
-                                name.isEmpty && password.isEmpty || (name + password).contains(where: \.isNewline)
-                            )
-                            .agrees()
-                    } else if item.kind == .localApp {
-                        Button("Cancel") { panels.finish(item, value: nil) }
-                            .keyboardShortcut(.cancelAction)
-                            .focused($refusing)
-                        Button("Continue") { panels.finish(item, value: "") }.agrees()
-                    } else if item.kind == .externalApp || item.kind == .generatedDownload || opensApp {
-                        Button("Cancel") { panels.finish(item, value: nil) }
-                            .keyboardShortcut(.cancelAction)
-                            .focused($refusing)
-                        if item.kind == .generatedDownload {
-                            Button("Save") { panels.finish(item, value: "") }.agrees()
-                        } else {
-                            Button("Open app") { panels.finish(item, value: "") }
-                                .agrees()
-                                .accessibilityIdentifier("openApp")
-                        }
-                    } else {
-                        if item.kind != .alert {
-                            Button("Cancel") { panels.finish(item, value: nil) }
-                                .keyboardShortcut(.cancelAction)
-                                .focused($refusing)
-                        }
-                        // Closing a plain message agrees to nothing, so it doesn’t wait.
-                        let close = Button("OK") { panels.finish(item, value: response) }
-                            .keyboardShortcut("o", modifiers: [.command, .shift])
-                        if item.kind == .alert { close } else { close.agrees() }
+                if let remembers {
+                    // A phone, a longer language or larger text needs a second line.
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: Theme.space) { saving(remembers) }
+                        VStack(alignment: .leading, spacing: Theme.space) { saving(remembers) }
                     }
+                } else {
+                    answers
                 }
             }
             .defaultFocus($refusing, item.kind != .alert && retrying == nil && filling == nil)
             .buttonStyle(.glass)
             .controlSize(Theme.answerControl)
+        }
+    }
+
+    /// Refuses the file first, then the ways to save it.
+    @ViewBuilder private func saving(_ remembers: Bool) -> some View {
+        Button("Cancel") { panels.finish(item, value: nil) }
+            .keyboardShortcut(.cancelAction)
+            .focused($refusing)
+        SaveChoices(remembers: remembers) { always in
+            panels.finish(item, value: always ? PageQuestion.always : "")
+        }
+    }
+
+    private var answers: some View {
+        HStack(spacing: Theme.space) {
+            if item.kind == .leave {
+                Button("Stay") { panels.finish(item, value: nil) }
+                    .keyboardShortcut(.cancelAction)
+                    .focused($refusing)
+                Button("Leave page", role: .destructive) { panels.finish(item, value: "") }
+                    .keyboardShortcut("l", modifiers: [.command, .shift])
+                    .agrees()
+            } else if retrying != nil {
+                Button("Cancel") { panels.finish(item, value: nil) }
+                    .keyboardShortcut(.cancelAction)
+                // HTTP separates the two with a colon, so a name can't contain one.
+                Button("Sign in") { panels.finish(item, value: "\(name):\(password)") }
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(name.isEmpty || name.contains(":"))
+                    .agrees()
+            } else if filling != nil {
+                Button("Cancel") { panels.finish(item, value: nil) }
+                    .keyboardShortcut(.cancelAction)
+                Button("Fill") { panels.finish(item, value: name + "\n" + password) }
+                    .keyboardShortcut(.defaultAction)
+                    // A line break separates the two on their way to the page.
+                    .disabled(
+                        name.isEmpty && password.isEmpty || (name + password).contains(where: \.isNewline)
+                    )
+                    .agrees()
+            } else if item.kind == .localApp {
+                Button("Cancel") { panels.finish(item, value: nil) }
+                    .keyboardShortcut(.cancelAction)
+                    .focused($refusing)
+                Button("Continue") { panels.finish(item, value: "") }.agrees()
+            } else if item.kind == .externalApp || opensApp {
+                Button("Cancel") { panels.finish(item, value: nil) }
+                    .keyboardShortcut(.cancelAction)
+                    .focused($refusing)
+                Button("Open app") { panels.finish(item, value: "") }
+                    .agrees()
+                    .accessibilityIdentifier("openApp")
+            } else {
+                if item.kind != .alert {
+                    Button("Cancel") { panels.finish(item, value: nil) }
+                        .keyboardShortcut(.cancelAction)
+                        .focused($refusing)
+                }
+                // Closing a plain message agrees to nothing, so it doesn’t wait.
+                let close = Button("OK") { panels.finish(item, value: response) }
+                    .keyboardShortcut("o", modifiers: [.command, .shift])
+                if item.kind == .alert { close } else { close.agrees() }
+            }
         }
     }
 }
@@ -194,6 +217,11 @@ struct WebsiteQuestion: View {
         WebsiteQuestion(
             item: PageQuestion(
                 site: "birds.example", kind: .prompt(""), message: String(repeating: "Notes ", count: 100)),
+            panels: PagePanels())
+    }
+    #Preview("Download") {
+        WebsiteQuestion(
+            item: PageQuestion(site: "birds.example", kind: .generatedDownload(remembers: true), message: ""),
             panels: PagePanels())
     }
     #Preview("Open app") {

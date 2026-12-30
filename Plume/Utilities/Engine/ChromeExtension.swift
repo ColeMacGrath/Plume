@@ -76,6 +76,19 @@ nonisolated struct ChromeExtension: Codable, Equatable, Identifiable, Sendable {
         return new.contains { site in !earlier.sites.contains { Self.pattern(site, isWithin: $0) } }
     }
 
+    /// Only what this version asks for beyond an earlier one, for a review of the difference.
+    ///
+    /// - Parameter earlier: The version the person agreed to.
+    /// - Returns: This extension with only the new access, or nil when nothing was added.
+    func added(since earlier: ChromeExtension) -> ChromeExtension? {
+        guard wantsMore(than: earlier) else { return nil }
+        let known = Set(earlier.sites)
+        return ChromeExtension(
+            id: id, name: name, version: version, summary: summary,
+            permissions: permissions.filter { !earlier.permissions.contains($0) },
+            sites: sites.filter { !known.contains($0) }, popup: nil, options: nil, icon: nil)
+    }
+
     /// Whether a pattern covers more websites than anyone could list, such as all of them or everything in `.com`.
     ///
     /// - Parameter pattern: A Chrome match pattern.
@@ -86,11 +99,29 @@ nonisolated struct ChromeExtension: Codable, Equatable, Identifiable, Sendable {
         return host == "*" || (host.hasPrefix("*.") && !host.dropFirst(2).contains("."))
     }
 
+    /// Leaves out what this version no longer asks for.
+    ///
+    /// An update can declare less optional access. What the person gave the earlier version then ends, so the settings,
+    /// the engine and the extension all agree about what it may do.
+    ///
+    /// - Parameter choice: The person’s decisions about any version.
+    /// - Returns: The decisions that still mean something for this one.
+    func keeping(_ choice: ChromeChoice) -> ChromeChoice {
+        var kept = choice
+        kept.userScripts = choice.userScripts && wantsUserScripts
+        kept.permissions = choice.permissions.filter(optionalPermissions.contains)
+        kept.origins = choice.origins.filter { origin in
+            optionalSites.contains { Self.pattern(origin, isWithin: $0) }
+        }
+        return kept
+    }
+
     /// Adds the access the person agreed to after installation.
     ///
     /// - Parameter choice: The person’s decisions.
     /// - Returns: The same extension with its access as it is now.
     func with(_ choice: ChromeChoice) -> ChromeExtension {
+        let choice = keeping(choice)
         var copy = ChromeExtension(
             id: id, name: name, version: version, summary: summary,
             permissions: permissions + choice.permissions.filter { !permissions.contains($0) },

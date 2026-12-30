@@ -298,7 +298,9 @@ import Observation
     #if os(iOS)
         @ObservationIgnored private var waiting: Waiting?
     #endif
-    private var lastPrompt: [String: [DeviceRequest.Resource: ContinuousClock.Instant]] = [:]
+    /// When a site last asked for a device, only while that still keeps it from asking again.
+    @ObservationIgnored private(set) var lastPrompt: [String: [DeviceRequest.Resource: ContinuousClock.Instant]] = [:]
+    private static let pause = Duration.seconds(5)
 
     /// One presentation of a device request, even if another document asks for the same access.
     struct Prompt: Identifiable, Equatable {
@@ -402,11 +404,16 @@ import Observation
         let pending = request.capabilities.filter { choices[$0] == nil }
         guard
             pending.allSatisfy({ capability in
-                lastPrompt[request.site]?[capability.resource].map { now - $0 >= .seconds(5) } ?? true
+                lastPrompt[request.site]?[capability.resource].map { now - $0 >= Self.pause } ?? true
             })
         else {
             reply(false)
             return
+        }
+        // A new question is rare enough to forget here which sites asked before.
+        lastPrompt = lastPrompt.compactMapValues { times in
+            let recent = times.filter { now - $0.value < Self.pause }
+            return recent.isEmpty ? nil : recent
         }
         for capability in pending { lastPrompt[request.site, default: [:]][capability.resource] = now }
         presenting = page
@@ -524,6 +531,7 @@ import Observation
                 lastPrompt[site]?[key.resource] = nil
             }
         }
+        if lastPrompt[site]?.isEmpty == true { lastPrompt[site] = nil }
         if question?.request.site == site { finish(false) }
         for page in pages.allObjects where page.secureSite == site {
             page.revoke()

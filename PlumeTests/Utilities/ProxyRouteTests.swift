@@ -200,18 +200,45 @@ struct ProxyRouteTests {
         #expect(server(for: "in.app.corp.example", in: settings) == "198.51.100.20")
     }
 
-    @Test(.timeLimit(.minutes(1)))
-    func `Full rule lists compile without a noticeable pause`() throws {
+    @Test(.timeLimit(.minutes(1))) @MainActor
+    func `Full rule lists are ready without a noticeable pause`() async throws {
         var rules = ProxyConfigurationSet()
         rules.endpoints = [first, second]
         rules.globalRules = try (0..<ProxyConfigurationSet.maxGlobalRules).map {
             try rule("a\($0).b\($0 % 40).corp.example", .proxy($0.isMultiple(of: 2) ? first.id : second.id))
         }
         let engine = ProxyRuleEngine(configuration: rules)
-        let elapsed = ContinuousClock().measure {
-            _ = ProxyNetworkConfig.configurations(engine: engine, spaceID: nil)
+        let clock = ContinuousClock()
+        var settings: [ProxyConfiguration] = []
+        let made = clock.measure { settings = ProxyNetworkConfig.configurations(engine: engine, spaceID: nil) }
+        // WebKit needs a list only for rules that name no plain domain.
+        rules.globalRules = try (0..<ProxyConfigurationSet.maxGlobalRules).map {
+            try rule("a\($0).*.corp.example", .proxy($0.isMultiple(of: 2) ? first.id : second.id))
         }
-        #expect(elapsed < .milliseconds(250))
+        let patterns = ProxyRuleEngine(configuration: rules)
+        var json: String?
+        let written = clock.measure {
+            json = ProxyNetworkConfig.subresourceBlockListJSON(engine: patterns, spaceID: nil)
+        }
+        let source = try #require(json)
+        var compiled: [Duration] = []
+        for _ in 0..<2 {
+            let start = clock.now
+            #expect(await StarterRules.isolated(source) != nil)
+            compiled.append(start.duration(to: clock.now))
+        }
+        // The times count only when every rule is really there.
+        for index in 0..<ProxyConfigurationSet.maxGlobalRules {
+            let host = "a\(index).b\(index % 40).corp.example"
+            let expected = index.isMultiple(of: 2) ? "198.51.100.10" : "198.51.100.20"
+            #expect(server(for: host, in: settings) == expected)
+        }
+        #expect(source.components(separatedBy: "url-filter").count > ProxyConfigurationSet.maxGlobalRules)
+        #expect(ProxyNetworkConfig.subresourceBlockListJSON(engine: engine, spaceID: nil) == nil)
+        Attachment.record(
+            "Settings \(made), WebKit rules \(written), compiled first \(compiled[0]), again \(compiled[1])",
+            named: "Full rule lists")
+        #expect(made < .milliseconds(250) && written < .milliseconds(250))
     }
 
     // MARK: WebKit content rules
@@ -304,9 +331,8 @@ struct ProxyRouteTests {
     /// Loads images under a rule list and returns every address with the wrong outcome.
     @MainActor
     private func blockedImages(_ blocked: [String], allowed: [String], json: String) async throws -> [String] {
-        let list = try #require(
-            try await WKContentRuleListStore.default().compileContentRuleList(
-                forIdentifier: "plume.test.route.\(UUID().uuidString)", encodedContentRuleList: json))
+        // The app compiles private rules the same way, in a folder that goes away with the test.
+        let list = try #require(await StarterRules.isolated(json))
         let settings = WKWebViewConfiguration()
         settings.websiteDataStore = .nonPersistent()
         settings.userContentController.add(list)
@@ -315,7 +341,7 @@ struct ProxyRouteTests {
         settings.setURLSchemeHandler(handler, forURLScheme: "fixture")
         let view = WKWebView(frame: .zero, configuration: settings)
         view.loadHTMLString("<html></html>", baseURL: URL(string: "fixture://page.fixture/"))
-        while view.isLoading { try await Task.sleep(for: .milliseconds(10)) }
+        try await settle { !view.isLoading }
         let urls = (blocked + allowed).enumerated().map { index, url in
             url.replacing("http://", with: "fixture://", maxReplacements: 1) + "?item=\(index)"
         }

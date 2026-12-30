@@ -136,6 +136,12 @@ nonisolated struct OutlineChange: Decodable, Sendable {
         guard data.count <= limit else { return nil }
         return try? JSONDecoder().decode(OutlineChange.self, from: data)
     }
+
+    /// Reads a large part of a change without blocking the interface.
+    ///
+    /// - Parameter data: JSON from the engine.
+    /// - Returns: The change, or nil for anything too large or malformed.
+    @concurrent static func decode(_ data: Data) async -> OutlineChange? { read(data) }
 }
 
 /// Everything assistive apps can know about a page: its documents, their parts and which has the keyboard.

@@ -25,3 +25,12 @@ struct MainLabel: View {
         .padding(.horizontal, isPill ? 4 : 14)
     }
 }
+
+#if DEBUG
+    #Preview {
+        VStack {
+            MainLabel(label: .init(symbol: "lock.fill", text: "birds.example", isSite: true), isPill: false)
+            MainLabel(label: .init(symbol: "lock.fill", text: "birds.example", isSite: true), isPill: true)
+        }
+    }
+#endif

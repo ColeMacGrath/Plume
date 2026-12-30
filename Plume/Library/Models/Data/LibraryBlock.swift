@@ -41,7 +41,24 @@ nonisolated struct LibraryEntry: Codable, Equatable, Sendable {
     }
 
     /// The case-insensitive text searched by the library.
+    ///
+    /// It holds everything that ``isVisible(for:)`` looks at.
     var searchable: String { (title + "\n" + address + (folder.map { "\n" + $0 } ?? "")).lowercased() }
+
+    /// Whether a phrase stands in a part that a result shows.
+    ///
+    /// The query and fragment of an address are never shown, so a match only there would be a riddle.
+    ///
+    /// - Parameter phrase: The typed words.
+    /// - Returns: True for a match in the title, folder, site or path.
+    func isVisible(for phrase: String) -> Bool {
+        if title.localizedCaseInsensitiveContains(phrase) || folder?.localizedCaseInsensitiveContains(phrase) == true {
+            return true
+        }
+        guard let site = destination else { return false }
+        return site.authority.localizedCaseInsensitiveContains(phrase)
+            || site.url.path().localizedCaseInsensitiveContains(phrase)
+    }
 }
 
 /// The independently indexed collections within a space.

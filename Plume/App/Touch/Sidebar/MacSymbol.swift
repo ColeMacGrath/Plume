@@ -11,3 +11,9 @@ struct MacSymbol: View {
             .contentShape(.rect)
     }
 }
+
+#if DEBUG
+    #Preview {
+        MacSymbol(symbol: "plus")
+    }
+#endif

@@ -117,15 +117,32 @@ import Observation
         refresh()
     }
 
-    /// Lets the person begin again when the saved copy of the last sync is gone.
+    /// Lets the person begin again when the saved copy of the last sync is gone or can’t be opened.
     ///
-    /// Without this, preferences that were deleted outside Plume would keep sync from ever working again. Nothing is
-    /// lost, because a first sync only adds items.
+    /// Without this, preferences that were deleted outside Plume, or that came from another device, would keep sync
+    /// from ever working again. Nothing is lost, because a first sync only adds items.
     private func startOver() {
-        guard let defaults, defaults.object(forKey: environment.checkpointKey) == nil else { return }
-        do { try DecisionReceipt.remove(environment.checkpointKey) } catch { return }
+        guard let defaults, !hasUsableHistory(in: defaults) else { return }
+        do { try DurableRecord.remove(environment.checkpointKey, in: defaults) } catch { return }
         defaults.removeObject(forKey: environment.dateKey)
         last = nil
+    }
+
+    /// Whether the last sync can still be read.
+    ///
+    /// A locked key is no answer, so the saved copy stays.
+    private func hasUsableHistory(in defaults: UserDefaults) -> Bool {
+        let key = environment.checkpointKey
+        do {
+            guard let bytes = try DurableRecord.current(key, limit: SyncCollection.limit + 28, in: defaults) else {
+                return false
+            }
+            guard let cipher = ProtectedPreference.cipher else { return true }
+            _ = try cipher.open(bytes, for: key, limit: SyncCollection.limit)
+            return true
+        } catch {
+            return error as? LocalStorage.Failure != .invalid
+        }
     }
 
     /// Schedules one transfer after a burst of ordinary edits.

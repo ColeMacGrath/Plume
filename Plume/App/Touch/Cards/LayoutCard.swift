@@ -4,19 +4,25 @@ import SwiftUI
 struct LayoutCard: View {
     /// The window.
     let stage: Stage
+    @Environment(\.dynamicTypeSize) private var size
+
+    /// Side by side, the largest text would leave no room for the names of the choices.
+    private var choices: AnyLayout {
+        size.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 12)) : AnyLayout(HStackLayout(spacing: 12))
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             if let rail = stage.window.rail {
                 Text("Address when open").font(.headline)
-                HStack(spacing: 12) {
+                choices {
                     side(.left, title: "Left", rail: rail)
                     side(.right, title: "Right", rail: rail)
                 }
-                Text("Closed, it fills the whole line.").font(.footnote).foregroundStyle(.secondary)
+                Text("Closed, it fills the whole line.").font(.footnote).muted()
             } else {
                 Text("Layout").font(.headline)
-                HStack(spacing: 12) {
+                choices {
                     style(.touch, title: "Touch")
                     style(.mac, title: "Mac")
                 }
@@ -45,3 +51,9 @@ struct LayoutCard: View {
         }
     }
 }
+
+#if DEBUG
+    #Preview {
+        TouchPreview { LayoutCard(stage: $0) }
+    }
+#endif

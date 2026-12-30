@@ -13,16 +13,22 @@ enum HomeAction: String, CaseIterable {
 }
 
 extension Stage {
+    /// Whether nothing waits for an answer that a Home Screen choice would answer or replace.
+    var acceptsHomeAction: Bool {
+        browser.tabs.ready && card != .question && !isAsking(browser.tab) && !isClosingAll
+    }
+
     /// Runs one explicit Home Screen choice without answering or replacing a pending question.
     /// - Parameter action: The command received by this window.
     func perform(_ action: HomeAction) {
-        guard browser.tabs.ready, card != .question, !isAsking(browser.tab), !isClosingAll else { return }
+        guard acceptsHomeAction else { return }
         fingerLost()
         finishReveal()
         finishSlide()
         leaveTouchStates()
         card = nil
         sheet = nil
+        game = nil
         toast = nil
         let point = frame(.main).center
         if action != .privateTab, browser.space.isPrivate {

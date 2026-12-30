@@ -11,8 +11,12 @@ nonisolated enum ProxyProbeState: Equatable, Sendable {
     case checking
     /// The proxy accepted a TCP connection within the timeout.
     case reachable(milliseconds: Int)
-    /// The proxy could not be reached; forced traffic will fail closed.
+    /// The proxy didn’t answer in time.
     case unreachable
+    /// macOS keeps Plume away from the local network that the proxy is on.
+    case denied
+    /// Nothing was contacted, because the kill switch is on or the rules can’t be verified.
+    case blocked
 }
 
 /// Scope for adding, toggling, or deleting a proxy rule.
@@ -615,11 +619,14 @@ nonisolated enum ProxyRuleScope: Equatable, Sendable {
     /// Removes per-space proxy rules when a space is permanently deleted.
     ///
     /// - Parameter spaceID: Deleted space identifier.
-    func removeSpace(_ spaceID: UUID) async {
-        guard configuration.spaces[spaceID] != nil else { return }
+    /// - Returns: False when the rules can’t be read or saved, so some may be left.
+    func removeSpace(_ spaceID: UUID) async -> Bool {
+        await load()
+        guard !lockedOut else { return false }
+        guard configuration.spaces[spaceID] != nil else { return true }
         var next = configuration
         next.spaces[spaceID] = nil
-        _ = await commit(next)
+        return await commit(next)
     }
 
     /// Runs a single on-demand TCP connect check against the configured proxy server only.
@@ -631,7 +638,10 @@ nonisolated enum ProxyRuleScope: Equatable, Sendable {
     /// - Returns: Resulting reachability state.
     @discardableResult
     func probeEndpoint(_ endpointID: UUID) async -> ProxyProbeState {
-        guard !closed else { return .unreachable }
+        guard !closed else {
+            if configuration.endpoint(id: endpointID) != nil { probeStates[endpointID] = .blocked }
+            return .blocked
+        }
         guard let endpoint = configuration.endpoint(id: endpointID) else {
             probeStates[endpointID] = .unreachable
             return .unreachable
@@ -662,13 +672,15 @@ nonisolated enum ProxyRuleScope: Equatable, Sendable {
     /// - Parameters:
     ///   - host: Proxy hostname or IP literal.
     ///   - port: Proxy TCP port.
-    /// - Returns: `.reachable(milliseconds:)` or `.unreachable`.
+    /// - Returns: The time it took, that nothing answered, or that macOS denies the local network.
     @concurrent static func checkTCPReachability(host: String, port: UInt16) async -> ProxyProbeState {
         guard let nwPort = NWEndpoint.Port(rawValue: port) else { return .unreachable }
         let start = ContinuousClock.now
         let parameters = NWParameters.tcp
         let connection = NWConnection(host: NWEndpoint.Host(host), port: nwPort, using: parameters)
-        return await withTaskGroup(of: ProxyProbeState.self) { group in
+        // The system can deny at first and still be asking the person, so a denial counts only when the time is up.
+        let denial = ResumeOnce()
+        let result = await withTaskGroup(of: ProxyProbeState.self) { group in
             group.addTask {
                 await withCheckedContinuation { continuation in
                     let gate = ResumeOnce()
@@ -692,7 +704,11 @@ nonisolated enum ProxyRuleScope: Equatable, Sendable {
                             if gate.take() {
                                 continuation.resume(returning: .unreachable)
                             }
-                        case .setup, .preparing, .waiting:
+                        case .waiting:
+                            if case .localNetworkDenied? = connection.currentPath?.unsatisfiedReason {
+                                _ = denial.take()
+                            }
+                        case .setup, .preparing:
                             break
                         @unknown default:
                             break
@@ -711,6 +727,8 @@ nonisolated enum ProxyRuleScope: Equatable, Sendable {
             connection.cancel()
             return first
         }
+        // Taking it now fails only if the system denied the connection before.
+        return result == .unreachable && !denial.take() ? .denied : result
     }
 
     private func commit(_ proposed: ProxyConfigurationSet) async -> Bool {
