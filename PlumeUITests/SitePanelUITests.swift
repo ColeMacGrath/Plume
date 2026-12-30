@@ -546,6 +546,19 @@ import XCUIAutomation
         try #require(done.waitForExistence(timeout: 4))
         app.webViews.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.85)).click()
         #expect(done.waitForNonExistence(timeout: 4))
+        try #require(info.waitForNonExistence(timeout: 4))
+
+        let window = app.windows.firstMatch
+        window.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5))
+            .withOffset(CGVector(dx: 9, dy: 0)).hover()
+        try #require(info.wait(for: \.isHittable, toEqual: true, timeout: 4))
+        info.click()
+        try #require(done.waitForExistence(timeout: 4))
+        window.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.85)).hover()
+        try #require(done.isHittable && info.exists)
+        app.typeKey(.escape, modifierFlags: [])
+        try #require(done.waitForNonExistence(timeout: 4))
+        #expect(info.waitForNonExistence(timeout: 4))
     }
 
     #if !PLUME_STORE

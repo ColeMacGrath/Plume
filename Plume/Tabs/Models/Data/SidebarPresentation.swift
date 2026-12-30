@@ -21,6 +21,8 @@ struct SidebarPresentation: Equatable {
     private(set) var held = false
     /// Whether the Downloads popover is anchored to the floating panel.
     private(set) var downloadsOpen = false
+    /// Whether site information or the space chooser needs the panel as its anchor.
+    private(set) var popoverOpen = false
     /// Whether the pointer is in the area that will contain the panel.
     private(set) var inside = false
 
@@ -178,7 +180,7 @@ struct SidebarPresentation: Equatable {
     }
 
     private mutating func hideIfIdle() {
-        if !inside, !focused, !held, !downloadsOpen { floating = false }
+        if !inside, !focused, !held, !downloadsOpen, !popoverOpen { floating = false }
     }
 
     /// Completes a pause only if the pointer stayed in the edge.
@@ -195,7 +197,28 @@ struct SidebarPresentation: Equatable {
         floating = true
     }
 
-    /// Reveals the panel for keyboard input and respects open cards and popovers when focus leaves.
+    /// Keeps the anchor visible independently of focus, including when a shortcut opens site information.
+    ///
+    /// - Parameter open: Whether site information or the space chooser is presented.
+    mutating func showPopover(_ open: Bool) {
+        guard temporary else { return }
+        popoverOpen = open
+        if open {
+            waiting = false
+            floating = true
+        }
+        hideIfIdle()
+    }
+
+    /// Releases keyboard focus without letting a click in the hidden sidebar turn hover into a keyboard request.
+    ///
+    /// - Parameter active: Whether the tab list or address field received focus.
+    mutating func controlFocus(_ active: Bool) {
+        guard fixed || (focused && !active) else { return }
+        focus(active)
+    }
+
+    /// Reveals the panel for a keyboard command and respects open cards and popovers when focus leaves.
     ///
     /// - Parameter editing: Whether a sidebar control has keyboard focus.
     mutating func focus(_ editing: Bool) {
@@ -212,6 +235,7 @@ struct SidebarPresentation: Equatable {
         focused = false
         held = false
         downloadsOpen = false
+        popoverOpen = false
         inside = false
     }
 }

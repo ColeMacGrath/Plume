@@ -843,7 +843,8 @@ struct MainWindow: View {
         let choose: ((UUID) -> Void)? = directory?.busy == false && !blocked ? { id in requestedSpace = id } : nil
         return TabsView(
             model: tabs, privateWindow: isPrivate, spaceName: spaceName,
-            manageSpaces: manage, onBrowse: { sidebar.focus($0) },
+            manageSpaces: manage, onBrowse: { sidebar.controlFocus($0) },
+            onChooseSpace: { sidebar.showPopover($0) },
             browseOnAppearance: sidebar.focused && !editingAddress, browseRequest: browseRequest,
             newTab: presentCommand,
             showStartPage: start,
@@ -880,7 +881,7 @@ struct MainWindow: View {
                 AddressBar(
                     model: browser, sharing: !isPrivate, remembered: remembered, narrow: narrow,
                     onEdit: { editing in
-                        sidebar.focus(editing || page.showingScripts)
+                        sidebar.controlFocus(editing)
                         if !editing { browser.takeInput() }
                     },
                     editOnAppearance: sidebar.focused && editingAddress, editRequest: editRequest, returnToShelf: back,
@@ -1553,10 +1554,10 @@ struct MainWindow: View {
             #endif
             .onChange(of: active, initial: true) {
                 if active { directory?.focused = sessions }
-                if !active && !asking && page?.showingScripts != true && !sidebar.downloadsOpen { sidebar.reset() }
+                if !active && !asking && !sidebar.popoverOpen && !sidebar.downloadsOpen { sidebar.reset() }
             }
             .onChange(of: page?.showingScripts == true) { _, showing in
-                if sidebar.temporary { sidebar.focus(showing) }
+                sidebar.showPopover(showing)
             }
             .onChange(of: grid) { if grid { sidebar.reset() } }
             .onChange(of: video) { if video { sidebar.reset() } }

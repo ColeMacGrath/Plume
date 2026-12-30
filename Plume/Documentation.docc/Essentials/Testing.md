@@ -125,6 +125,8 @@ The automated narrow-window case drags the actual window to its minimum, verifie
 
 ### Sidebar checks
 
+Run `TabsUITests/hoverExit(appearance:)` with both Mac schemes. Reveal the hidden sidebar, click below the last tab and move onto the page. Repeat with a tab and the address. The panel must close each time. Move onto the page with Spaces, Downloads or site information open. The panel must stay until the popover closes, then leave without another click.
+
 Offline launches start with the standard sidebar. Add `-uitest-remember YES` to `-uitest-sidebar YES` to keep the size between launches. To judge the sidebar by eye, also add `-uitest-showcase YES`, which gives all eleven sample tabs an icon and an offline page. Drag the edge through all three sizes in both directions, double-click it and use the arrows. Rest the pointer on a pin in the first and last column and on an icon. Close each with its badge, then with the button in its card, moving there slowly and across other pins. Repeat with the sidebar floating over the page. Repeat at the minimum window size, with 300 tabs through `-uitest-many-tabs YES`, with Reduce Motion and with VoiceOver under the pointer. Hide the icons, pause at the edge and choose Show Sidebar in the panel. The icons must return. Run SidebarSizeTests, SidebarPresentationTests and the `sidebarRail(appearance:)`, `sidebarEdge()` and `rememberedSidebar()` window tests.
 
 Use `-uitest-opening-address YES` for a page that never finishes opening. Click its address, press Command-L and open it from the icon. The whole address must be selected each time, without a lock or site information.

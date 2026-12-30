@@ -50,8 +50,10 @@ struct TabHover: View {
     }
 
     var body: some View {
+        // Selecting the tab can remove its card before the pointer's grace period ends.
+        let tab = shown.flatMap { model.hoverTab($0.id) }
         GeometryReader { area in
-            if let row = shown, let tab = model.hoverTab(row.id), let site = tab.address?.authority {
+            if let row = shown, let tab, let site = tab.address?.authority {
                 TabPicture(tabs: model, tab: tab, sidebar: true) { picture in
                     let height = Theme.header + (picture == nil ? 0 : Theme.tabPreview.height)
                     let reach = height / 2 + Theme.space
@@ -79,7 +81,7 @@ struct TabHover: View {
             do { try await Task.sleep(for: wait) } catch { return }
             show(next)
         }
-        .onChange(of: shown == nil) { onOpen(shown != nil) }
+        .onChange(of: tab != nil) { _, open in onOpen(open) }
         .onDisappear { onOpen(false) }
     }
 
