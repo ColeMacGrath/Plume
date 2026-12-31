@@ -157,6 +157,8 @@ To load a page again with two fingers, Plume must know whether everything under 
 
 ### Tab data
 
+Automatic history keeps a single nonempty `q` value only on the exact HTTPS authorities and paths of the three built-in search pages. Search terms stay in the space’s encrypted history and its local backups. They don’t sync. Opening a result sends the term back to that search provider. Other query parameters and fragments are discarded.
+
 Plume encrypts ordinary profile names, colors, script blocks, saved location grants, link rules, download receipts, library records, search indexes, pictures, saved window contents and new offline backups before they reach storage. CryptoKit supplies fresh nonces. The additional authenticated data identifies the key, purpose and, for each library field, the space, collection and position. This limits disclosure from copied files. It cannot prevent deletion, rollback or access through an unlocked running app. Old files and freed pages may contain plaintext. Keep backups private.
 
 Deleting visits also empties the tabs that Undo Close Tab could bring back in every window of that space, because they hold the same addresses. History deletion and WebKit record removal are separate decisions. The second requires the displayed group to match the host at a domain boundary. Neither option removes backups. Bookmark folders are encrypted alongside their entries. Explicit bookmarks preserve the URL you choose.

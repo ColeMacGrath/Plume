@@ -6,6 +6,7 @@ An entry describes Plume as it was then. When two entries disagree, the newer on
 
 ## Unreleased
 
+- New history entries for Google, DuckDuckGo and Brave Search keep the search terms so you can reopen the results. Older entries stay as they were.
 - On Mac, a sidebar opened by hovering now closes when you move away, even after a click. It stays open while you use a popup.
 - The app icon now uses Apple’s own system backgrounds: a soft white gradient in light mode and a soft charcoal gradient in dark mode.
 - When you’re offline, or a page can’t be reached or doesn’t exist, you can play a small game with feathers. It waits where you left it. Private windows keep nothing of it.

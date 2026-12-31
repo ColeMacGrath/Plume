@@ -8,7 +8,7 @@ A confirmed <doc:BrowserFlow> request can add a bookmark only in the named activ
 
 Optional <doc:SyncFlow> shares bookmarks without pictures. History and archives stay local.
 
-Ordinary Release windows remember completed top-level HTTPS loads. History keeps the host, path, visit time and title. It drops queries and fragments, so a link in history may reopen a different view. Paths and titles can still contain sensitive information. No page picture is taken for an automatic visit. A missing or unsafe title falls back to the host and port.
+Ordinary Release windows remember completed top-level HTTPS loads. History keeps the host, path, visit time and title. On the built-in search pages for Google, DuckDuckGo and Brave Search it also keeps the search term so you can reopen the results. Older visits without terms stay unchanged. History drops other query parameters and all fragments, so filters and page positions can change. Paths, titles and search terms can contain sensitive information. No page picture is taken for an automatic visit. A missing or unsafe title falls back to the host and port.
 
 Private and Debug windows have no automatic recorder. Built-in pages, initial restoration, waking a tab and changes within a document do not add visits. Opening an approved link in a new child tab counts as a visit. In Debug, manual bookmarks and sample visits use a separate collection that ends at quit. Visits currently have no automatic expiration.
 

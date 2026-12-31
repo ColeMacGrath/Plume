@@ -30,7 +30,7 @@ import Observation
         }
     #endif
 
-    /// Queues a completed HTTPS document without its query, fragment or any page content.
+    /// Queues a completed HTTPS visit, keeping only built-in search terms from its query and no fragment.
     ///
     /// - Parameters:
     ///   - address: The engine's checked final location.
@@ -39,7 +39,7 @@ import Observation
         guard address.url.scheme?.lowercased() == "https",
             var parts = URLComponents(url: address.url, resolvingAgainstBaseURL: true)
         else { return }
-        parts.query = nil
+        parts.percentEncodedQueryItems = searchTerms(in: parts, authority: address.authority)
         parts.fragment = nil
         guard let url = parts.url, let safe = WebAddress(url), safe.authority == address.authority else { return }
         let name = title ?? ""
@@ -66,6 +66,23 @@ import Observation
             }
             writer = nil
         }
+    }
+
+    private func searchTerms(in parts: URLComponents, authority: String) -> [URLQueryItem]? {
+        guard parts.percentEncodedQuery != nil else { return nil }
+        switch (authority, parts.percentEncodedPath) {
+        case ("www.google.com", "/search"), ("duckduckgo.com", "/"), ("search.brave.com", "/search"):
+            break
+        default:
+            return nil
+        }
+
+        // Keep the original encoding so a literal plus (%2B) stays distinct from a space (+).
+        let terms = parts.percentEncodedQueryItems?.filter { $0.name.removingPercentEncoding == "q" }
+        guard let terms, terms.count == 1, let term = terms.first, term.name == "q",
+            let value = term.value, !value.isEmpty, !value.contains(";"), value.removingPercentEncoding != nil
+        else { return nil }
+        return terms
     }
 
     /// Waits for queued writes to settle before quitting or deleting visits.

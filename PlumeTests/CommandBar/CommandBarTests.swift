@@ -5,6 +5,26 @@ import Testing
 
 /// Checks search privacy and stable navigation with no real service.
 @MainActor struct CommandBarTests {
+    @Test func `History rows reopen distinct searches without tracking fields`() async throws {
+        let space = UUID()
+        let library = LocalStorage(temporary: true, initialSpace: space)
+        let recorder = try #require(LibraryModel(space: space, store: library))
+        let base = "https://www.google.com/search"
+        for term in ["shore+birds", "C%2B%2B%20%26%20caf%C3%A9"] {
+            let url = try #require(URL(string: "\(base)?source=sample&q=\(term)&token=discard#section"))
+            recorder.record(try #require(WebAddress(url)), title: "Field guide")
+        }
+        await recorder.flush()
+        let tabs = TabsModel(store: FakeTabStore()) { _ in FakeTabPage() }
+        defer { tabs.shutdown() }
+        let commands = WindowCommands(tabs: tabs, library: library, space: space)
+        let rows = await commands.matches("google")
+        let latest = try #require(AddressInput.destination(base + "?q=C%2B%2B%20%26%20caf%C3%A9"))
+        let earlier = try #require(AddressInput.destination(base + "?q=shore+birds"))
+        #expect(rows.map(\.action) == [.visit(latest), .visit(earlier)])
+        #expect(await commands.matches("shore").isEmpty)
+    }
+
     @Test func `A closed pin matches its custom name and saved address without waking until chosen`() async throws {
         let window = UUID()
         let site = try #require(AddressInput.destination("atlas.example/shorebirds"))
