@@ -75,7 +75,7 @@ A standard question has up to 352 points for its content and margins. Website me
 - Each strand has its own group, because glass bends only what lies in the groups behind it. Ocean is solid and the two in front are partly see-through, so their edges carry the reflections. macOS 26 shows the strands through each other without bending them.
 - Use at most three groups. Icon Composer allows four, and the label on developer apps needs the last one.
 - Leave the bottom right corner empty. The label goes there, clear of the feather’s tip.
-- The background is solid white by default and solid black in dark mode. Clear and tinted both come from the version Icon Composer calls mono, with its own grays: ember is the brightest and ocean the darkest. Without them the strands run together.
+- The background uses Icon Composer’s own presets, `system-light` by default and `system-dark` in dark mode, so it matches Apple’s icons. Don’t replace them with fixed colors. Clear and tinted both come from the version Icon Composer calls mono, with its own grays: ember is the brightest and ocean the darkest. Without them the strands run together.
 - The file is marked for iPhone, iPad and Mac, because the App Store version uses it too.
 - Everything a person can meet carries this exact icon. That includes the Chromium engine and its helpers, which macOS lists in notifications, privacy prompts and Activity Monitor. Those targets share the file and set `ASSETCATALOG_COMPILER_APPICON_NAME` to `Plume`.
 - Plume Debug shows the same icon with “Debug” in the bottom right corner, so nobody mistakes it for the Release app. That holds for the direct download and for the App Store version on iPhone, iPad and Mac. Release never carries a label.
