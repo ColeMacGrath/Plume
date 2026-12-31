@@ -6016,7 +6016,7 @@
       }
     },
     "Google suggestions" : {
-      "comment" : "Switch below command results.",
+      "comment" : "Google search suggestion preference in Settings.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -12048,17 +12048,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Seleccionar todo"
-          }
-        }
-      }
-    },
-    "Sends search phrases of two or more words to Google while you type." : {
-      "comment" : "Explains the suggestion preference.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Envía frases de dos o más palabras a Google mientras escribes."
           }
         }
       }

@@ -113,7 +113,7 @@ Run Debug with `-uitest-native YES -uitest-start YES -uitest-heavy-pin YES`. The
 
 ### Command bar checks
 
-Use `-uitest-native YES -uitest-sidebar YES -uitest-command YES` in Debug for a local article with an offline suggestion provider. Type “sea star” and move down to the open tab. Toggle suggestions and confirm the draft remains unchanged. Check cancellation, rejection of address-like edits and the exact outgoing request with an offline fake.
+Use `-uitest-native YES -uitest-sidebar YES -uitest-command YES` in Debug for a local article with an offline suggestion provider. Type “sea star” and move down to the open tab. In the App Store version, answer the first-use question. Confirm the offline suggestion appears without a settings switch and the draft remains unchanged. Check cancellation, rejection of address-like edits and the exact outgoing request with an offline fake.
 
 ### Permission accessibility
 

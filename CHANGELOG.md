@@ -6,6 +6,7 @@ An entry describes Plume as it was then. When two entries disagree, the newer on
 
 ## Unreleased
 
+- Google suggestions stay in Settings → General on Mac. The switch no longer takes up space below search results.
 - On Mac, the command bar now grows and shrinks smoothly below the search field as results change.
 - New history entries for Google, DuckDuckGo and Brave Search keep the search terms so you can reopen the results. Older entries stay as they were.
 - On Mac, a sidebar opened by hovering now closes when you move away, even after a click. It stays open while you use a popup.

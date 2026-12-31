@@ -151,9 +151,11 @@ import XCUIAutomation
             allow.click()
             #expect(allow.waitForNonExistence(timeout: 3))
         #endif
-        try #require(setting.waitForExistence(timeout: 3))
-        setting.click()
-        Attachment.record(app.windows.firstMatch.screenshot().image, named: "Command window, \(appearance)")
+        let suggestion = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "sea star habitat")).firstMatch
+        try #require(suggestion.waitForExistence(timeout: 4))
+        #expect(!setting.exists)
+        #expect(!app.buttons["refuseSuggestions"].exists)
+        Attachment.record(app.windows.firstMatch.screenshot().image, named: "Search suggestions, \(appearance)")
         try app.performAccessibilityAuditAtAnyScale()
         field.click()
         app.typeKey(.downArrow, modifierFlags: [])

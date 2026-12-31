@@ -44,7 +44,7 @@ Use the linked flow articles for implementation details and supported interactio
 - The genie opens a pin from the shelf and returns to the shelf with Back when the page has no earlier history.
 
 **The command bar**
-- Command-T. Words search Google, an address opens the page, and it finds open tabs, history and bookmarks. Ordinary windows can suggest multiword searches using Google. The command bar includes an off switch.
+- Command-T. Words search Google, an address opens the page, and it finds open tabs, history and bookmarks. Ordinary windows can suggest multiword searches using Google. Turn them off in Settings → General.
 
 **Features**
 - Tabs: spaces, pinned tabs, auto-archive, split view, recent tab switcher, nested tabs, search inside open tabs.

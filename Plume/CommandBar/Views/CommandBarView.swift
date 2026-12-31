@@ -27,10 +27,13 @@ struct CommandBarView: View {
             @AppStorage("googlePhraseSuggestions") private var allowed: Bool?
         #endif
         private var enabled: Bool { allowed == true }
+        private var asksForSuggestions: Bool {
+            allowed == nil && !model.pageText && service != nil && !model.text.isEmpty
+        }
     #elseif DEBUG
-        @State private var enabled = true
+        private let enabled = true
     #else
-        @AppStorage("googlePhraseSuggestions") private var enabled = true
+        @AppStorage("googlePhraseSuggestions") private var enabled = SettingsModel.suggestsByDefault
     #endif
 
     private func submit() {
@@ -109,28 +112,12 @@ struct CommandBarView: View {
                         Text("\(model.local.count) matching tabs · Use ↑ and ↓ to browse")
                             .font(.callout).foregroundStyle(theme.muted).padding(Theme.space)
                     }
-                    if !model.pageText && service != nil {
-                        #if PLUME_STORE
-                            if allowed != nil || !model.text.isEmpty {
-                                Divider().padding(.horizontal, Theme.inset)
-                                SuggestionChoice(allowed: $allowed)
-                            }
-                        #else
+                    #if PLUME_STORE
+                        if asksForSuggestions {
                             Divider().padding(.horizontal, Theme.inset)
-                            VStack(alignment: .leading, spacing: Theme.hair) {
-                                Toggle("Google suggestions", isOn: $enabled)
-                                    .toggleStyle(.switch)
-                                    .accessibilityIdentifier("suggestions")
-                                Text("Sends search phrases of two or more words to Google while you type.")
-                                    .font(.callout)
-                                    .foregroundStyle(theme.ink)
-                                    .fixedSize(horizontal: false, vertical: true)
-                            }
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(Theme.space)
-                            .background(theme.surface, in: RoundedRectangle(cornerRadius: Theme.inset))
-                        #endif
-                    }
+                            SuggestionChoice(allowed: $allowed)
+                        }
+                    #endif
                 }
                 .padding(Theme.gap)
                 .foregroundStyle(theme.ink)
@@ -144,6 +131,9 @@ struct CommandBarView: View {
                 .accessibilityAddTraits(.isModal)
             }
             .animation(still ? nil : .smooth(duration: Theme.fade), value: rows.count)
+            #if PLUME_STORE
+                .animation(still ? nil : .smooth(duration: Theme.fade), value: asksForSuggestions)
+            #endif
         }
         .onAppear {
             #if DEBUG
