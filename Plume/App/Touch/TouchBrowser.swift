@@ -305,25 +305,30 @@ import SwiftUI
     /// - Parameter tab: A tab of the space on screen.
     func select(_ tab: TouchTab) { if tab.model === tabs { tabs.select(tab.id) } }
 
-    /// Adds a start page, or opens an address in a new tab.
+    /// Opens an address in the current empty start tab or adds a tab for it.
     ///
     /// - Parameter address: A checked destination.
     /// - Returns: False when the space is full.
     @discardableResult func addTab(_ address: WebAddress? = nil) -> Bool {
-        guard tabs.ready, tabs.session.tabs.count < 1000 else { return false }
-        if address == nil { return tabs.showStartPage() }
+        guard tabs.ready else { return false }
+        guard let address else { return tabs.showStartPage() }
+        if tab.isBlank, pair == nil, tabs.acceptsPage { return tabs.visitFromStart(address) }
+        guard tabs.session.tabs.count < 1000 else { return false }
         tabs.add()
-        guard let address else { return true }
         return tabs.visitFromStart(address)
     }
 
-    /// Opens a pinned site and remembers the start page it came from.
+    /// Replaces a standalone start page only after its pin has opened.
     ///
     /// - Parameter id: The pin.
     func openPin(_ id: UUID) {
-        let from = tab.isBlank ? tab.id : nil
+        guard tabs.tab(id)?.pinned == true else { return }
+        let from = tab.id
         tabs.select(id)
-        if tabs.session.selection == id { handle(id).home = from }
+        guard tabs.session.selection == id, from != id else { return }
+        let replacesStart = tabs.canReturnToShelf(from)
+        handle(id).returnsToStart = replacesStart
+        if replacesStart { tabs.close(from) }
     }
 
     /// Closes a tab and remembers it for a moment.

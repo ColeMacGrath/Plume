@@ -6,6 +6,7 @@ An entry describes Plume as it was then. When two entries disagree, the newer on
 
 ## Unreleased
 
+- On iPhone and iPad, opening a site from the Start Page replaces the empty tab. Back still takes you to the shelf after opening a pin.
 - On Mac, pinned site icons keep their rounded corners as they open from the Start Page shelf.
 - Click the Start Page search field on Mac to open the command bar with matching tabs, bookmarks and history.
 - Google suggestions stay in Settings → General on Mac. The switch no longer takes up space below search results.

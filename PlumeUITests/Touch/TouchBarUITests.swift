@@ -241,8 +241,15 @@ import XCUIAutomation
         #expect(app.waitForTabs(2))
     }
 
-    @Test func shelfPinOpensItsTab() throws {
-        let app = try XCUIApplication.touchPlume(["birds.example"])
+    @Test(arguments: Appearance.allCases)
+    func shelfPinOpensItsTab(appearance: Appearance) throws {
+        #if targetEnvironment(simulator)
+            let hinge: XCUIHinge? = if #available(iOS 27.1, *) { XCUIDevice.shared.hinge } else { nil }
+            let original = hinge?.angle
+            defer { if let original { hinge?.angle = original } }
+            hinge?.angle = appearance == .light ? 0 : .pi
+        #endif
+        let app = try XCUIApplication.touchPlume(["birds.example"], appearance: appearance)
         try app.openMore(over: "birds.example")
         app.buttons["Pin"].firstMatch.tap()
         try #require(app.buttons["Pinned"].firstMatch.waitForExistence(timeout: 5))
@@ -259,7 +266,18 @@ import XCUIAutomation
         #expect(pin.frame.width >= 44 && pin.frame.height >= 44)
         pin.tap()
         #expect(address.waitForExistence(timeout: 8))
-        #expect(app.tabCount == 2)
+        #expect(app.waitForTabs(1))
+        Attachment.record(app.screenshot().pngRepresentation, named: "Opened pin, \(appearance).png")
+        try app.auditTouchScreen(bar: ["birds.example"])
+        #if targetEnvironment(simulator)
+            if let hinge {
+                let width = app.windowSize.width
+                hinge.angle = appearance == .light ? .pi : 0
+                try #require(address.waitForExistence(timeout: 8))
+                #expect(app.waitForTabs(1))
+                #expect(app.windowSize.width != width)
+            }
+        #endif
     }
 
     @Test func `More opens every screen and pins the site`() async throws {

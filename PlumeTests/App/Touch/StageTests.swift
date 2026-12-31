@@ -636,6 +636,36 @@ import Testing
 
     // MARK: Pinned sites on pages
 
+    @Test(arguments: [false, true])
+    func pinReplacesStart(closed: Bool) async throws {
+        try await open(["birds.example", "nests.example"])
+        let pin = browser.list[0], other = browser.tab
+        browser.tabs.togglePin(pin.id)
+        if closed { browser.close(pin) }
+        stage.newTab(from: .zero)
+        let start = browser.tab
+        try #require(start.isBlank)
+        stage.openPin(UUID(), from: .zero)
+        #expect(browser.tab === start)
+        stage.openPin(pin.id, from: .zero)
+        #expect(browser.tab === pin && browser.list.count == 2)
+        #expect(start.record == nil && browser.list.contains { $0 === other })
+        try #require(pin.canGoBack)
+        stage.goBack(from: .zero)
+        #expect(browser.tab.isBlank && browser.list.filter(\.isBlank).count == 1)
+    }
+
+    @Test func addressReplacesStart() async throws {
+        try await open()
+        let start = browser.tab
+        let address = try #require(AddressInput.destination("birds.example"))
+        stage.newTab(address, from: .zero)
+        #expect(browser.tab === start && browser.list.count == 1)
+        #expect(browser.tab.address == address)
+        stage.newTab(address, from: .zero)
+        #expect(browser.tab !== start && browser.list.count == 2)
+    }
+
     /// Three sites on a shelf with room for two, so the last one is on a second page.
     private func openShelf() async throws -> [ShelfPin] {
         try await open(["birds.example", "nests.example", "eggs.example"])

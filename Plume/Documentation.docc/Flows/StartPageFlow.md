@@ -4,6 +4,10 @@ A new tab shows the current space, local date, search field and pinned sites.
 
 ## Overview
 
+On iPhone and iPad, opening an address uses the empty start tab. Tapping a pin opens its tab and removes the empty start tab. Back can show the shelf again. See <doc:TouchInterface> for split pages.
+
+### On Mac
+
 Press Control-Command-H, choose Page → Show Start Page, or click the sidebar’s house button to reveal the shelf while keeping open pages. Plume reuses an empty start tab when one exists and otherwise creates one. Press Command-T, then Return in the empty command bar for a separate fresh tab. The search field takes keyboard focus as soon as the start page appears, including after closing the last page or dismissing the command bar. Type an address or search, then press Return. Command-L or the sidebar's search button focuses the same field. Typing directly on the Start Page stays local. Click the field to move it into the <doc:CommandBarFlow> and see matching tabs, bookmarks and visits. The click carries over your draft without sending it to a provider. Further edits follow your suggestion settings. Escape closes the command bar and restores your original draft. Escape clears the draft. An invalid address stays in the field for correction.
 
 The native search field has its own AppKit field editor. The named text field exposes the editable value. Its temporary editor does not appear as a second input in the window's accessibility hierarchy. The field editor owns text and selection while editing. Result updates leave the active editor alone. Marked text stays with the input method until composition ends.
