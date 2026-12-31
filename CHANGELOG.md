@@ -6,6 +6,7 @@ An entry describes Plume as it was then. When two entries disagree, the newer on
 
 ## Unreleased
 
+- On Mac, pinned site icons keep their rounded corners as they open from the Start Page shelf.
 - Click the Start Page search field on Mac to open the command bar with matching tabs, bookmarks and history.
 - Google suggestions stay in Settings → General on Mac. The switch no longer takes up space below search results.
 - On Mac, the command bar now grows and shrinks smoothly below the search field as results change.

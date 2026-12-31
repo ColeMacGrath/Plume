@@ -3,10 +3,40 @@ import Testing
 
 #if os(macOS)
     import AppKit
+    import SwiftUI
 #endif
 
 /// Checks geometry, interruptions and the lifetime of a page picture.
 @MainActor struct GenieTests {
+    @Test(arguments: [112, 192], [ColorScheme.light, .dark])
+    func roundedPreview(side: Int, appearance: ColorScheme) throws {
+        // The white border contrasts with the blue backdrop sampled from the center.
+        let length = CGFloat(side)
+        let tile = Color.white.frame(width: length, height: length)
+            .overlay { Color.blue.padding(length / 8) }
+        let image = try #require(ImageRenderer(content: tile).cgImage)
+        let pin = ShelfPin(id: UUID(), title: nil, site: "birds.example", image: image, open: false)
+        let trip = ShelfTrip(home: nil, pin: pin, icon: .zero, still: false)
+        let preview = GenieContent(trip: trip)
+            .frame(width: length + 64, height: length + 64)
+            .environment(\.colorScheme, appearance)
+        let rendered = try #require(ImageRenderer(content: preview).cgImage)
+        let bitmap = NSBitmapImageRep(cgImage: rendered)
+        let data = try #require(bitmap.representation(using: .png, properties: [:]))
+        Attachment.record(data, named: "Pin preview \(side), \(appearance).png")
+        // Sample one pixel inside the artwork. The blue gradient varies slightly across a row.
+        let edges = [33, side + 30]
+        for y in edges {
+            for x in edges {
+                let corner = try #require(bitmap.colorAt(x: x, y: y)?.usingColorSpace(.sRGB))
+                #expect(corner.blueComponent - corner.redComponent > 0.6)
+            }
+            let border = try #require(bitmap.colorAt(x: side / 2 + 32, y: y)?.usingColorSpace(.sRGB))
+            #expect(min(border.redComponent, border.greenComponent, border.blueComponent) > 0.95)
+        }
+        #expect(trip.pin.image === image)
+    }
+
     @Test func `Edges travel from the tile to the entire viewport`() {
         let size = CGSize(width: 900, height: 620)
         let icon = CGRect(x: 66, y: 400, width: 60, height: 60)
