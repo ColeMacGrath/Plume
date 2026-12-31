@@ -22,6 +22,8 @@ The isolated session requires TLS 1.3. The system and peer choose the key exchan
 
 ### Keyboard and appearance
 
+On Mac, the panel grows and shrinks below the field as the number of results changes. Reduce Motion makes the resize immediate. Typing and moving the highlight stay responsive throughout.
+
 The current document gives up keyboard input before the command field opens. The field requests focus inside its own window. If a covered load ends with focus on the window itself, the field requests it again. Another editor or button keeps focus. The shielded web view declines first responder even if loading finishes behind the command field. The covered document and its descendants leave the accessible reading order until dismissal. The search field stays at the same height as results change. Native questions dismiss the command bar. Increased contrast or reduced transparency supplies a solid surface.
 
 ### Search loaded tabs

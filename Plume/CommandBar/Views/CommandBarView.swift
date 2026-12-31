@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// A window-local command field with a fixed origin and keyboard-controlled matches.
+/// A window-local command field that stays anchored as the results resize beneath it.
 struct CommandBarView: View {
     /// The optional ordinary search service.
     let service: (any SearchSuggestions)?
@@ -18,6 +18,7 @@ struct CommandBarView: View {
     var intercept: (String) -> Bool = { _ in false }
     @State private var model = CommandBarModel()
     @Environment(\.plumeTheme) private var theme
+    @Environment(\.accessibilityReduceMotion) private var still
     @Environment(\.accessibilityReduceTransparency) private var solid
     #if PLUME_STORE
         #if DEBUG
@@ -44,6 +45,7 @@ struct CommandBarView: View {
 
     var body: some View {
         GeometryReader { proxy in
+            let rows = model.rows
             let opaque = solid || theme.increased
             let shape = RoundedRectangle(cornerRadius: Theme.cardRadius)
             let top = min(Theme.commandInset, max(Theme.header, proxy.size.height - Theme.commandHeight))
@@ -83,7 +85,7 @@ struct CommandBarView: View {
                     .padding(.horizontal, Theme.group)
                     .frame(height: Theme.search)
                     Divider().padding(.horizontal, Theme.inset)
-                    if model.rows.isEmpty && model.pageText {
+                    if rows.isEmpty && model.pageText {
                         if model.text.isEmpty {
                             Text("Search loaded pages in this window only.").padding()
                         } else if model.phrase.isEmpty || model.phrase.utf8.count > 512 {
@@ -93,10 +95,10 @@ struct CommandBarView: View {
                         } else {
                             Text("No matches in loaded pages.").padding()
                         }
-                    } else if model.rows.isEmpty {
+                    } else if rows.isEmpty {
                         Text("Check the address and try again.").padding()
                     } else {
-                        ForEach(model.rows) { item in
+                        ForEach(rows) { item in
                             CommandRow(item: item, selected: item.id == model.selected) {
                                 choose(item.action)
                             }
@@ -141,6 +143,7 @@ struct CommandBarView: View {
                 .accessibilityElement(children: .contain)
                 .accessibilityAddTraits(.isModal)
             }
+            .animation(still ? nil : .smooth(duration: Theme.fade), value: rows.count)
         }
         .onAppear {
             #if DEBUG
