@@ -79,7 +79,7 @@ import XCUIAutomation
             let article = window.webViews.staticTexts["Winter in the tide pools"].firstMatch
             let field = window.textFields["startSearch"]
             if field.waitForExistence(timeout: 3) {
-                field.click()
+                typeKey("l", modifierFlags: .command)
                 field.enter("tidewater.example")
                 typeKey(.return, modifierFlags: [])
             }

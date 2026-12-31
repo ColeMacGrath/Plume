@@ -6,6 +6,39 @@ import XCTest
 /// Opens only offline sites from a native start page.
 @MainActor struct StartPageUITests {
     @Test(arguments: Appearance.allCases)
+    func clickToSearch(appearance: Appearance) throws {
+        let app = XCUIApplication.freshPlume(in: appearance, article: false)
+        app.launchArguments += ["-preview-command-library", "YES"]
+        app.launch()
+        defer { app.terminate() }
+        let start = app.textFields["startSearch"]
+        let command = app.textFields["commandSearch"]
+        try #require(start.waitForExistence(timeout: 8))
+        Attachment.record(app.windows.firstMatch.screenshot().image, named: "Before search, \(appearance)")
+        start.click()
+        try #require(command.waitForExistence(timeout: 4))
+        app.typeText("example")
+        let rows = app.buttons.matching(identifier: "commandMatch")
+        try #require(rows.element(boundBy: 2).waitForExistence(timeout: 4))
+        #expect(rows.element(boundBy: 1).label.contains("chart.example"))
+        #expect(rows.element(boundBy: 2).label.contains("cove.example"))
+        #expect(command.value as? String == "example")
+        #expect(!start.exists)
+        Attachment.record(app.windows.firstMatch.screenshot().image, named: "Start search, \(appearance)")
+        try app.performAccessibilityAuditAtAnyScale()
+        app.typeKey(.escape, modifierFlags: [])
+        try #require(start.waitForExistence(timeout: 4))
+        app.typeText("cove")
+        start.click()
+        try #require(command.waitForExistence(timeout: 4))
+        #expect(command.value as? String == "cove")
+        try #require(rows.element(boundBy: 1).waitForExistence(timeout: 4))
+        app.typeKey(.downArrow, modifierFlags: [])
+        app.typeKey(.return, modifierFlags: [])
+        #expect(app.staticTexts["cove.example"].firstMatch.waitForExistence(timeout: 5))
+    }
+
+    @Test(arguments: Appearance.allCases)
     func startTyping(appearance: Appearance) throws {
         let app = XCUIApplication.freshPlume(in: appearance, article: false)
         app.launch()
@@ -306,7 +339,7 @@ import XCTest
         let search = app.textFields["startSearch"]
         try #require(search.waitForExistence(timeout: 8))
         #expect(!app.buttons["shelf-1"].exists)
-        search.click()
+        app.typeKey("l", modifierFlags: .command)
         search.typeText("file///test")
         try #require(search.value as? String == "file///test")
         search.typeKey(.return, modifierFlags: [])
@@ -349,8 +382,10 @@ import XCTest
         #expect(!app.buttons["shelf-17"].exists)
         let search = app.textFields["startSearch"]
         search.click()
-        search.enter("tide pools")
-        search.typeKey(.return, modifierFlags: [])
+        let command = app.textFields["commandSearch"]
+        try #require(command.waitForExistence(timeout: 4))
+        command.enter("tide pools")
+        command.typeKey(.return, modifierFlags: [])
         let site = app.staticTexts.matching(NSPredicate(format: "value == %@", "www.google.com")).firstMatch
         #expect(site.waitForExistence(timeout: 4))
     }

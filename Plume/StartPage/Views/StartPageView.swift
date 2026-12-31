@@ -26,6 +26,10 @@ struct StartPageView: View {
     let actions: ShelfActions
     /// Holds the pin that is turning into a cloud.
     let exit: ShelfExit
+    /// Opens this window’s command bar from the clicked field and its local draft.
+    var openSearch: ((CGRect, String) -> Void)?
+    /// Hides the original field while the command bar is using its place.
+    var searching = false
     /// Stable name for measuring an icon in content coordinates.
     static let coordinateSpace = "StartPage"
 
@@ -89,6 +93,15 @@ struct StartPageView: View {
             .frame(height: Theme.search)
             .background(theme.field, in: Capsule())
             .overlay {
+                if let openSearch {
+                    GeometryReader { field in
+                        Color.clear.contentShape(Capsule())
+                            .onTapGesture { openSearch(field.frame(in: .global), draft) }
+                            .accessibilityHidden(true)
+                    }
+                }
+            }
+            .overlay {
                 Capsule().strokeBorder(
                     focus == .search ? theme.accent : theme.divider,
                     lineWidth: focus == .search ? Theme.hair : Theme.rule
@@ -101,6 +114,7 @@ struct StartPageView: View {
                         .offset(y: Theme.outer)
                 }
             }
+            .opacity(searching ? 0 : 1)
             if pins.isEmpty {
                 Label {
                     if privateWindow {

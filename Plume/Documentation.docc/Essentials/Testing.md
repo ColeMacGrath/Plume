@@ -101,6 +101,8 @@ Launch Debug with `-uitest-start` for offline pins. Add `-uitest-more-pins` for 
 
 Check the dot and spoken state of a sleeping pin, open a closed one, and return with Command-T followed by Return. Hide the sidebar and use Command-L, Down, Right and Return. For a visual review use only `-uitest-start` and put a separate test window underneath. Compare both appearances over a pattern and over solid white and black. Keep private content out of the frame. The automated backdrop hides changes behind the window. The launch test uses XCTest for the launch metric only. Use App Launch on a separately identified Release build for the warm target.
 
+With `-uitest-native YES -preview-command-library YES`, click the Start Page field and type “example”. Check the chart bookmark and cove visit, then press Escape and confirm that clicking again carries over a local draft.
+
 In Debug, combine `-preview-command-library` with `-uitest-sidebar` and enter “example” in Command-T. Check two open tabs, the chart bookmark and the cove visit. Move the selection by keyboard without altering the field. Private windows must omit both library rows.
 
 Use `-uitest-sidebar` with `-uitest-tab-picture` to render two offline WebKit pages with different headers, search fields, menu and volume controls and hidden frames. Verify the background page on hover, each page separately in All Tabs and dismissal in both appearances. WebsiteMessageTests checks pixels before and after detaching the view, sensitive search hints, visible sandboxed frames and the stricter sleep rules. The tab menu and overview use titles and omit dormant pins.

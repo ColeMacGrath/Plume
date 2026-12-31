@@ -1049,7 +1049,7 @@ import XCUIAutomation
             }
             let search = app.textFields["startSearch"]
             try #require(search.waitForExistence(timeout: 8))
-            search.click()
+            app.typeKey("l", modifierFlags: .command)
             app.typeText("tidewater.example")
             try #require(search.value as? String == "tidewater.example")
             app.typeKey(.return, modifierFlags: [])

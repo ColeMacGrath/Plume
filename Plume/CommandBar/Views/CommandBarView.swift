@@ -16,6 +16,9 @@ struct CommandBarView: View {
     let pageLoading: Bool
     /// Takes words that mean something to Plume itself, before the text becomes an address or a search.
     var intercept: (String) -> Bool = { _ in false }
+    /// The Start Page field’s window coordinates and unsent text when opened by a click.
+    var startSearch: (frame: CGRect, draft: String)?
+    @State private var opened = false
     @State private var model = CommandBarModel()
     @Environment(\.plumeTheme) private var theme
     @Environment(\.accessibilityReduceMotion) private var still
@@ -49,6 +52,7 @@ struct CommandBarView: View {
     var body: some View {
         GeometryReader { proxy in
             let rows = model.rows
+            let origin = opened || still ? nil : startSearch?.frame
             let opaque = solid || theme.increased
             let shape = RoundedRectangle(cornerRadius: Theme.cardRadius)
             let top = min(Theme.commandInset, max(Theme.header, proxy.size.height - Theme.commandHeight))
@@ -121,12 +125,13 @@ struct CommandBarView: View {
                 }
                 .padding(Theme.gap)
                 .foregroundStyle(theme.ink)
-                .frame(maxWidth: Theme.commandWidth)
+                .frame(maxWidth: origin?.width ?? Theme.commandWidth)
                 .background(opaque ? theme.surface : theme.command, in: shape)
                 .glassEffect(opaque ? .identity : .regular, in: shape)
                 .overlay { shape.strokeBorder(theme.divider).allowsHitTesting(false) }
                 .shadow(color: theme.shadow, radius: Theme.outer, y: Theme.inset)
-                .padding(.top, top)
+                .padding(.top, origin.map { $0.minY - proxy.frame(in: .global).minY - Theme.gap } ?? top)
+                .offset(x: origin.map { $0.midX - proxy.frame(in: .global).midX } ?? 0)
                 .accessibilityElement(children: .contain)
                 .accessibilityAddTraits(.isModal)
             }
@@ -136,6 +141,10 @@ struct CommandBarView: View {
             #endif
         }
         .onAppear {
+            if let startSearch {
+                model.text = startSearch.draft
+                withAnimation(still ? nil : .smooth(duration: Theme.snap)) { opened = true }
+            }
             #if DEBUG
                 if CommandLine.arguments.contains("-preview-text") && !model.pageText {
                     model.toggleScope()
@@ -162,6 +171,8 @@ struct CommandBarView: View {
             model.installLocal(result, for: phrase)
         }
         .task(id: enabled && service != nil && !model.pageText ? model.text : nil) {
+            // A click alone must never send a draft that was typed in the local Start Page field.
+            guard model.text != startSearch?.draft else { return }
             await model.complete(service: service) { enabled }
         }
     }

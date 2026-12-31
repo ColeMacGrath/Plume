@@ -6,6 +6,7 @@ An entry describes Plume as it was then. When two entries disagree, the newer on
 
 ## Unreleased
 
+- Click the Start Page search field on Mac to open the command bar with matching tabs, bookmarks and history.
 - Google suggestions stay in Settings → General on Mac. The switch no longer takes up space below search results.
 - On Mac, the command bar now grows and shrinks smoothly below the search field as results change.
 - New history entries for Google, DuckDuckGo and Brave Search keep the search terms so you can reopen the results. Older entries stay as they were.

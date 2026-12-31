@@ -4,6 +4,8 @@ import SwiftUI
 struct CommandPresentation: ViewModifier {
     /// Presentation request from a menu or a tab control.
     @Binding var command: Bool
+    /// The field that opened the command bar, absent for a keyboard or menu request.
+    let startSearch: (frame: CGRect, draft: String)?
     /// Window-local result sources.
     let source: WindowCommands
     /// Whether the command field can currently be presented.
@@ -29,7 +31,7 @@ struct CommandPresentation: ViewModifier {
                     dismiss: { command = false },
                     pageLoading: source.tabs.current?.navigation.isLoading == true
                         || source.tabs.companion?.navigation.isLoading == true,
-                    intercept: intercept
+                    intercept: intercept, startSearch: startSearch
                 )
                 .ignoresSafeArea(.container, edges: .top)
                 .transition(.opacity)

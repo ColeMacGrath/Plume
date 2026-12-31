@@ -49,6 +49,7 @@ struct MainWindow: View {
     @Environment(SettingsModel.self) private var preferences: SettingsModel?
     @Environment(\.openWindow) private var openScene
     @State private var command = false
+    @State private var startSearch: (frame: CGRect, draft: String)?
     @State private var overview = TabOverview()
     @State private var recent = RecentCycle()
     @State private var floatingVideo = FloatingVideoModel()
@@ -667,6 +668,10 @@ struct MainWindow: View {
                 browser.navigation.sharesLocalSession(with: visit), browser.navigation.failure == nil,
                 browser.submit(visit.plain.absoluteString)
             {
+                return
+            }
+            if startSearch != nil {
+                _ = tabs.visitFromStart(site)
                 return
             }
             guard tabs.session.tabs.count < 1000 else { return }
@@ -1302,7 +1307,12 @@ struct MainWindow: View {
                     }, intercept: plays, select: openPin, returning: trip?.home == shelfID ? trip?.pin.id : nil,
                     locate: { rect in
                         if trip?.flight?.to == 0 { trip?.icon = rect }
-                    }, actions: shelfActions, exit: shelfExit
+                    }, actions: shelfActions, exit: shelfExit,
+                    openSearch: { frame, draft in
+                        guard !blocked, !command else { return }
+                        presentCommand()
+                        if command { startSearch = (frame, draft) }
+                    }, searching: presenting && startSearch != nil
                 )
                 .id(shelfID)
                 .disabled(moving)
@@ -1586,11 +1596,12 @@ struct MainWindow: View {
             .containerBackground(.clear, for: .window)
             .modifier(
                 CommandPresentation(
-                    command: $command,
+                    command: $command, startSearch: startSearch,
                     source: WindowCommands(
                         tabs: tabs, library: source?.store, space: source?.space, proxy: sessions.proxy),
                     blocked: blocked, covered: covered, performCommand: performCommand, intercept: plays)
             )
+            .onChange(of: command) { if !command { startSearch = nil } }
             .opacity(covered ? 0 : 1)
             .overlay {
                 if covered {

@@ -1,6 +1,6 @@
 # Command Bar
 
-Search, enter a site or switch tabs with Command-T. Press Command-T again to dismiss the field.
+Search, enter a site or switch tabs with Command-T. Press Command-T again to dismiss the field. Clicking the Mac Start Page search field opens the same panel from the field’s position. A web destination then uses the blank tab you clicked. Reduce Motion skips the move.
 
 ## Overview
 
