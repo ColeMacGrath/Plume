@@ -848,6 +848,23 @@ import XCUIAutomation
         #expect(shows(wren, not: robin), "Previous stayed on the second match.")
     }
 
+    /// On iPad, the late answer to a tap once closed the search again.
+    @Test func `Command-F right after a click in the page keeps Find open`() throws {
+        let app = XCUIApplication.freshPlume()
+        app.launch()
+        defer { app.terminate() }
+        let heading = app.webViews.firstMatch.staticTexts["Flight feathers"].firstMatch
+        try #require(heading.waitForExistence(timeout: 8))
+        heading.click()
+        app.typeKey("f", modifierFlags: .command)
+        let field = app.textFields["findOnPage"]
+        try #require(field.waitForExistence(timeout: 4))
+        #expect(!field.waitForNonExistence(timeout: 2))
+        app.typeText("feathers")
+        #expect(app.images["Match found"].firstMatch.waitForExistence(timeout: 4))
+        #expect(field.value as? String == "feathers")
+    }
+
     @Test(arguments: Appearance.allCases)
     func `Find stays above the page and Escape clears the phrase`(appearance: Appearance) throws {
         let app = XCUIApplication.freshPlume(in: appearance)
