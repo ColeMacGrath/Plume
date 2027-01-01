@@ -12,7 +12,7 @@ Use Settings → Spaces to edit the directory. Switch spaces from the sidebar. B
 
 Saved HTTP exceptions are scoped to one device and space. A rename or script rule change keeps the current list. Backups never authorize a cleartext visit. Earlier plaintext profiles predate exceptions. Migration stops if one claims to have an exception. See <doc:Security>.
 
-The app gives each window a ``SpacesModel``. Its pages share cookies, caches and site storage. Ordinary windows start in the initial space. Choose a dot at the bottom of the sidebar or use Manage Spaces to switch to another one. Each private window has its own temporary space.
+The app gives each window a ``SpacesModel``. Its pages share cookies, caches and site storage. Ordinary windows start in the initial space. Choose a dot at the bottom of the sidebar, swipe sideways over the sidebar with two fingers, or use Manage Spaces to switch to another one. The sidebar on iPad has all three. Each private window has its own temporary space.
 
 ### Opening a page
 

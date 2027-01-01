@@ -314,9 +314,9 @@ import XCUIAutomation
         try #require(hide.waitForExistence(timeout: 8))
         #expect(!app.tabsButton.exists)
         // The address and the title above it stay on one line.
-        try app.auditTouchScreen(bar: ["nests.example", "Flight feathers"])
+        try app.auditTouchScreen(bar: ["nests.example", "Flight feathers", "New tab"])
         // Holding a tab offers to close them all, with the same question as everywhere.
-        let row = app.buttons["Birds"].firstMatch
+        let row = app.sidebarRow("Birds")
         try #require(row.waitForExistence(timeout: 5))
         row.press(forDuration: 1)
         let all = app.buttons["Close all tabs"].firstMatch
@@ -359,9 +359,8 @@ import XCUIAutomation
         let settings = app.buttons["Settings"].firstMatch
         try #require(settings.waitForExistence(timeout: 8))
         #expect(settings.isHittable && app.windows.firstMatch.frame.contains(settings.frame))
-        #expect(app.buttons["Birds"].firstMatch.isHittable)
-        let first = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Pin0,")).firstMatch
-        let last = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Pin79,")).firstMatch
+        #expect(app.sidebarRow("Birds").isHittable)
+        let first = app.sidebarRow("Pin0"), last = app.sidebarRow("Pin79")
         try #require(first.waitForExistence(timeout: 5))
         Attachment.record(app.screenshot().pngRepresentation, named: "Many pins.png")
         // The first pin leaves the screen, so every drag starts at the same place of the shelf.
@@ -371,7 +370,7 @@ import XCUIAutomation
             shelf.press(forDuration: 0.02, thenDragTo: shelf.withOffset(CGVector(dx: 0, dy: -160)))
         }
         #expect(last.exists && last.isHittable)
-        #expect(settings.isHittable && app.buttons["Birds"].firstMatch.isHittable)
+        #expect(settings.isHittable && app.sidebarRow("Birds").isHittable)
         Attachment.record(app.screenshot().pngRepresentation, named: "Many pins, last one.png")
     }
 
@@ -396,7 +395,8 @@ import XCUIAutomation
         dots.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.5)).tap()
         #expect(first.waitForExistence(timeout: 5))
         let last = app.buttons["Pin199"].firstMatch
-        for _ in 0..<20 where !last.exists {
+        // A low window shows one line of eight, which makes 25 pages.
+        for _ in 0..<30 where !last.exists {
             dots.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.5)).tap()
             _ = last.waitForExistence(timeout: 1)
         }

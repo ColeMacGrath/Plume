@@ -287,6 +287,8 @@ import SwiftUI
     ///
     /// Links open from there.
     @ObservationIgnored var lastTap = CGPoint.zero
+    /// The height of each row of the sidebar on screen, so a page opens beside its row.
+    @ObservationIgnored var rowHeights: [UUID: CGFloat] = [:]
     /// When that was, until the finger moves.
     @ObservationIgnored var tapped: ContinuousClock.Instant?
 
@@ -339,6 +341,11 @@ import SwiftUI
     @ObservationIgnored var gridOpened: ContinuousClock.Instant?
 
     // MARK: Haptics
+
+    /// What someone typed on the start page before the field of the search card had the keyboard.
+    var typed = ""
+    /// Where the search field of the start page stands in the Mac style.
+    @ObservationIgnored var startField: CGRect?
 
     /// Counts the light taps the person feels.
     var ticks = 0

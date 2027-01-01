@@ -21,6 +21,10 @@ struct PinShelf: View {
 
     /// The size and magnification chosen in Settings.
     var tuning = ShelfTuning.compact
+    /// Whether the keyboard ring waits for the first key, for a window that people mostly touch.
+    var waitsForKeys = false
+    /// Goes to the search field.
+    let leave: () -> Void
 
     @Environment(\.plumeTheme) private var theme
     @Environment(\.accessibilityReduceMotion) private var still
@@ -29,8 +33,12 @@ struct PinShelf: View {
     @State private var lift: ShelfLift?
     /// Hides the keyboard ring after a drag, until a key is pressed or the focus moves.
     @State private var quiet = false
+    /// Counts the places a dragged pin passed, each with one light tap.
+    @State private var steps = 0
     @GestureState private var dragging = false
     private static let space = "PinShelf"
+    /// Stable name for measuring an icon in the coordinates of its start page.
+    static let page = "StartPage"
 
     /// The parts of a drag that move the other pins.
     private struct Gap: Equatable {
@@ -40,7 +48,7 @@ struct PinShelf: View {
 
     var body: some View {
         GeometryReader { proxy in
-            let space = StartPageView.coordinateSpace
+            let space = Self.page
             let width = proxy.size.width
             let capacity = ShelfLayout.capacity(width: width, count: pins.count, tuning: tuning)
             let current = min(cursor, max(0, pins.count - 1))
@@ -183,21 +191,30 @@ struct PinShelf: View {
             }
             .onChange(of: keyboard) { if keyboard { pointer = nil } }
             // Pressing a pin focuses the shelf before the drag starts.
-            .onChange(of: focus.wrappedValue) { if self.lift == nil { quiet = false } }
+            .onChange(of: focus.wrappedValue, initial: true) { if self.lift == nil { quiet = waitsForKeys } }
             // Also puts the pin back when the system cancels the drag.
             .onChange(of: dragging) { if !dragging { self.lift = nil } }
+            .sensoryFeedback(.alignment, trigger: steps)
             .task(id: pointer == nil) { if pointer != nil, !still { await PuffView.prepare() } }
             .onKeyPress(keys: [.leftArrow, .rightArrow, .upArrow, .return, .space, .escape]) { key in
+                // Keys can arrive faster than the shelf draws, so this reads the place now, not the one on screen.
+                let current = min(cursor, max(0, pins.count - 1))
                 guard key.modifiers.isDisjoint(with: [.command, .control, .option, .shift]),
                     pins.indices.contains(current)
                 else { return .ignored }
                 pointer = nil
+                let hidden = quiet && waitsForKeys
                 quiet = false
+                switch key.key {
+                // The first key only shows where the keyboard is.
+                case .leftArrow, .rightArrow, .return, .space: if hidden { return .handled }
+                default: break
+                }
                 switch key.key {
                 case .leftArrow: cursor = max(0, current - 1)
                 case .rightArrow: cursor = min(pins.count - 1, current + 1)
                 case .return, .space: activate(pins[current].id)
-                default: focus.wrappedValue = .search
+                default: leave()
                 }
                 return .handled
             }
@@ -221,7 +238,7 @@ struct PinShelf: View {
                 let plate = CGRect(
                     x: rest.plateLeft, y: Theme.shelfArea - tuning.plateHeight, width: rest.plateWidth,
                     height: tuning.plateHeight)
-                let page = proxy.bounds(of: .named(StartPageView.coordinateSpace)) ?? plate
+                let page = proxy.bounds(of: .named(Self.page)) ?? plate
                 let ids = group.map(\.id)
                 // A pin that left the shelf during its drag can’t block the next one.
                 let held = lift.flatMap { ids.contains($0.id) ? $0 : nil }
@@ -231,7 +248,7 @@ struct PinShelf: View {
                         id: pin.id, page: ids, origin: index, center: spot, pointer: sample.startLocation)
                 guard next.id == pin.id, next.fits(ids) else { return }
                 if next.follow(sample.location, count: group.count, plate: plate, bounds: page, tuning: tuning) {
-                    AlignmentFeedback.tap()
+                    steps += 1
                 }
                 pointer = nil
                 quiet = true
@@ -254,7 +271,7 @@ struct PinShelf: View {
     }
 
     private func remove(_ pin: ShelfPin, at spot: CGPoint, in proxy: GeometryProxy) {
-        let origin = proxy.frame(in: .named(StartPageView.coordinateSpace)).origin
+        let origin = proxy.frame(in: .named(Self.page)).origin
         actions.remove(pin, CGPoint(x: origin.x + spot.x, y: origin.y + spot.y))
     }
 

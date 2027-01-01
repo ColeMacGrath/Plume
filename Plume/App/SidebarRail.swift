@@ -74,7 +74,7 @@ struct SidebarRail<Transfers: View>: View {
             )
             .padding(.top, Theme.status)
             .padding(.bottom, Theme.space)
-            TabList(model: tabs, leave: { tabs.current?.takeInput() }, rail: true)
+            TabList(host: tabs, leave: { tabs.current?.takeInput() }, rail: true)
                 .buttonStyle(.plain)
             VStack(spacing: Theme.compact) {
                 if attention {

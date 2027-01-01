@@ -83,16 +83,20 @@ extension Stage {
         let area = pageArea, height = height(of: card), top = window.insets.top + 12
         if card == .search {
             let lowest = window.size.height - max(keyboard, 24) - height - 12
+            // On a start page it grows out of the field.
+            if browser.tab.isBlank, let field = startField {
+                return DropFrame(
+                    field.midX, max(top, min(field.minY, lowest)) + height / 2, field.width, height, corner: 28)
+            }
             return DropFrame(
                 area.midX, max(top, min(150, lowest)) + height / 2, min(640, area.width - 40), height, corner: 26)
         }
-        if case .pin(let id) = card {
-            // Over its site, and always above the keyboard.
-            let plate = restLayout.plate, x = restLayout.center(of: id)?.x ?? area.midX, width: CGFloat = 380
-            let lowest = min(plate.maxY, window.size.height - max(keyboard, 24) - 12)
+        if case .pin = card {
+            // In the middle of the page, and always above the keyboard.
+            let lowest = window.size.height - max(keyboard, 24) - 12
             return DropFrame(
-                min(max(x, area.minX + width / 2 + 12), area.maxX - width / 2 - 12),
-                max(top + height / 2, lowest - height / 2), width, height, corner: 30)
+                area.midX, max(top + height / 2, min(area.midY, lowest - height / 2)), min(380, area.width - 24),
+                height, corner: 30)
         }
         return DropFrame(area.minX + 12 + 180, top + (isSidebarShown ? 0 : 56) + height / 2, 360, height, corner: 26)
     }

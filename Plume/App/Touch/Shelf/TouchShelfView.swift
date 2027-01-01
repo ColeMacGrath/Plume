@@ -12,13 +12,15 @@ struct TouchShelfView: View {
     let metrics: ShelfMetrics
     /// The most lines that fit.
     let most: Int
+    /// Whether the glass is as wide as its room.
+    var fills = false
     @State private var frame = CGRect.zero
     @Environment(\.accessibilityReduceMotion) private var still
 
     var body: some View {
         let shelf = stage.shelf, pins = stage.pins, isInUse = tab === stage.browser.tab,
             held = isInUse && shelf.held?.mode != .back ? shelf.held : nil,
-            place = TouchShelf.Place(frame: frame, metrics: metrics, rows: most),
+            place = TouchShelf.Place(frame: frame, metrics: metrics, rows: most, fills: fills),
             layout = TouchShelf.layout(pins.map(\.id), at: place, held: nil, page: shelf.page)
         VStack(spacing: 0) {
             glass(pins, held: held, place: place, farewell: isInUse ? shelf.farewell : nil)
@@ -87,11 +89,6 @@ extension CGRect {
     #Preview("Touch") {
         TouchPreview(sites: [], pins: 7) {
             TouchShelfView(stage: $0, tab: $0.browser.tab, metrics: .touch, most: 3)
-        }
-    }
-    #Preview("Mac") {
-        TouchPreview(sites: [], pins: 40) {
-            TouchShelfView(stage: $0, tab: $0.browser.tab, metrics: .mac, most: 2)
         }
     }
     #Preview("Empty") {

@@ -41,6 +41,8 @@ struct SettingsSheet: View {
                         if stage.window.rail != nil { Text("Layout").muted() }
                     }
                 }
+                // Only the Mac's layout has the shelf that these change.
+                if stage.isMac { ShelfSettings(model: stage.settings) }
                 #if PLUME_WEB_BROWSER
                     Section {
                         Button("Default browser app") {

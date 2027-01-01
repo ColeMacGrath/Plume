@@ -38,18 +38,22 @@ TouchBrowser → TouchSpace → TouchTab                       the shared sessio
 - A private tab shows a mask and its position on its card, never its page, title or icon. The mask fades in while the page shrinks.
 - Without a device passcode the private lock can’t check anyone. It says so and waits for a tap on Show.
 - A tap on a pinned site opens it. Holding it edits or moves it.
+- The time, the date and the pinned sites stand in the middle of the start page, well clear of the bar. See <doc:StartPageFlow>.
 - Pinned sites that don’t all fit on the start page stand on pages with dots below the glass. A quick push sideways or a tap on the dots turns the page. A slower slide still chooses the site under the finger. A site that is being moved turns the page when it rests at the side. While all sites fit, nothing changes.
 - In Spaces, a tap opens a space and the pencil beside it edits it. A new name or color reaches every open window at once.
 - A site found by typing always shows its host, even if the page’s title repeats it. Only the field keeps its size beside the keyboard. The results grow with the largest text sizes. With the accessibility text sizes, the choices in Layout stand below each other, so their names stay whole.
 - Private browsing is the last item in Spaces, always dark, with its own temporary data. A shortcut opens a blank page without replacing earlier private pages. Returning to a locked session still requires authentication. See <doc:SettingsFlow> for hardened browsing.
-- iPad offers this style and one with a sidebar like the Mac's. The sidebar needs a window at least 744 points wide.
+- iPad offers this style and one with the Mac's own sidebar and start page. The sidebar needs a window at least 744 points wide.
 - Two pages stand one above the other in windows under 560 points, and in upright ones under 700. That covers an upright iPhone, an open iPhone Duo held upright and an upright iPad with its sidebar. Otherwise they stand side by side. A partly folded iPhone Duo always divides them at its fold.
-- A tab from the strip, a tab from the sidebar or a pinned site can be dragged onto the page. Guides show both halves as this window would divide them. So can the page itself: hold its address and carry it past the strip. A closed site opens there, and a half without a site shows the start page until one is chosen. Choosing a pinned site that already stands in the split opens it a second time as an ordinary tab. On the shelf, a split begins at the outer fifth of the page, because letting go in the middle removes the site.
+- A tab from the strip, a tab from the sidebar or a pinned site can be dragged onto the page. Guides show both halves as this window would divide them. So can the page itself: hold its address and carry it past the strip. A closed site opens there, and a half without a site shows the start page until one is chosen. Choosing a pinned site that already stands in the split opens it a second time as an ordinary tab. On the shelf of the touch style, a split begins at the outer fifth of the page, because letting go in the middle removes the site. On the shelf of the Mac style, a site can only move or go away, as on the Mac.
 - More has Split view for one hand. Holding the separator offers to hide the gap or leave split view. Leaving keeps the page in use, and an empty half goes away. A partly folded iPhone Duo keeps its gap, because nothing should stand on the fold. VoiceOver reads the share a page really has, and offers to change it only where the separator can move.
 - Opening a site from a standalone start page uses that tab. A shelf pin opens its own tab and removes the empty one. Back shows the shelf again after the pin’s page history runs out. A waiting half of a split keeps its place.
-- In the sidebar style, the start page has no row, like on the Mac. The house button shows it, and New tab opens it ready for an address.
-- In the sidebar style, the pinned sites scroll by themselves once they would fill more than about a third of the window. The tabs and the buttons below stay in reach.
-- In the sidebar style, a quick pull sideways or holding and moving takes a tab, a pinned site or the address out of the sidebar. A closed pinned site offers no Close tab.
+- In the sidebar style, an open start page has a row like any other tab, as on the Mac. The house button shows it, and New tab opens it ready for an address.
+- In the sidebar style, swiping sideways with two fingers on a trackpad or one on the screen over an empty part of the list shows the next space. One swipe moves one space. Up and down still scrolls the list.
+- In the sidebar style, a pointer that rests on a tab shows the same card as on the Mac, with its page, site and close button. Without a pointer, the chosen row shows its close button and every row has a menu.
+- In the sidebar style, holding and moving carries a tab or a pinned site to another place in the list, onto another tab to share the page, or over the page to one half of it. A quick pull sideways goes to the page at once. The address can be pulled over the page too.
+- In the sidebar style, Settings has the size and magnification of the shelf, as on the Mac.
+- With the accessibility text sizes the rows of the sidebar grow. Its buttons stop at the largest ordinary size, like those of the bar.
 - Nothing of a page stands behind Plume’s controls at the top. In an iPad window, or with the sidebar hidden, pages start below the window buttons and the sidebar button.
 - On an iPhone Duo the address stays at the bottom with the whole name. Open, it can stand at either side.
 
@@ -81,7 +85,11 @@ All tabs and the sidebar use the system’s drag, so holding opens the menu and 
 
 ### What both platforms share
 
-The sidebar draws the Mac’s own ``TabTile`` and ``TabLabel``, and the shelf draws ``PinPicture``, so a closed pinned site is gray and an open one has its colors everywhere. Texts such as the state of a download and the target of a link rule come from their models. Rows stay separate where the devices differ: a finger needs 44 points, swipes and a share sheet, and the Mac opens Finder.
+The sidebar on iPad is the Mac’s: ``TabsView`` with its list, pin tiles, menus, space chooser and hover card. Only its frame is separate. `MacSidebar` adds the sidebar button, Back, Forward and the address, and the Mac has its window buttons there.
+
+``TabHost`` is the seam between them. The list asks it to open, close, pair, pin or carry a row. ``TabsModel`` answers on the Mac, where a tab changes in place. `Stage` answers on iPad, where a page opens in a circle beside its row and a carry follows a finger. ``Theme`` gives a finger taller rows than a pointer. The Mac's drag and its event monitor stay out of the iPhone and iPad app, and the finger's parts stay out of the Mac app.
+
+``StartPageView`` with ``PinShelf`` is shared the same way. The touch style keeps its own shelf, because sliding over it is a gesture of its own. Both draw ``PinPicture``, so a closed pinned site is gray and an open one has its colors everywhere. Texts such as the state of a download and the target of a link rule come from their models. Rows stay separate where the devices differ: a finger needs 44 points, swipes and a share sheet, and the Mac opens Finder.
 
 ### Questions
 

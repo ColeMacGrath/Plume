@@ -572,29 +572,31 @@ import Testing
         secret.shutdown()
     }
 
-    @Test func `Recent cycling waits for release and respects cancellation and closed tabs`() async throws {
-        let tabs = TabsModel(store: FakeTabStore()) { _ in FakeTabPage() }
-        defer { tabs.shutdown() }
-        await tabs.restore(UUID())
-        let first = try #require(tabs.session.selection)
-        tabs.add()
-        let second = try #require(tabs.session.selection)
-        tabs.add()
-        let third = try #require(tabs.session.selection)
-        let cycle = RecentCycle()
-        cycle.step(tabs, backward: false)
-        #expect(cycle.items.map(\.id) == [third, second, first])
-        #expect(tabs.session.selection == third)
-        cycle.cancel()
-        cycle.step(tabs, backward: true)
-        cycle.finish(tabs)
-        #expect(tabs.session.selection == first)
-        cycle.step(tabs, backward: false)
-        cycle.finish(tabs)
-        #expect(tabs.session.selection == third)
-        tabs.closeSelected()
-        #expect(!tabs.recentTabs.contains { $0.id == third })
-    }
+    #if os(macOS)
+        @Test func `Recent cycling waits for release and respects cancellation and closed tabs`() async throws {
+            let tabs = TabsModel(store: FakeTabStore()) { _ in FakeTabPage() }
+            defer { tabs.shutdown() }
+            await tabs.restore(UUID())
+            let first = try #require(tabs.session.selection)
+            tabs.add()
+            let second = try #require(tabs.session.selection)
+            tabs.add()
+            let third = try #require(tabs.session.selection)
+            let cycle = RecentCycle()
+            cycle.step(tabs, backward: false)
+            #expect(cycle.items.map(\.id) == [third, second, first])
+            #expect(tabs.session.selection == third)
+            cycle.cancel()
+            cycle.step(tabs, backward: true)
+            cycle.finish(tabs)
+            #expect(tabs.session.selection == first)
+            cycle.step(tabs, backward: false)
+            cycle.finish(tabs)
+            #expect(tabs.session.selection == third)
+            tabs.closeSelected()
+            #expect(!tabs.recentTabs.contains { $0.id == third })
+        }
+    #endif
 
     @Test func `Search rejects replaced documents and cancelled work`() async throws {
         let tabs = TabsModel(store: FakeTabStore()) { _ in FakeTabPage() }

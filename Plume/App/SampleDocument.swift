@@ -21,12 +21,16 @@
                     Label("Page restored", systemImage: "checkmark.circle").font(Theme.title)
                 } else if blank || screen == .empty {
                     StartPageView(
-                        name: String(localized: "Personal"), pins: [], focusRequest: 0,
-                        submit: { _ in
-                            restored = true; return true
-                        }, select: { _, _ in }, locate: { _ in },
+                        name: String(localized: "Personal"), pins: [], focusRequest: 0, select: { _, _ in },
                         actions: ShelfActions(move: { _, _ in }, remove: { _, _ in }, edit: { _ in }),
-                        exit: ShelfExit())
+                        exit: ShelfExit()
+                    ) { focus in
+                        StartSearch(focus: focus, hasPins: false) { _ in
+                            restored = true; return true
+                        }
+                    } backdrop: {
+                        StartBackdrop()
+                    }
                 } else if screen == .upgrade, let offer = page.httpOffer {
                     HTTPWarning(page: page, cancel: { blank = true }, offer: offer)
                 } else if screen == .drawings {

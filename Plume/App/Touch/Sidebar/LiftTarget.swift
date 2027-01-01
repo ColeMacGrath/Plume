@@ -20,7 +20,7 @@ struct LiftTarget: View {
                 guard let tab = stage.lifted, session.localSession != nil else { return }
                 switch session.phase {
                 case .entering, .active: stage.sidebarCarried(tab, to: session.location)
-                case .exiting: stage.animate(Feel.drop) { stage.carry = nil }
+                case .exiting: stage.sidebarLeft()
                 default: break
                 }
             }

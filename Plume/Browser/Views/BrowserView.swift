@@ -79,17 +79,6 @@ struct BrowserView<Panel: View>: View {
         model.phase == .ready && model.navigation.failure == nil && model.navigation.signInReturn == nil
     }
 
-    private var reviewHTTP: (() -> Void)? {
-        let page = model.navigation
-        guard let review = page.routerReview else { return nil }
-        return {
-            guard page.routerReview == review, !page.passive,
-                !page.previewOnly, !page.isLoading, page.finishAuthentication == nil, page.externalCallback == nil
-            else { return }
-            page.httpOffer = review
-        }
-    }
-
     private var usedChromium: Bool {
         #if PLUME_STORE
             false
@@ -176,7 +165,7 @@ struct BrowserView<Panel: View>: View {
                         reason: model.navigation.failure ?? .unavailable, retry: retry, newTab: newTab,
                         openProxySettings: routing,
                         proxy: model.navigation.proxyDecision, portAnswered: portAnswered,
-                        connection: model.navigation.connectionFailure, reviewHTTP: reviewHTTP,
+                        connection: model.navigation.connectionFailure, reviewHTTP: model.navigation.askAgainAboutHTTP,
                         missingHTTPS: model.navigation.missingHTTPS,
                         home: model.navigation.missingSite, openHome: model.openSite, openLink: openChild,
                         stop: model.navigation.stop, reopen: model.canReopen ? { model.reopen($0) } : nil,
@@ -188,7 +177,7 @@ struct BrowserView<Panel: View>: View {
                         openProxySettings: routing,
                         proxy: model.navigation.proxyDecision, portAnswered: portAnswered,
                         previous: model.navigation.location,
-                        connection: model.navigation.connectionFailure, reviewHTTP: reviewHTTP,
+                        connection: model.navigation.connectionFailure, reviewHTTP: model.navigation.askAgainAboutHTTP,
                         missingHTTPS: model.navigation.missingHTTPS,
                         home: model.navigation.missingSite, openHome: model.openSite, openLink: openChild, play: play)
                 } else if model.phase == .loading {

@@ -241,6 +241,29 @@ struct TouchGeometryTests {
 
     // MARK: Pinned sites
 
+    /// Sites right above the address were easy to take for it.
+    @Test(arguments: windows) func `Pinned sites stay clear of the address in every window`(window: Window) {
+        let bar = window.bar
+        for count in [1, 8, 40] {
+            let places = StartPlaces(window: bar, count: count)
+            let address = bar.size.height - max(bar.insets.bottom, 10) - 52
+            #expect(places.shelf.maxY <= address - StartPlaces.clearance)
+            #expect(places.header.maxY <= places.shelf.minY || places.header.maxX <= places.shelf.minX)
+        }
+    }
+
+    /// The glass in a closed iPhone Duo has the same edges as the address below it.
+    @Test func `A closed Duo on its side shows eight sites in one line as wide as the address`() throws {
+        let bar = BarGeometry(size: CGSize(width: 678, height: 466), rail: .trailing)
+        let places = StartPlaces(window: bar, count: 8), pins = (0..<8).map { _ in UUID() }
+        let shelf = TouchShelfLayout(
+            pins: pins, frame: places.shelf, metrics: places.metrics, most: places.rows, fills: bar.isAddressFull)
+        #expect(places.rows == 1 && shelf.pages == 1 && shelf.plate.width == places.shelf.width)
+        let centers = try pins.map { try #require(shelf.center(of: $0)) }
+        #expect(centers.allSatisfy { shelf.plate.insetBy(dx: places.metrics.side / 2, dy: 0).contains($0) })
+        #expect(zip(centers, centers.dropFirst()).allSatisfy { $1.x - $0.x >= places.metrics.step })
+    }
+
     /// Sites past the last line were once missing from the shelf.
     @Test(arguments: [24, 25, 1000]) func `A phone shows every pinned site on some page`(count: Int) {
         let pins = (0..<count).map { _ in UUID() }
@@ -260,7 +283,9 @@ struct TouchGeometryTests {
         #expect(lifted.page == first.pages - 1 && lifted.pages == first.pages && !lifted.pins.contains(last))
     }
 
-    @Test(arguments: [320, 402, 960] as [CGFloat], [ShelfMetrics.touch, .mac])
+    @Test(
+        arguments: [320, 402, 960] as [CGFloat],
+        [ShelfMetrics.touch, ShelfMetrics(side: 62, step: 76, row: 76, name: 0)])
     func `Every pinned site has its own place on the shelf`(width: CGFloat, metrics: ShelfMetrics) throws {
         let pins = (0..<9).map { _ in UUID() }
         let frame = CGRect(x: 0, y: 200, width: width, height: 400)

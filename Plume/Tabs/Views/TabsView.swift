@@ -1,19 +1,23 @@
 import SwiftUI
 
 /// The space header, flat tab list and commands for one window.
-struct TabsView<Transfers: View>: View {
-    /// The tabs belonging to this window.
-    let model: TabsModel
+struct TabsView<Host: TabHost, Transfers: View>: View {
+    /// The window and its tabs.
+    let host: Host
     /// Whether to label the sidebar as temporary.
     var privateWindow = false
     /// The current ordinary space shown in the sidebar.
     var spaceName = String(localized: "Personal")
     /// Opens the Spaces page in Settings, or nil in a private window.
     var manageSpaces: (() -> Void)?
+    /// Shows private browsing where it is one of the spaces of a window.
+    var showPrivate: (() -> Void)?
     /// Reports tab list focus, including focus from a click on empty space.
     var onBrowse: (Bool) -> Void = { _ in }
     /// Keeps the sidebar available while its space chooser is open.
     var onChooseSpace: (Bool) -> Void = { _ in }
+    /// Whether the list can have the keyboard now.
+    var canBrowse = true
     /// Whether the keyboard opened this list for selection.
     var browseOnAppearance = false
     /// Identifies a fresh menu request while the list is already visible.
@@ -28,7 +32,7 @@ struct TabsView<Transfers: View>: View {
     var selectedSpace: UUID?
     /// Requests the same profile switch as the sidebar swipe.
     var chooseSpace: ((UUID) -> Void)?
-    /// The download summary provided by the app for this space.
+    /// The last controls below the tabs, such as the download summary of this space.
     @ViewBuilder let transfers: () -> Transfers
     @FocusState private var browsing: Bool
     @State private var choosing = false
@@ -37,6 +41,19 @@ struct TabsView<Transfers: View>: View {
     @State private var pointed = false
     @Environment(\.plumeTheme) private var theme
 
+    private var model: TabsModel { host.tabs }
+
+    private var shownName: String { privateWindow ? String(localized: "Private") : spaceName }
+
+    /// Whether the pointer is giving the list the keyboard.
+    private var clicked: Bool {
+        #if os(macOS)
+            NSApplication.shared.currentEvent?.type == .leftMouseDown
+        #else
+            false
+        #endif
+    }
+
     private var title: some View {
         HStack(spacing: Theme.gap) {
             if privateWindow {
@@ -44,7 +61,7 @@ struct TabsView<Transfers: View>: View {
                     .font(Theme.body)
                     .accessibilityHidden(true)
             }
-            Text(verbatim: privateWindow ? String(localized: "Private") : spaceName)
+            Text(verbatim: shownName)
                 .font(Theme.spaceName)
                 .lineLimit(1)
                 .truncationMode(.tail)
@@ -62,7 +79,13 @@ struct TabsView<Transfers: View>: View {
         } label: {
             HStack(spacing: Theme.tabRadius) {
                 Image(systemName: "plus").frame(width: Theme.icon)
-                Text("New tab").fixedSize()
+                Text("New tab")
+                    #if os(macOS)
+                        .fixedSize()
+                    #else
+                        // Large text shares this line with two buttons.
+                        .lineLimit(2).minimumScaleFactor(0.6)
+                    #endif
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, Theme.inset)
@@ -92,7 +115,7 @@ struct TabsView<Transfers: View>: View {
                         }
                         .foregroundStyle(theme.muted)
                         .padding(.horizontal, Theme.status)
-                        .frame(height: Theme.outer)
+                        .frame(minHeight: Theme.spaceRow)
                         .background(
                             hovering || choosing ? theme.hover : .clear, in: RoundedRectangle(cornerRadius: Theme.gap)
                         )
@@ -102,26 +125,30 @@ struct TabsView<Transfers: View>: View {
                     .padding(.leading, -Theme.status)
                     .popover(isPresented: $choosing, arrowEdge: .trailing) {
                         SpaceChooser(
-                            spaces: spaces, selected: selectedSpace, choose: chooseSpace, manage: manageSpaces)
+                            spaces: spaces, selected: privateWindow ? nil : selectedSpace, choose: chooseSpace,
+                            showPrivate: showPrivate, manage: manageSpaces)
                     }
                     .onChange(of: choosing) { onChooseSpace(choosing) }
                     .onDisappear { if choosing { onChooseSpace(false) } }
                     .accessibilityLabel("Spaces")
-                    .accessibilityValue(Text(verbatim: spaceName))
+                    .accessibilityValue(Text(verbatim: shownName))
                     .accessibilityIdentifier("spaceMenu")
                     .help("Spaces")
                 } else {
-                    title.foregroundStyle(theme.muted).frame(height: Theme.outer)
+                    title.foregroundStyle(theme.muted).frame(minHeight: Theme.spaceRow)
                 }
                 Spacer(minLength: 0)
             }
             .padding(.leading, Theme.compact)
             .padding(.top, Theme.space)
-            TabList(model: model, leave: leaveList)
-                .focusable()
+            TabList(host: host, leave: leaveList)
+                .focusable(canBrowse)
                 .focusEffectDisabled(pointed)
                 .focused($browsing)
-                .onChange(of: browseRequest) { browsing = true }
+                .onChange(of: browseRequest) {
+                    pointed = false
+                    browsing = true
+                }
                 .task {
                     guard browseOnAppearance else { return }
                     await Task.yield()
@@ -129,16 +156,22 @@ struct TabsView<Transfers: View>: View {
                 }
                 .onChange(of: browsing) {
                     // Moving focus while the button is down would cancel the click, so only hide the ring.
-                    pointed = browsing && NSApplication.shared.currentEvent?.type == .leftMouseDown
+                    pointed = browsing && clicked
                     onBrowse(browsing)
                     if !browsing { model.current?.takeInput() }
                 }
-                .onMoveCommand { direction in
+                .onKeyPress(keys: [.upArrow, .downArrow, .escape]) { press in
+                    guard press.modifiers.isDisjoint(with: [.command, .control, .option, .shift]) else {
+                        return .ignored
+                    }
                     pointed = false
-                    if direction == .down { model.advance(by: 1) }
-                    if direction == .up { model.advance(by: -1) }
+                    switch press.key {
+                    case .downArrow: model.advance(by: 1)
+                    case .upArrow: model.advance(by: -1)
+                    default: browsing = false
+                    }
+                    return .handled
                 }
-                .onExitCommand { browsing = false }
             if model.selected == nil && model.ready {
                 Button("Reopen pinned tab") { model.reopenPin() }
             }
@@ -151,7 +184,7 @@ struct TabsView<Transfers: View>: View {
                 HStack(spacing: Theme.compact) {
                     footer
                     if dots, let selectedSpace {
-                        SpaceDots(spaces: spaces, selected: selectedSpace, choose: chooseSpace, step: Theme.margin)
+                        SpaceDots(spaces: spaces, selected: selectedSpace, choose: chooseSpace, step: Theme.spaceStep)
                     }
                 }
                 VStack(spacing: 0) {
@@ -161,6 +194,8 @@ struct TabsView<Transfers: View>: View {
                     }
                 }
             }
+            // The buttons stop growing at the largest ordinary text size, like the system's own bars.
+            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         }
         .buttonStyle(.plain)
         .padding(.horizontal, Theme.inset)
@@ -169,8 +204,8 @@ struct TabsView<Transfers: View>: View {
     }
 }
 
-#if DEBUG
-    #Preview("Empty") { TabsView(model: TabsModel.preview()) { EmptyView() } }
-    #Preview("Long address") { TabsView(model: TabsModel.preview(long: true)) { EmptyView() } }
-    #Preview("Storage error") { TabsView(model: TabsModel.preview(failed: true)) { EmptyView() } }
+#if DEBUG && os(macOS)
+    #Preview("Empty") { TabsView(host: TabsModel.preview()) { EmptyView() } }
+    #Preview("Long address") { TabsView(host: TabsModel.preview(long: true)) { EmptyView() } }
+    #Preview("Storage error") { TabsView(host: TabsModel.preview(failed: true)) { EmptyView() } }
 #endif

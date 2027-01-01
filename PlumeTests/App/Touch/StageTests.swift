@@ -791,4 +791,78 @@ import Testing
         stage.separate(shared)
         #expect(browser.cards.count == 3)
     }
+
+    // MARK: The Mac's sidebar on iPad
+
+    /// Opens three tabs in a wide window and says where their rows are.
+    private func openSidebar() async throws -> [TouchTab] {
+        try await open(["birds.example", "nests.example", "eggs.example"])
+        stage.window = BarGeometry(size: CGSize(width: 1024, height: 1366), insets: EdgeInsets())
+        stage.settings.layoutStyle = .mac
+        try #require(stage.isMac && stage.isSidebarShown)
+        return browser.list
+    }
+
+    private func measure(_ tabs: [TouchTab]) {
+        for (index, tab) in tabs.enumerated() {
+            stage.tabs.rowFrames[tab.id] = CGRect(x: 10, y: 200 + CGFloat(index) * 50, width: 220, height: 44)
+        }
+    }
+
+    @Test func `A tab carried over the sidebar takes its new place`() async throws {
+        let tabs = try await openSidebar(), chosen = browser.tab
+        stage.sidebarCarried(tabs[0], to: CGPoint(x: 60, y: 222))
+        #expect(stage.carry?.tab === tabs[0] && stage.tabs.lifted?.id == tabs[0].id)
+        measure(tabs)
+        let end = CGPoint(x: 60, y: 342)
+        stage.sidebarCarried(tabs[0], to: end)
+        #expect(stage.tabs.rowDrop == SidebarDrop(target: tabs[2].id, zone: .after) && stage.carry?.side == nil)
+        stage.sidebarDropped(cancelled: false)
+        #expect(browser.list.map(\.id) == [tabs[1].id, tabs[2].id, tabs[0].id])
+        #expect(browser.tab === chosen && browser.pair == nil)
+        #expect(stage.carry == nil && stage.tabs.lifted == nil && !stage.tabs.draggingRow)
+    }
+
+    @Test func `A cancelled carry leaves the sidebar as it was`() async throws {
+        let tabs = try await openSidebar()
+        stage.sidebarCarried(tabs[0], to: CGPoint(x: 60, y: 222))
+        measure(tabs)
+        stage.sidebarCarried(tabs[0], to: CGPoint(x: 60, y: 342))
+        stage.sidebarDropped(cancelled: true)
+        #expect(browser.list.map(\.id) == tabs.map(\.id))
+        #expect(stage.carry == nil && stage.tabs.lifted == nil && stage.tabs.rowDrop == nil)
+        // A tab that leaves the window ends the same way.
+        stage.sidebarCarried(tabs[0], to: CGPoint(x: 60, y: 222))
+        stage.sidebarLeft()
+        #expect(browser.list.map(\.id) == tabs.map(\.id) && stage.carry == nil && stage.tabs.lifted == nil)
+    }
+
+    @Test func `A tab dropped on another row shares the page with it`() async throws {
+        let tabs = try await openSidebar()
+        stage.sidebarCarried(tabs[0], to: CGPoint(x: 60, y: 222))
+        measure(tabs)
+        stage.sidebarCarried(tabs[0], to: CGPoint(x: 60, y: 272))
+        #expect(stage.tabs.rowDrop?.zone == .join)
+        stage.sidebarDropped(cancelled: false)
+        #expect(browser.pair?.contains(tabs[0]) == true && browser.pair?.contains(tabs[1]) == true)
+        #expect(stage.carry == nil && stage.tabs.lifted == nil)
+    }
+
+    @Test func `A tab from the sidebar opens on the half of the page under the finger`() async throws {
+        let tabs = try await openSidebar(), page = stage.pageArea
+        stage.sidebarCarried(tabs[0], to: CGPoint(x: 60, y: 222))
+        stage.sidebarCarried(tabs[0], to: CGPoint(x: page.minX + 60, y: page.midY))
+        #expect(stage.carry?.side == .first)
+        stage.sidebarDropped(cancelled: false)
+        #expect(browser.pair?.first === tabs[0] && browser.pair?.second === tabs[2])
+        #expect(stage.carry == nil && stage.tabs.lifted == nil)
+    }
+
+    @Test func `Nothing leaves the sidebar while a card is open`() async throws {
+        let tabs = try await openSidebar()
+        stage.open(.search)
+        #expect(!stage.canLift(tabs[0]))
+        stage.sidebarCarried(tabs[0], to: CGPoint(x: 60, y: 222))
+        #expect(stage.carry == nil && stage.tabs.lifted == nil)
+    }
 }

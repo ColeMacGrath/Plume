@@ -978,6 +978,19 @@ nonisolated enum PageLocation: Equatable, Sendable {
     /// A local tab’s ephemeral session with no cookies inherited from an ordinary space.
     @ObservationIgnored var localSession: LocalHTTPSession?
 
+    /// Shows the question about an unencrypted visit again, or nothing when this page has none.
+    ///
+    /// The answer can come late, so the same failed page must still be waiting for it.
+    var askAgainAboutHTTP: (() -> Void)? {
+        guard let review = routerReview else { return nil }
+        return { [weak self] in
+            guard let self, routerReview == review, !passive, !previewOnly, !isLoading, finishAuthentication == nil,
+                externalCallback == nil
+            else { return }
+            httpOffer = review
+        }
+    }
+
     /// Opens the reviewed HTTP visit without another question if this space has an exception for its host and port.
     func openSavedHTTPVisit() async {
         guard let review = routerReview, let list = httpExceptions else { return }

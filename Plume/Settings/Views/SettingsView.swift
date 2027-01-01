@@ -79,20 +79,7 @@ struct SettingsView<Browser: View, Detail: View, Trailing: View>: View {
                     .foregroundStyle(theme.ink)
             }
             SearchSettings()
-            Section("Start Page") {
-                Picker("Shelf icon size", selection: $model.shelfSize) {
-                    Text("Small").tag(SettingsModel.ShelfSize.small)
-                    Text("Standard").tag(SettingsModel.ShelfSize.standard)
-                    Text("Large").tag(SettingsModel.ShelfSize.large)
-                }
-                .accessibilityIdentifier("shelfSize")
-                Picker("Shelf magnification", selection: $model.shelfMagnification) {
-                    Text("Off").tag(SettingsModel.ShelfMagnification.off)
-                    Text("Standard").tag(SettingsModel.ShelfMagnification.standard)
-                    Text("Strong").tag(SettingsModel.ShelfMagnification.strong)
-                }
-                .accessibilityIdentifier("shelfMagnification")
-            }
+            ShelfSettings(model: model)
             Section { SplitGapToggle() }
             #if !PLUME_STORE
                 Section {
@@ -109,8 +96,7 @@ struct SettingsView<Browser: View, Detail: View, Trailing: View>: View {
             #endif
             Section {
                 let choices = Picker("Archive sleeping tabs after", selection: $archiveDays) {
-                    Text("Never").tag(0)
-                    ForEach([7, 14, 30, 90], id: \.self) { days in Text("\(days) days").tag(days) }
+                    ArchiveChoices()
                 }
                 choices.accessibilityRepresentation { choices.pickerStyle(.radioGroup) }
             } footer: {

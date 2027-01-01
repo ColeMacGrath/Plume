@@ -40,10 +40,34 @@ struct Theme {
     static let tileIcon: CGFloat = 21
     /// Size of one destination in the rail.
     static let railTile = CGSize(width: 46, height: 38)
-    /// Height of a tab with its name.
-    static let tab: CGFloat = 34
-    /// Height of a tab in a call, which adds a second line.
-    static let callTab: CGFloat = 44
+    #if os(macOS)
+        /// Height of a tab with its name.
+        static let tab: CGFloat = 34
+        /// Height of a tab in a call, which adds a second line.
+        static let callTab: CGFloat = 44
+        /// Size of the area that closes a tab with its name.
+        static let tabClose = CGSize(width: 24, height: 32)
+        /// Side of a small control without a border.
+        static let control: CGFloat = 32
+        /// Height of the space’s name above its tabs.
+        static let spaceRow: CGFloat = 24
+        /// Width of one space beside the other controls of the last line.
+        static let spaceStep: CGFloat = 20
+    #else
+        // A finger needs more room than a pointer.
+        /// Height of a tab with its name.
+        static let tab: CGFloat = 44
+        /// Height of a tab in a call, which adds a second line.
+        static let callTab: CGFloat = 52
+        /// Size of the area that closes a tab with its name.
+        static let tabClose = CGSize(width: 44, height: 44)
+        /// Side of a small control without a border.
+        static let control: CGFloat = 44
+        /// Height of the space’s name above its tabs.
+        static let spaceRow: CGFloat = 40
+        /// Width of one space beside the other controls of the last line.
+        static let spaceStep: CGFloat = 28
+    #endif
     /// Radius of a tab with its name, and the space after its icon.
     static let tabRadius: CGFloat = 11
     /// Side of the dot on an open pin, shown only with Differentiate Without Color.
@@ -66,8 +90,10 @@ struct Theme {
     static let edge: CGFloat = 18
     /// Tracking for the large space heading.
     static let nameTracking: CGFloat = -3
-    /// Space between the date and the search field.
-    static let searchGap: CGFloat = 38
+    /// Space between the date and the search field, with room for the name of the space.
+    static let searchGap: CGFloat = 46
+    /// Point size of the time on the start page.
+    nonisolated static let clock: CGFloat = 112
     /// Reserved height for the caption and the shelf.
     static let shelfArea: CGFloat = 198
     /// Height of the shelf glass.
@@ -240,10 +266,15 @@ struct Theme {
         /// The words of the answers to a question.
         static let answer = Font.body
     #endif
-    /// The name on the start page.
+    /// Plume’s name in Settings, and the letter of a pin on its way to a page.
     static let name = Font.system(size: 62, weight: .bold)
-    /// The date on the start page.
-    static let date = Font.system(size: dateSize, weight: .medium)
+    #if os(macOS)
+        /// The date on the start page.
+        static let date = Font.system(size: dateSize, weight: .medium)
+    #else
+        /// The date on the start page.
+        static let date = Font.callout.weight(.medium)
+    #endif
     /// Point size shared by the date and the native search field.
     static let dateSize: CGFloat = 16
     /// Time in seconds to catch up to the latest reported page progress.
@@ -331,8 +362,12 @@ struct Theme {
             ? Color(.sRGB, red: 48 / 255, green: 60 / 255, blue: 69 / 255)
             : Color(.sRGB, red: 226 / 255, green: 233 / 255, blue: 235 / 255)
     }
-    /// The tint of the fixed sidebar, the start page and any glass over a page, whose colors a site chooses.
+    /// The tint of the fixed sidebar and any glass over a page, whose colors a site chooses.
     var tint: Color { surface.opacity(dark ? 0.66 : 0.64) }
+    /// The light tint over the wallpaper on the start page.
+    var startTint: Color { surface.opacity(0.10) }
+    /// The shade behind the words of a start page.
+    var startShade: Color { dark ? Color(.sRGB, white: 0, opacity: 0.30) : Color(.sRGB, white: 1, opacity: 0.30) }
     /// A stronger tint for an overlay sidebar.
     var floating: Color { surface.opacity(0.82) }
     /// The backing of the selected row.

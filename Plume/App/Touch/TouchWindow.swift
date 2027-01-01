@@ -70,6 +70,8 @@ struct TouchWindow: View {
                         browser.tabs.close(id)
                     }
                 }
+                // The Mac style on an iPad: -uitest-layout mac.
+                if UserDefaults.standard.string(forKey: "uitest-layout") == "mac" { launch.settings.layoutStyle = .mac }
                 // One screen of the app at once: -uitest-sheet <name>.
                 if let index = words.firstIndex(of: "-uitest-sheet"), index + 1 < words.count {
                     let sheets: [String: StageSheet] = [

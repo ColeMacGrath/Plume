@@ -104,10 +104,20 @@ import WebKit
             page.offerRouterReview(review, failed: root)
             #expect(page.routerReview == review)
             #expect(page.httpOffer == nil)
-            page.httpOffer = review
+            // The button of an earlier look at the page works only while that page still waits.
+            let ask = try #require(page.askAgainAboutHTTP)
+            page.finishAuthentication = { _ in true }
+            ask()
+            #expect(page.httpOffer == nil)
+            page.finishAuthentication = nil
+            ask()
             #expect(page.currentHTTPVisit == review)
             page.failure = .proxyBlocked
             #expect(page.currentHTTPVisit == nil && page.routerReview == nil)
+            #expect(page.askAgainAboutHTTP == nil)
+            page.httpOffer = nil
+            ask()
+            #expect(page.httpOffer == nil)
         }
         // No server receives a fragment, so the review leaves it out.
         let fragment = try #require(AddressInput.destination("10.0.0.1#secret")?.routerReview)

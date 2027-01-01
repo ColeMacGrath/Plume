@@ -99,12 +99,32 @@ Measure a clean profile and one with compiled rules against the same offline pag
 
 Compare a plain background with a moving synthetic pattern behind the same window. Separate app work from WindowServer and GPU time. Record frame hitches during a shelf sweep, a pin opening and an interrupted return. Verify that animation work stops when the pointer leaves. Measure snapshot time and peak memory independently of rendering. Repeat with reduced motion and transparency.
 
+macOS draws the blur behind a start page outside of Plume’s process, and only a system view can show what lies behind the window. So a Metal view can’t replace it, and the choice of the material decides the cost. ``StartBackdrop`` was compared with the regular Liquid Glass that it replaced:
+
+| Background, 1320 × 816 points | GPU, picture moving behind | WindowServer, picture moving behind | GPU, nothing moving |
+|---|---|---|---|
+| Nothing | 4.4% (1.7–21.5) | 23.7% (19.4–32.6) | 0.1% (0.1–1.3) |
+| Liquid Glass with the old tint | 43.5% (43.4–43.6) | 33.0% (32.7–34.8) | 0.2% (0.2–0.3) |
+| ``StartBackdrop`` with ``StartShade`` | 22.0% (21.9–23.5) | 23.0% (22.9–27.0) | 0.1% (0.1–0.3) |
+
+Medians and ranges of three rounds of 3 to 3.5 seconds each, on an M3 with macOS 27.3 and its built-in display. The GPU number is the device utilization that the graphics driver reports, for the whole Mac. A small tool drew only the background over a synthetic picture, without the clock, the shelf or a page. Compare the numbers with each other, never with another Mac. Energy wasn’t measured.
+
+The start page itself opens as fast as the one it replaced. Ten launches of each version alternated on the same Mac, in Debug builds with optimization on and the offline fixture:
+
+| Measure, median of 10 | Before | With the clock and the new background |
+|---|---|---|
+| Processor time of a launch, first 4 s | 364 ms | 366 ms |
+| Processor time of the next 2 s | 2.3 ms | 2.2 ms |
+| Memory | 42.6 MB | 42.7 MB |
+
+A single recording of each had shown 26% less, only because the Mac was less busy in the second one. Alternate the versions before you trust a difference of that size.
+
 Measure security settings as described in <doc:xcode-security-settings>.
 
 ### Rules
 
 - Read Apple's `xctrace` skill, starting with its overview, before profiling. Read `swiftui-specialist` before any interface work.
-- Nothing runs when nothing happens: no polling, no repeating timers, no endless animations.
+- Nothing runs when nothing happens: no polling, no repeating timers, no endless animations. The one exception is the clock of a visible start page, which SwiftUI draws again once a minute.
 - Disk, database, icon decoding and search run off the main thread, and can be cancelled.
 - Views get only the values they show. Lists use stable identities.
 - Resize the live page continuously only for window resizing, dragging the sidebar’s edge and the fixed sidebar button or shortcut. Leave the document untouched for a hover reveal. For other animations use an eligible snapshot, then swap the page in. Never blur over a playing video.

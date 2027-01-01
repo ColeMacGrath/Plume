@@ -49,7 +49,7 @@ enum StartPageSurfaceOption: String, CaseIterable, Identifiable, Equatable, Send
     case tintOnly
     /// Visual effect view with the under-window background material and the clear tint.
     case underWindow
-    /// Visual effect view with the full-screen UI material and the clear tint.
+    /// Visual effect view with the full-screen UI material, a light tint and a shade, as in Plume.
     case fullScreenUI
     /// AppKit clear Liquid Glass tinted with the start-page tint.
     case appKitGlassClear
@@ -77,7 +77,7 @@ enum StartPageSurfaceOption: String, CaseIterable, Identifiable, Equatable, Send
         switch self {
         case .tintOnly: "NSWindow clear + Smoke tint only"
         case .underWindow: "NSVisualEffectView (.underWindowBackground) + tint"
-        case .fullScreenUI: "NSVisualEffectView (.fullScreenUI) + tint"
+        case .fullScreenUI: "NSVisualEffectView (.fullScreenUI) + 10% tint"
         case .appKitGlassClear: "NSGlassEffectView (.clear) + tintColor"
         case .swiftUIGlassClear: "glassEffect(.clear.tint(...))"
         case .swiftUIMaterial: ".ultraThinMaterial + tint"
@@ -260,6 +260,9 @@ enum SurfacePalette {
     static func startPageTint(dark: Bool, readable: Bool) -> Color {
         Color(nsColor: startPageNSTint(dark: dark, readable: readable))
     }
+
+    /// Returns the shade behind the words of the start page.
+    static func startPageShade(dark: Bool) -> Color { Color(white: dark ? 0 : 1).opacity(0.30) }
 
     /// Returns the AppKit tint color for clear Liquid Glass start pages.
     ///

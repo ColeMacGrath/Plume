@@ -10,6 +10,11 @@ import SwiftUI
     /// The system's native window.
     typealias PlatformWindow = NSWindow
 
+    extension Image {
+        /// Shows a native picture.
+        init(platform picture: PlatformImage) { self.init(nsImage: picture) }
+    }
+
     extension NSWindow {
         /// Whether a sheet waits for an answer.
         var isAsking: Bool { attachedSheet != nil }
@@ -24,6 +29,11 @@ import SwiftUI
     typealias PlatformImage = UIImage
     /// The system's native window.
     typealias PlatformWindow = UIWindow
+
+    extension Image {
+        /// Shows a native picture.
+        init(platform picture: PlatformImage) { self.init(uiImage: picture) }
+    }
 
     extension UIWindow {
         /// Whether something presented over the page waits for an answer.

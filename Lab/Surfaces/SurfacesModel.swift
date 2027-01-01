@@ -39,7 +39,7 @@ final class SurfacesModel {
         backdrop = options.string(forKey: "lab-backdrop").flatMap(SurfaceBackdrop.init) ?? .busy
         selectedSidebar = options.string(forKey: "lab-sidebar").flatMap(SidebarSurfaceOption.init) ?? .hudWindow
         selectedStartPage =
-            options.string(forKey: "lab-startpage").flatMap(StartPageSurfaceOption.init) ?? .appKitGlassClear
+            options.string(forKey: "lab-startpage").flatMap(StartPageSurfaceOption.init) ?? .fullScreenUI
         fullWindowContent =
             options.string(forKey: "lab-full-content").flatMap(FullWindowContent.init) ?? .startPage
         showPageTint = options.object(forKey: "lab-page-tint") == nil ? true : options.bool(forKey: "lab-page-tint")

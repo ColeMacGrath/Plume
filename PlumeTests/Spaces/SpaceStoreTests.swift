@@ -82,15 +82,17 @@ struct SpaceStoreTests {
         #expect(throws: (any Error).self) { try legacy.read(key: key) }
     }
 
-    @Test func `Vertical scrolling stays in the list and one horizontal swipe moves once`() {
-        var vertical = SpaceSwipe()
-        #expect(vertical.advance(dx: 4, dy: 25) == 0)
-        #expect(vertical.advance(dx: 90, dy: 0) == 0)
-        var horizontal = SpaceSwipe()
-        #expect(horizontal.advance(dx: -30, dy: 2) == 0)
-        #expect(horizontal.advance(dx: -28, dy: 0) == 1)
-        #expect(horizontal.advance(dx: -63, dy: 1) == 0)
-    }
+    #if os(macOS)
+        @Test func `Vertical scrolling stays in the list and one horizontal swipe moves once`() {
+            var vertical = SpaceSwipe()
+            #expect(vertical.advance(dx: 4, dy: 25) == 0)
+            #expect(vertical.advance(dx: 90, dy: 0) == 0)
+            var horizontal = SpaceSwipe()
+            #expect(horizontal.advance(dx: -30, dy: 2) == 0)
+            #expect(horizontal.advance(dx: -28, dy: 0) == 1)
+            #expect(horizontal.advance(dx: -63, dy: 1) == 0)
+        }
+    #endif
 
     @Test func `A space fits ten thousand maximum length authorities and rejects excess bytes`() async throws {
         try await Self.verifyMaximumSpace()

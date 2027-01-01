@@ -1,10 +1,22 @@
 # Start Page
 
-A new tab shows the current space, local date, search field and pinned sites.
+A new tab shows the time, the date, a search field and your pinned sites.
 
 ## Overview
 
 On iPhone and iPad, opening an address uses the empty start tab. Tapping a pin opens its tab and removes the empty start tab. Back can show the shelf again. See <doc:TouchInterface> for split pages.
+
+### The clock
+
+``StartClock`` shows the hour in large, thin figures and the day below them, both in the format of the person's region. It draws again only when the minute changes, and only while a start page is on screen. The new figure rolls in, or appears at once with Reduce Motion. The figures leave out morning and afternoon, and VoiceOver says it. ``StartName`` adds the name of the space below the date while no sidebar shows it, and a private window always says so.
+
+### On iPad in the Mac style
+
+``StartPageView`` is one view for the Mac and for an iPad with the Mac's sidebar. Both have the same clock, shelf, magnification, reordering, removal cloud and arrow keys. Three parts differ. The iPad draws the color of the space behind the page, because an app there can't see the wallpaper. Its search field opens the search card, and typing on the page does the same without losing a letter. The keyboard starts on the shelf. The first arrow key only shows where it stands, so nothing is marked for someone who uses a finger.
+
+### In the touch style
+
+The clock and the pinned sites stand together in the middle of every iPhone, iPhone Duo and iPad window, at least 40 points above the bar. A thumb on its way to the address then never lands on a site. `StartPlaces` measures it. Windows less than 500 points high show one line of smaller sites and dots for the rest. A closed iPhone Duo gives the shelf the same edges as its address. A partly folded one keeps the clock in one half and the sites in the other.
 
 ### On Mac
 
@@ -14,7 +26,7 @@ The native search field has its own AppKit field editor. The named text field ex
 
 ### Window background
 
-The active start page uses the fixed sidebar’s regular Liquid Glass and tint to soften the desktop and other windows. The date, heading and pin titles share this background. The search field keeps a solid fill. The pins sit on a single Liquid Glass shelf. Inactive windows, Reduce Transparency and Increase Contrast use a solid background.
+``StartBackdrop`` blurs the desktop and other windows strongly and keeps their colors. macOS draws it with the material of its own full-screen interfaces, outside Plume's process, so Plume never sees the wallpaper. Only a 10% tint lies over it. ``StartShade`` adds a soft shade behind the words and fades out before the edges, so the rest stays clear and the text stays readable over bright and dark pictures. The search field keeps a solid fill. The pins sit on a single Liquid Glass shelf. Inactive windows, Reduce Transparency and Increase Contrast use a solid background.
 
 ### Open a pin
 
@@ -42,7 +54,7 @@ The pin starts loading when selected. The first pin after launch animates even w
 
 ### Privacy and cost
 
-``StartPageView`` uses a local draft and listens for the system's day change. The window validates a submitted draft with ``AddressInput`` and opens a browser page only after submission or site selection. An explicit visit becomes eligible for ordinary history. A restored address follows the existing restoration rules in <doc:TabsFlow>.
+``StartSearch`` keeps a local draft. The window validates a submitted draft with ``AddressInput`` and opens a browser page only after submission or site selection. An explicit visit becomes eligible for ordinary history. A restored address follows the existing restoration rules in <doc:TabsFlow>.
 
 ``ShelfPin`` carries a tab identity, a single line of up to 64 Unicode scalars, a bounded authority, a small raster and the open state. The shelf never loads an icon from the network. An ordinary Release pin can show a locally saved thumbnail even before its page opens. It shares the sidebar’s decoded image and page-name initial during the flight. When the title is missing or an address, the shelf derives a short name locally for simple sites, dropping www and the suffix. It keeps more detail for ambiguous hosts, addresses with ports and numeric hosts. VoiceOver can still read the authority. The shelf and sidebar share any custom label and image set in Edit Pin. New ordinary pins keep their original short names in the encrypted local tab record. A later page cannot rename the pin. Private pins keep names and images only in memory. Captions and icons are untrusted. Activation uses only the tab identity.
 

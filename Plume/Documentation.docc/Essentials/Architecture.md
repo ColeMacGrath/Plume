@@ -29,7 +29,7 @@ The table above says who may use whom. A few links go sideways on purpose. They 
 | Who | Uses | Why |
 |---|---|---|
 | Browser | `TabIcon` of Tabs | The address bar shows the same small picture as the tab |
-| Tabs | `SpaceChooser`, `SpaceDots`, `SidebarSwipe` and `SpaceListing` of Spaces | The sidebar holds both |
+| Tabs | `SpaceChooser`, `SpaceDots`, `SidebarSwipe` and `SpaceListing` of Spaces | The sidebar holds both, on the Mac and in the Mac style of an iPad |
 | Tabs | `BrowserModel` of Browser | Printing and the first load exist only for web pages, not for the other kinds of ``TabContent`` |
 | Site panel, Start page | `SettingsModel` and `PrivacySection` of Settings | One preference, one place |
 | Settings | `LayoutStyle` and `AddressSide` in `App/Touch` | The choice belongs to the window that draws it |
@@ -77,7 +77,7 @@ Each file says why in a `plume-allow` comment above its first UIKit type. SwiftU
 
 The key window listens for Control release and key downs through the same local AppKit monitor. The SwiftUI modifier callback missed release when the focused web page yielded to the switcher. The monitor can handle Tab or Command-W before the page consumes them. Space changes use the precise wheel phase, ignore momentum and leave vertical scroll events intact. The sidebar listens only for entry and exit in two key-window tracking areas. It ignores a drag over the edge without intercepting page clicks.
 
-The start page, pin editor, command bar, Find and Library use ``SearchField``. On macOS 27.3 the temporary shared field editor reported a parent that did not list it, even with the rounded SwiftUI style. One local editor exposes just the named text field for assistive technology. It leaves marked text to the input method before handling Return, arrows or Escape. It checks the actual field editor before restoring focus after a page loads. Use SwiftUI labels first. The native split and sheet containers also need names because their labels are separate from the labels on their SwiftUI children.
+On the Mac, the start page, pin editor, command bar, Find and Library use ``SearchField``. On macOS 27.3 the temporary shared field editor reported a parent that did not list it, even with the rounded SwiftUI style. One local editor exposes just the named text field for assistive technology. It leaves marked text to the input method before handling Return, arrows or Escape. It checks the actual field editor before restoring focus after a page loads. Use SwiftUI labels first. The native split and sheet containers also need names because their labels are separate from the labels on their SwiftUI children.
 
 A choice button builds its native menu at activation. SwiftUI supplies the label and actions. The hosting menu lets assistive input and a pointer press open the same choices.
 
@@ -118,11 +118,11 @@ The browser coordinates the trip through ``ShelfTransition``. The tab opens imme
 
 ### Smoked glass and the start page
 
-The sidebar uses regular glass. ``StartContrast`` extends its material and tint over the start page. Keep the background stable while the shelf moves. Use a transparent window with a clear background for translucency and a solid fill for Reduce Transparency. Check the active and inactive states over synthetic backgrounds as described in <doc:Look>.
+The sidebar uses regular glass. The start page uses ``StartBackdrop``, a small AppKit bridge to `NSVisualEffectView`. SwiftUI has no counterpart to its `fullScreenUI` material, which blurs strongly and keeps the colors behind the window. The bridge has no state and never changes after it appears. Keep the background stable while the shelf moves. Use a transparent window with a clear background for translucency and a solid fill for Reduce Transparency. Check the active and inactive states over synthetic backgrounds as described in <doc:Look>.
 
 ### The shelf's magnification
 
-The shelf belongs to <doc:StartPageFlow>. Each visible pin has a stable identity and its own button. The row owns pointer and keyboard state. Its changes leave the rest of the window alone. The system handles entry and exit animations. The date listens for a calendar day change. A blank tab needs no page engine.
+The shelf belongs to <doc:StartPageFlow>. Each visible pin has a stable identity and its own button. The row owns pointer and keyboard state. Its changes leave the rest of the window alone. The system handles entry and exit animations. The clock is a view of its own, so a new minute draws nothing else. A blank tab needs no page engine.
 
 ### Private switches
 

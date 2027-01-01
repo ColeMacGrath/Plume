@@ -8,6 +8,8 @@ struct SpaceChooser: View {
     let selected: UUID?
     /// Requests a switch through the directory, or nil while switching is unavailable.
     let choose: ((UUID) -> Void)?
+    /// Shows private browsing where it is one of the spaces of a window.
+    var showPrivate: (() -> Void)?
     /// Opens the Spaces page in Settings.
     let manage: () -> Void
     @Environment(\.dismiss) private var dismiss
@@ -29,6 +31,24 @@ struct SpaceChooser: View {
                 .onAppear { if let selected { proxy.scrollTo(selected) } }
             }
             .disabled(choose == nil)
+            if let showPrivate {
+                Button {
+                    dismiss()
+                    showPrivate()
+                } label: {
+                    HStack(spacing: Theme.tabRadius) {
+                        Image(systemName: "theatermasks.fill").frame(width: Theme.icon)
+                        Text("Private").fontWeight(selected == nil ? .semibold : .regular)
+                        Spacer(minLength: 0)
+                        if selected == nil {
+                            Image(systemName: "checkmark").foregroundStyle(theme.accent).accessibilityHidden(true)
+                        }
+                    }
+                    .padding(.horizontal, Theme.inset)
+                }
+                .accessibilityAddTraits(selected == nil ? .isSelected : [])
+                .accessibilityIdentifier("privateSpace")
+            }
             Divider().padding(.horizontal, Theme.gap)
             Button {
                 dismiss()

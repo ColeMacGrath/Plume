@@ -77,6 +77,18 @@ extension XCUIApplication {
     /// - Returns: The button, whether or not it exists.
     @MainActor func siteButton(_ site: String) -> XCUIElement { buttons[site].firstMatch }
 
+    /// A tab or a pinned site in the sidebar, by the name it shows.
+    ///
+    /// - Parameter name: The title of the page or the name of the pin.
+    /// - Returns: The row, whether or not it exists.
+    @MainActor func sidebarRow(_ name: String) -> XCUIElement {
+        buttons.matching(
+            NSPredicate(
+                format: "identifier BEGINSWITH 'tab-' AND (label ENDSWITH %@ OR label CONTAINS %@)", ", \(name)",
+                ", \(name),")
+        ).firstMatch
+    }
+
     /// How many tabs the bar counts.
     @MainActor var tabCount: Int? { (tabsButton.value as? String).flatMap(Int.init) }
 

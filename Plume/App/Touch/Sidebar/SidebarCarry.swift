@@ -10,6 +10,8 @@ struct SidebarCarry: UIGestureRecognizerRepresentable {
     let tab: TouchTab
     /// The window.
     let stage: Stage
+    /// Whether the row is on its way, for a tab that has one.
+    var dragging: Binding<Bool>?
 
     func makeCoordinator(converter: CoordinateSpaceConverter) -> Direction { Direction() }
 
@@ -24,10 +26,16 @@ struct SidebarCarry: UIGestureRecognizerRepresentable {
         switch recognizer.state {
         case .began, .changed:
             stage.sidebarCarried(tab, to: context.converter.location(in: .named(StageView.space)))
-        case .ended: stage.sidebarDropped(cancelled: false)
-        case .cancelled, .failed: stage.sidebarDropped(cancelled: true)
+            if stage.carry?.tab === tab { dragging?.wrappedValue = true }
+        case .ended: finish(cancelled: false)
+        case .cancelled, .failed: finish(cancelled: true)
         default: break
         }
+    }
+
+    private func finish(cancelled: Bool) {
+        stage.sidebarDropped(cancelled: cancelled)
+        dragging?.wrappedValue = false
     }
 
     /// Begins only toward the page, so a finger that goes up or down scrolls the list.

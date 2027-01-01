@@ -156,6 +156,7 @@ For pins in several windows run SharedPinsTests, TabsTests, SyncTests and the `T
 - Find controls by their accessibility name or identifier, never by position.
 - Check what the action changed, not that something is there. An element exists while it is far outside the window, a match stays found after a step that did nothing, and a button that is missing before a warning proves nothing about the warning. Set up the opposite first, then check the exact result.
 - A test that would replace what was copied, or that looks at the Home Screen, is only compiled for a simulator. Never let one run on a person’s own device.
+- Start the simulator a minute before a test that types, hovers or drags. On an iPad simulator that had just started, the first letters, pointer moves and drags were lost, and the same tests passed on it once it had settled. Start it before `AgentTools/plume check` as well, which otherwise starts it for the tests.
 - Include the keyboard path, and run the accessibility audit on each screen in light and dark. Ignore an audit finding only with a written reason.
   Put auxiliary windows beside the article for contrast checks. The audit can include labels from both windows while sampling only the frontmost pixels. Capture the site popover directly because it can extend outside the main window.
   One is always ignored, through `isSystemContainer(_:)`: the nameless group that SwiftUI itself puts around a window's content.
@@ -167,7 +168,7 @@ For pins in several windows run SharedPinsTests, TabsTests, SyncTests and the `T
   fix the signing. Never weaken the app for a test.
 - Xcode records the whole screen during UI tests unless told not to. The shared scheme turns that off, because other windows are private. A test
   attaches only Plume's own window. Create the app with `freshPlume(in:)`, which also works around what breaks without the recording.
-- For light and dark, `freshPlume(in:)` passes `-uitest-appearance`, and Plume Debug changes only its own windows. The app it returns checks its first window after every launch, so a test for dark never passes on a light one. On iPhone and iPad, `touchPlume` and `startTouch` take the same `appearance`. Don't use
+- For light and dark, `freshPlume(in:)` passes `-uitest-appearance`, and Plume Debug changes only its own windows. The app it returns checks its first window after every launch, so a test for dark never passes on a light one. On iPhone and iPad, `touchPlume` and `startTouch` take the same `appearance`. Don't use Add `-uitest-layout mac` for the Mac’s sidebar and start page on a wide iPad. `TouchSidebarUITests` types, moves the pointer, scrolls and carries a tab there.
   `XCUIDevice.shared.appearance`: it changes the appearance system-wide. Check the picture with `matches(_:sampleLeadingPadding:)`, so a dark test can't look at a light window.
   The notebook status can cross the middle of the window. Sample the sidebar and page backgrounds in their leading margins before and after blocking JavaScript.
 - Warn before running UI tests because they control the pointer and keyboard. macOS may request permission on the first run.

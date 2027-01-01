@@ -36,6 +36,8 @@ struct TabHover: View {
     let target: Row?
     /// Where the sidebar ends, so the card never covers the pins beside the pointer.
     var edge: CGFloat = 0
+    /// Closes the page of a tab, while a pin keeps its place.
+    let close: (UUID) -> Void
     /// Tells the window when a card opens or closes.
     var onOpen: (Bool) -> Void = { _ in }
     @Environment(\.plumeTheme) private var theme
@@ -89,7 +91,7 @@ struct TabHover: View {
         withAnimation(still ? nil : .smooth(duration: Theme.questionFade)) { shown = row }
     }
 
-    private func card(_ tab: Tab, site: String, picture: NSImage?) -> some View {
+    private func card(_ tab: Tab, site: String, picture: PlatformImage?) -> some View {
         let badge = model.decoration(for: tab.id)
         let shape = RoundedRectangle(cornerRadius: Theme.windowRadius)
         let caption = tab.pinCaption ?? PageDecoration.caption(title: badge.title, site: site)
@@ -112,10 +114,10 @@ struct TabHover: View {
                 .accessibilityHidden(true)
             }
             .padding(.leading, Theme.group)
-            .padding(.trailing, closed ? Theme.group : Theme.row + 2 * Theme.gap)
+            .padding(.trailing, closed ? Theme.group : Theme.control + 2 * Theme.gap)
             .frame(height: Theme.header)
             if let picture {
-                Image(nsImage: picture)
+                Image(platform: picture)
                     .resizable().scaledToFill()
                     .frame(width: Theme.tabPreview.width, height: Theme.tabPreview.height, alignment: .topLeading)
                     .clipped()
@@ -137,7 +139,7 @@ struct TabHover: View {
                 Button("Close tab", systemImage: "xmark") {
                     shown = nil
                     over = false
-                    model.close(tab.id)
+                    close(tab.id)
                 }
                 .labelStyle(.iconOnly)
                 .buttonStyle(QuietButtonStyle())
