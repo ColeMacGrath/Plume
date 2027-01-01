@@ -26,6 +26,8 @@ struct MainDrop: View {
             .allowsHitTesting(!isCard)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(stage.isPlus ? String(localized: "New tab") : label.text)
+            // The open lock says it only to the eye.
+            .accessibilityValue(label.isSite && stage.browser.tab.isInsecure ? Text("Not secure") : Text(verbatim: ""))
             .accessibilityAddTraits(.isButton)
             .accessibilityAction { stage.tap(.main) }
             .accessibilityActions { MainActions(stage: stage) }

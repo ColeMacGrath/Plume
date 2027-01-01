@@ -254,6 +254,38 @@ import Testing
         #expect(!page.hasCall && browser.space.id == studio.id)
     }
 
+    /// Everything above the address has its own line, so nothing covers the way to end a call.
+    @Test(arguments: [false, true])
+    func `The notice stands above calls, and a download above both`(isMac: Bool) async throws {
+        try await open(["birds.example"])
+        if isMac {
+            stage.window = BarGeometry(size: CGSize(width: 1024, height: 1366), insets: EdgeInsets())
+            stage.settings.layoutStyle = .mac
+            try #require(stage.isMac)
+        }
+        let free = stage.noticePlace, download = stage.downloadPlace.middle.y
+        #expect(free.maxY == stage.callPlace.maxY)
+        #expect(free.minY >= stage.window.insets.top)
+        let page = try #require(browser.tab.page)
+        let device = try #require(
+            DeviceRequest(
+                location: page.location, origin: "birds.example", frame: "birds.example", embedded: false,
+                resource: .microphone))
+        try #require(page.beginCall(device))
+        #expect(stage.noticePlace.maxY == free.maxY - 52)
+        #expect(stage.noticePlace.minY == free.minY)
+        stage.noticeHeight = 100
+        #expect(stage.downloadPlace.middle.y == download - 52 - 108)
+        page.hidesCall = true
+        #expect(stage.noticePlace == free)
+        #expect(stage.downloadPlace.middle.y == download - 108)
+        stage.noticeHeight = 0
+        #expect(stage.downloadPlace.middle.y == download)
+        // Only the Mac style shows short messages beside the address.
+        stage.toast = "Copied"
+        #expect(stage.noticePlace.maxY == free.maxY - (isMac ? 56 : 0))
+    }
+
     @Test func `A question holds links and Home Screen choices`() async throws {
         try await open(["birds.example"])
         #expect(!stage.holdsLinks && stage.acceptsHomeAction)

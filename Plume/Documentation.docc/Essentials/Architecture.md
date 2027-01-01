@@ -72,6 +72,7 @@ SwiftUI draws every control. UIKit appears only where the system offers nothing 
 | Offer Add to Home Screen in the share sheet | `ShareSheet` |
 | Show the pictures that Metal draws for the feather game | `FlockCanvas` |
 | Open the system’s settings for the default browser, and tell an iPad from an iPhone | `SettingsSheet`, `StageView` |
+| Open Plume’s page in the system’s settings when a device is blocked there | `PageNoticeCard` |
 
 Each file says why in a `plume-allow` comment above its first UIKit type. SwiftUI and WebKit bring these types along without an import, so the checks look for the types themselves. A new purpose needs the owner’s agreement and a row here.
 

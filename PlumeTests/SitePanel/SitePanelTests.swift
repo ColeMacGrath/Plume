@@ -208,6 +208,45 @@ import Testing
         #expect(!stale)
     }
 
+    #if os(macOS)
+        private var frontWindow: NSWindow? { NSWindow() }
+    #else
+        private var frontWindow: AnyObject? { nil }
+    #endif
+
+    /// The system’s own question takes the focus, so the first refusal arrives while Plume can’t answer yet.
+    @Test func `A refusal in the system’s own question is explained once Plume is back`() async throws {
+        let microphone = try setup(.microphone)
+        var isAway = false
+        page.canAnswer = { !isAway }
+        // Parts of macOS that listen too expect a real window.
+        let window = frontWindow
+        let allowed = await page.authorizeHardware(microphone) { _ in
+            isAway = true
+            Task {
+                // Plume starts to wait first, like in the app.
+                do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
+                isAway = false
+                NotificationCenter.default.post(name: FrontWindow.changed, object: window)
+            }
+            return false
+        }
+        #expect(!allowed && page.systemDenial == .microphone)
+        #expect(!page.microphoneAccess)
+    }
+
+    /// A site that asks again after a notice left is news, even for the same device.
+    @Test func `Every refusal counts`() async throws {
+        let camera = try setup(.camera)
+        #expect(page.systemDenials == 0)
+        for count in 1...2 {
+            _ = await page.authorizeHardware(camera) { _ in false }
+            #expect(page.systemDenials == count)
+        }
+        page.replacedDocument()
+        #expect(page.systemDenial == nil && page.systemDenials == 2)
+    }
+
     @Test func cameraDenialDoesNotSuppressMicrophone() throws {
         let camera = try setup(.camera)
         let microphone = try setup(.microphone)

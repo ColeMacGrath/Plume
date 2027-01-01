@@ -26,8 +26,15 @@ struct MacAddress: View {
                         Text("Search or URL").font(.subheadline).muted()
                     } else {
                         Text(tab.title).font(.subheadline.weight(.medium))
-                        Text(tab.file == nil ? tab.host : String(localized: "Local HTML"))
-                            .font(.caption.weight(.medium)).muted().truncationMode(.head)
+                        Group {
+                            if tab.isInsecure {
+                                OpenHost(authority: tab.host)
+                            } else {
+                                Text(tab.file == nil ? tab.host : String(localized: "Local HTML"))
+                                    .truncationMode(.head)
+                            }
+                        }
+                        .font(.caption.weight(.medium)).muted()
                     }
                 }
                 .lineLimit(1)

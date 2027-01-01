@@ -143,7 +143,8 @@ extension XCUIApplication {
         var sizes: [String: CGSize] = [:]
         if unsure != nil {
             let bounds = windows.firstMatch.frame
-            for text in staticTexts.allElementsBoundByIndex {
+            // A website can take its own words away for a moment.
+            for text in staticTexts.allElementsBoundByIndex where text.exists {
                 // Offscreen rows can have no activation point on the open Duo.
                 let frame = text.frame
                 guard !frame.isEmpty, frame.intersects(bounds), text.isHittable, text.label.count > 1 else { continue }
