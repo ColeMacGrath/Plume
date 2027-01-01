@@ -12,11 +12,10 @@ struct MacSidebar: View {
         let listings = browser.root.directory.listings
         VStack(spacing: 0) {
             VStack(spacing: 8) {
-                header
+                header.dynamicTypeSize(...BarView.largest)
                 MacAddress(stage: stage)
             }
             .padding(.horizontal, Theme.inset)
-            .dynamicTypeSize(...BarView.largest)
             SpaceScroll(isEnabled: !space.isPrivate && listings.count > 1, advance: stage.advanceSpace) {
                 TabsView(
                     host: stage, privateWindow: space.isPrivate, spaceName: space.name,

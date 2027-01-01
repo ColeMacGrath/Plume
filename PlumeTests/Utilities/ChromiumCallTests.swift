@@ -26,6 +26,7 @@ import XPC
             engine.status.scripts = policy
             let rect = NSRect(x: 0, y: 0, width: 640, height: 480)
             window = NSWindow(contentRect: rect, styleMask: .borderless, backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
             let host = NSView(frame: rect)
             window.contentView = host
             let view = engine.open { _ in }
@@ -66,6 +67,7 @@ import XPC
         func close() {
             engine.close()
             window.contentView = nil
+            window.close()
         }
     }
 

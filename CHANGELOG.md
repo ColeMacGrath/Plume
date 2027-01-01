@@ -6,6 +6,7 @@ An entry describes Plume as it was then. When two entries disagree, the newer on
 
 ## Unreleased
 
+- On iPad, Manage Spaces stays within reach when the sidebar sits against the edge of the window. At larger text sizes, the Not secure warning has its own line above the address.
 - On iPhone and iPad, Find stays open when you tapped the page before, from More and with Command-F on iPad. It used to close again at once.
 - On iPhone and iPad, Plume now tells you when its camera, microphone or location is turned off in Settings, and a button takes you there. Before, the site just failed without a word.
 - On iPad, the Mac style now says Not secure beside an address that opened over HTTP. VoiceOver says it on iPhone too.

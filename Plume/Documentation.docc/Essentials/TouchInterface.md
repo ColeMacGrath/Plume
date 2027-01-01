@@ -31,7 +31,7 @@ TouchBrowser → TouchSpace → TouchTab                       the shared sessio
 - Back and Forward appear beside them only when there is a page to go to.
 - A file on its way has its own glass button above Tabs, so the address stays free. In the sidebar style it stands at the lower leading corner of the page. It leaves when the file has ended. Its text grows with the largest text sizes.
 - When the system withholds the camera, the microphone or the location, `PageNotice` says so on glass above the address. **Open Settings** opens Plume's page in the Settings app. The same glass names an open HTTP connection that the person allowed. It stands above every call, makes room for a file on its way, and waits behind strips, cards, questions and the keyboard. ``BrowsingNotice`` gives it the words and the timing of the Mac. It stays until someone closes it while VoiceOver or Switch Control is on.
-- In the sidebar style, the address says Not secure in front of an HTTP host, or shows the warning symbol when the host needs the room. On the main button the open lock has the same words for VoiceOver.
+- In the sidebar style, the address says Not secure in front of an HTTP host, or shows the warning symbol when the host needs the room. At text sizes above Large, the warning has its own line above the host. On the main button the open lock has the same words for VoiceOver.
 - The bar shrinks to the address while the page scrolls down. When another tab comes to the screen, the bar returns before the tab changes. SwiftUI draws pending changes before an animation starts, so the other order can leave a button at its folded place.
 - A new page opens in a circle that grows from the touch.
 - Swiping the site button changes tabs, and past the last one opens a new tab. Dragging it up shows all tabs.
@@ -52,10 +52,11 @@ TouchBrowser → TouchSpace → TouchTab                       the shared sessio
 - Opening a site from a standalone start page uses that tab. A shelf pin opens its own tab and removes the empty one. Back shows the shelf again after the pin’s page history runs out. A waiting half of a split keeps its place.
 - In the sidebar style, an open start page has a row like any other tab, as on the Mac. The house button shows it, and New tab opens it ready for an address.
 - In the sidebar style, swiping sideways with two fingers on a trackpad or one on the screen over an empty part of the list shows the next space. One swipe moves one space. Up and down still scrolls the list.
+- Tap the space name to choose or manage spaces. On iPad, SwiftUI chooses which side of the button has room for the popover.
 - In the sidebar style, a pointer that rests on a tab shows the same card as on the Mac, with its page, site and close button. Without a pointer, the chosen row shows its close button and every row has a menu.
 - In the sidebar style, holding and moving carries a tab or a pinned site to another place in the list, onto another tab to share the page, or over the page to one half of it. A quick pull sideways goes to the page at once. The address can be pulled over the page too.
 - In the sidebar style, Settings has the size and magnification of the shelf, as on the Mac.
-- With the accessibility text sizes the rows of the sidebar grow. Its buttons stop at the largest ordinary size, like those of the bar.
+- The address and tab rows grow with accessibility text sizes. The controls above the address stop at the largest ordinary size, like those of the bar.
 - Nothing of a page stands behind Plume’s controls at the top. In an iPad window, or with the sidebar hidden, pages start below the window buttons and the sidebar button.
 - On an iPhone Duo the address stays at the bottom with the whole name. Open, it can stand at either side.
 

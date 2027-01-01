@@ -45,6 +45,15 @@ struct TabsView<Host: TabHost, Transfers: View>: View {
 
     private var shownName: String { privateWindow ? String(localized: "Private") : spaceName }
 
+    // On iPad the menu needs room to stay inside the window when the sidebar touches its edge.
+    private var chooserEdge: Edge? {
+        #if os(macOS)
+            .trailing
+        #else
+            nil
+        #endif
+    }
+
     /// Whether the pointer is giving the list the keyboard.
     private var clicked: Bool {
         #if os(macOS)
@@ -123,7 +132,7 @@ struct TabsView<Host: TabHost, Transfers: View>: View {
                     }
                     .onHover { hovering = $0 }
                     .padding(.leading, -Theme.status)
-                    .popover(isPresented: $choosing, arrowEdge: .trailing) {
+                    .popover(isPresented: $choosing, arrowEdge: chooserEdge) {
                         SpaceChooser(
                             spaces: spaces, selected: privateWindow ? nil : selectedSpace, choose: chooseSpace,
                             showPrivate: showPrivate, manage: manageSpaces)

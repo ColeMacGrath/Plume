@@ -69,7 +69,9 @@ import XCUIAutomation
     @Test func `A sideways scroll over the sidebar changes the space`() throws {
         let app = try open(["birds.example"])
         app.buttons["spaceMenu"].firstMatch.tap()
-        app.buttons["manageSpaces"].firstMatch.tap()
+        let manage = app.buttons["manageSpaces"].firstMatch
+        try #require(manage.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        manage.tap()
         // The list still slides in when its first button already exists.
         let add = app.buttons["Add space"].firstMatch
         #expect(add.wait(for: \.isHittable, toEqual: true, timeout: 5))

@@ -54,7 +54,9 @@ Use Shift-Command-Backslash or pinch inward on an unzoomed page. In either engin
 
 ### Page color
 
-``SidebarTint`` reads the visible page’s ``PageDecoration``. The engine samples the optional theme color once when the document finishes. It ignores subsequent animation and scrolling. A missing theme leaves the space color alone. The next committed document clears the sample. No screenshot, script or network request is needed.
+``SidebarTint`` reads the visible page’s ``PageDecoration``. Plume samples the theme color when the document finishes loading. If you stop a page or go back to one you left while it was loading, WebKit may report a cancellation instead. Plume samples the color then too, provided WebKit has committed the new document. A cancellation before commit leaves the previous page’s color alone.
+
+Plume ignores subsequent animation and scrolling. A missing theme leaves the space color alone. The next committed document clears the sample. Reading the color needs no screenshot, script or network request.
 
 ### Three sizes
 

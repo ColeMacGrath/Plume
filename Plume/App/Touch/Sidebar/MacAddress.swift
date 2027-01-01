@@ -4,6 +4,8 @@ import SwiftUI
 struct MacAddress: View {
     /// The window.
     let stage: Stage
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.plumeTheme) private var theme
 
     var body: some View {
         let tab = stage.browser.tab
@@ -27,7 +29,12 @@ struct MacAddress: View {
                     } else {
                         Text(tab.title).font(.subheadline.weight(.medium))
                         Group {
-                            if tab.isInsecure {
+                            if tab.isInsecure, typeSize > .large {
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text("Not secure").foregroundStyle(theme.hangUp).lineLimit(nil)
+                                    Text(tab.host).truncationMode(.head)
+                                }
+                            } else if tab.isInsecure {
                                 OpenHost(authority: tab.host)
                             } else {
                                 Text(tab.file == nil ? tab.host : String(localized: "Local HTML"))
