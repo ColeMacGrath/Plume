@@ -559,9 +559,14 @@ import WebKit
                 const headers = new Headers({'Content-Type':'image/png','Cache-Control':control,'Age':'5','Vary':vary});
                 return {status: 200, redirected: redirect, url, headers, body: new Response(new Uint8Array(size)).body};
             };
+            let end = 0;
+            const performance = { getEntriesByType: () => [{ domContentLoadedEventEnd: end }] };
             async function read(remote, cached) {
                 \(SiteIcon.script)
             }
+            // The rest of a page that was cut off could hold a password field.
+            if (await read(true, '') || await read(true, '/icon.png') || requests) return false;
+            end = 1;
             if (await read(false, '') || requests) return false;
             const field = window.document.createElement('input');
             fields.append(field);
@@ -597,6 +602,30 @@ import WebKit
             return !(await read(true, '')) && requests === 6 && optionsOK;
             """, contentWorld: .defaultClient)
         #expect(checks as? Bool == true)
+    }
+
+    /// WebKit ends the return to a page that was left while loading with a cancellation instead of a finish.
+    @Test func `Going back to a page that was left while loading restores its icon`() async throws {
+        let address = try #require(AddressInput.destination("garden.example"))
+        let icon =
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNQSDjwHwAEJAJA6qdhxgAAAABJRU5ErkJggg=="
+        let engine = WebKitPage(
+            restoration: PageRestoration(address: address),
+            simulated: """
+                <head><title>Garden</title>
+                <link rel="icon" href="data:image/png;base64,\(icon)"></head>
+                """)
+        defer { engine.close() }
+        let decoration = engine.status.decoration
+        let view = try #require(engine.open { _ in } as? WKWebView)
+        try await settle { decoration.icon != nil }
+        engine.webView(view, didStartProvisionalNavigation: nil)
+        engine.webView(view, didCommit: nil)
+        #expect(decoration.icon == nil)
+        engine.webView(view, didFail: nil, withError: URLError(.cancelled))
+        try await settle { decoration.icon != nil }
+        #expect(decoration.title == "Garden")
+        #expect(engine.status.failure == nil)
     }
 
     @Test(arguments: [false, true])

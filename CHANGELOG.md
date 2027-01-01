@@ -10,6 +10,7 @@ An entry describes Plume as it was then. When two entries disagree, the newer on
 - On iPhone, iPhone Duo and iPad, the pinned sites of the start page now stand in the middle with the clock, away from the address, so you don't tap one by mistake.
 - On iPad, the Mac style now has the Mac's own sidebar and start page. Icons grow under the pointer, arrow keys walk along the shelf, a card appears when the pointer rests on a tab, and a sideways swipe changes the space. Settings has the size and magnification of the shelf.
 - On iPad, you can carry a tab to another place in the sidebar, or onto another tab to show both.
+- A page that you leave before it finishes loading shows its icon again when you go back to it. Stopping a page whose text has arrived keeps its icon too.
 - On iPhone and iPad, opening a site from the Start Page replaces the empty tab. Back still takes you to the shelf after opening a pin.
 - On Mac, pinned site icons keep their rounded corners as they open from the Start Page shelf.
 - Click the Start Page search field on Mac to open the command bar with matching tabs, bookmarks and history.
