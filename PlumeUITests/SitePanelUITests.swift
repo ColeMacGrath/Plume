@@ -88,6 +88,32 @@ import XCUIAutomation
         #expect(app.buttons["tab-1"].exists)
     }
 
+    /// The words come from the same place as on iPhone and iPad, and name the Mac’s own settings.
+    @Test(arguments: ["microphone", "camera"])
+    func `A device that macOS blocks is explained above the page`(device: String) throws {
+        let app = XCUIApplication.freshPlume(in: .light)
+        app.launchArguments += ["-uitest-permission", "-uitest-webkit-call", "-uitest-blocked", device]
+        app.launch()
+        defer { app.terminate() }
+        let allow = app.buttons["Allow"]
+        try #require(allow.waitUntilReady(timeout: 8))
+        let start = "macOS blocked the \(device). In System Settings"
+        let words = app.staticTexts.matching(
+            NSPredicate(format: "value BEGINSWITH %@ OR label BEGINSWITH %@", start, start)
+        ).firstMatch
+        #expect(!words.exists)
+        allow.click()
+        try #require(words.waitForExistence(timeout: 5))
+        Attachment.record(app.windows.firstMatch.screenshot().image, named: "Blocked \(device)")
+        #expect(!app.buttons["end-call-1"].exists)
+        app.buttons["Dismiss"].firstMatch.click()
+        #expect(words.waitForNonExistence(timeout: 4))
+        // What covers the page for a moment doesn’t bring a closed notice back.
+        app.typeKey("l", modifierFlags: .command)
+        app.typeKey(.escape, modifierFlags: [])
+        #expect(!words.waitForExistence(timeout: 2))
+    }
+
     // A popover closes if the test clicks a control outside its visible viewport.
     private func reveal(_ item: XCUIElement, in app: XCUIApplication) throws {
         let panel = app.popovers.firstMatch

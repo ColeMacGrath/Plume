@@ -216,6 +216,8 @@ import SwiftUI
     var isBarHidden = false
     /// A short message in the main button.
     var toast: String?
+    /// The height of the notice above the address, or zero without one.
+    var noticeHeight: CGFloat = 0
     /// What the main button has grown into.
     var card: StageCard?
     /// The height that a card’s own content asked for.

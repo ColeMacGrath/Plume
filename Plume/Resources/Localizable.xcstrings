@@ -8882,6 +8882,17 @@
         }
       }
     },
+    "Open Settings" : {
+      "comment" : "Button in the notice about a blocked camera, microphone or location. Opens Plume’s page in the Settings app.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abrir Configuración"
+          }
+        }
+      }
+    },
     "Open Software Update…" : {
       "comment" : "Button in About that opens System Settings.",
       "localizations" : {

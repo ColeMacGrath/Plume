@@ -31,6 +31,7 @@ struct StageView: View {
                     BarView(stage: stage).transition(.opacity)
                 }
                 CallNotice(stage: stage)
+                PageNotice(stage: stage)
                 DownloadDrop(stage: stage)
             }
             .frame(width: stage.window.size.width, height: stage.window.size.height)

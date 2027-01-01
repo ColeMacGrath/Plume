@@ -1,6 +1,9 @@
 import SwiftUI
 
-/// One native warning per Chromium outage in this window, or per isolated HTTP document.
+/// Shows what ``PageWarning`` says about the page in front, once for each reason.
+///
+/// A blocked device is explained for ten seconds, and again when the site asks again. A warning that a person closed
+/// stays closed until another document opens, so a website can’t bring it back over its own page.
 struct BrowsingNotice: ViewModifier {
     /// The foreground browser document.
     let page: PageNavigation?
@@ -8,103 +11,53 @@ struct BrowsingNotice: ViewModifier {
     let visible: Bool
     /// Whether the owner requested Chromium protection.
     let safeBrowsing: Bool
+    #if os(iOS)
+        /// The window, which knows where the notice has room.
+        let stage: Stage
+        @Environment(\.accessibilityVoiceOverEnabled) private var readsAloud
+        @Environment(\.accessibilitySwitchControlEnabled) private var usesSwitches
+    #endif
     @State private var outageShown = false
     @State private var showing = false
     @State private var hovering = false
     @State private var previous: ObjectIdentifier?
+    @State private var finished: Cause?
+    @State private var closed: Cause?
     @FocusState private var focused: Bool
     @Environment(\.accessibilityReduceMotion) private var still
     @Environment(\.plumeTheme) private var theme
 
-    private var message: String? {
-        guard let page, case .web(let address, _) = page.location else { return nil }
-        switch page.systemDenial {
-        #if os(macOS)
-            case .microphone:
-                return String(
-                    localized:
-                        "macOS blocked the microphone. In System Settings → Privacy & Security → Microphone, allow Plume, then retry the call."
-                )
-            case .camera:
-                return String(
-                    localized:
-                        "macOS blocked the camera. In System Settings → Privacy & Security → Camera, allow Plume, then retry the call."
-                )
-            case .location:
-                return String(
-                    localized:
-                        "macOS blocked your location. In System Settings → Privacy & Security → Location Services, allow Plume, then reload the page."
-                )
-        #else
-            case .microphone:
-                return String(
-                    localized: "The microphone is off for Plume. Turn it on in Settings, then retry the call.")
-            case .camera:
-                return String(localized: "The camera is off for Plume. Turn it on in Settings, then retry the call.")
-            case .location:
-                return String(localized: "Location is off for Plume. Turn it on in Settings, then reload the page.")
-        #endif
-        default: break
-        }
-        if address.url.scheme == "http" {
-            let site = address.authority + (address.url.port == nil ? ":80" : "")
-            guard page.httpExceptions?.allows(site) == true else { return nil }
-            return String(localized: "Unencrypted HTTP connection to \(site).")
-        }
-        #if PLUME_STORE
-            return nil
-        #else
-            guard safeBrowsing && page.engine == .chromium && !page.threatChecked && !page.checkingThreat else {
-                return nil
-            }
-            return String(
-                localized: "Safe Browsing unavailable. Plume can’t check this page for phishing or malware right now.")
-        #endif
-    }
+    /// One reason to show the notice.
+    private struct Cause: Equatable {
+        let document: UUID
+        let warning: PageWarning
+        /// Grows each time the system refuses a device.
+        let refusal: Int
 
-    private var symbol: String {
-        switch page?.systemDenial {
-        case .microphone: "mic.slash"
-        case .camera: "video.slash"
-        case .location: "location.slash"
-        default: "exclamationmark.shield"
-        }
+        /// Whether both say the same about the same document, however often the site asked.
+        func repeats(_ other: Cause?) -> Bool { document == other?.document && warning == other?.warning }
     }
 
     func body(content: Content) -> some View {
         let current = page.map(ObjectIdentifier.init)
-        let notice = message
+        let warning = PageWarning(page, safeBrowsing: safeBrowsing)
+        let cause = page.flatMap { page in
+            warning.map { Cause(document: page.searchIdentity, warning: $0, refusal: page.systemDenials) }
+        }
         content.overlay(alignment: .top) {
-            if visible, showing, let notice {
-                HStack(spacing: Theme.gap) {
-                    Image(systemName: symbol)
-                        .accessibilityHidden(true)
-                    Text(verbatim: notice)
-                        .font(Theme.body.weight(.medium))
-                        .fixedSize(horizontal: false, vertical: true)
-                    Button("Dismiss", systemImage: "xmark.circle") { dismiss() }
-                        .labelStyle(.iconOnly).focused($focused)
-                }
-                .padding(Theme.inset)
-                .frame(maxWidth: Theme.line)
-                .foregroundStyle(theme.ink)
-                .background {
-                    RoundedRectangle(cornerRadius: Theme.noticeRadius)
-                        .fill(theme.surface)
-                        .shadow(color: theme.shadow, radius: Theme.space)
-                }
-                .padding(.top, Theme.outer)
-                .transition(still ? .identity : .move(edge: .top))
-                .onHover { hovering = $0 }
-                .accessibilityAction(.escape) { dismiss() }
-                .onAppear { AccessibilityNotification.Announcement(notice).post() }
-                .onDisappear { hovering = false }
-                .id(notice)
-                .task(id: hovering || focused) {
-                    guard !hovering && !focused else { return }
-                    do { try await Task.sleep(for: .seconds(page?.systemDenial == nil ? 4 : 10)) } catch { return }
-                    dismiss()
-                }
+            if visible, showing, let warning {
+                card(warning) { close(cause) }
+                    .onHover { hovering = $0 }
+                    .accessibilityAction(.escape) { close(cause) }
+                    .onAppear { AccessibilityNotification.Announcement(warning.text).post() }
+                    .onDisappear { hovering = false }
+                    .id(warning.text)
+                    .task(id: waits) {
+                        guard !waits else { return }
+                        do { try await Task.sleep(for: .seconds(warning.device == nil ? 4 : 10)) } catch { return }
+                        finished = cause
+                        dismiss()
+                    }
             }
         }
         #if !PLUME_STORE
@@ -112,27 +65,82 @@ struct BrowsingNotice: ViewModifier {
             .onChange(of: page?.threatChecked) { if page?.threatChecked == true { outageShown = false } }
         #endif
         .onChange(of: current) { showing = false }
-        .onChange(of: visible ? notice : nil, initial: true) {
-            guard visible, notice != nil, let page else { showing = false; return }
-            if page.systemDenial != nil {
-                showing = true
+        .onChange(of: visible ? cause : nil, initial: true) {
+            guard visible, let cause, let page else { showing = false; return }
+            if cause.warning.device != nil {
+                guard cause != finished, !cause.repeats(closed) else { return }
+                show()
                 return
             }
             #if !PLUME_STORE
                 if page.engine == .chromium {
                     guard !outageShown else { return }
                     outageShown = true
-                    showing = true
+                    show()
                     return
                 }
             #endif
             guard previous != current else { return }
             previous = current
-            showing = true
+            show()
         }
     }
 
-    private func dismiss() {
-        withAnimation(still ? nil : .easeOut(duration: Theme.questionFade)) { showing = false }
+    #if os(macOS)
+        /// Whether the pointer or the keyboard is on the notice, so it doesn’t leave yet.
+        private var waits: Bool { hovering || focused }
+
+        private func card(_ warning: PageWarning, close: @escaping () -> Void) -> some View {
+            HStack(spacing: Theme.gap) {
+                Image(systemName: warning.symbol)
+                    .accessibilityHidden(true)
+                Text(verbatim: warning.text)
+                    .font(Theme.body.weight(.medium))
+                    .fixedSize(horizontal: false, vertical: true)
+                Button("Dismiss", systemImage: "xmark.circle", action: close)
+                    .labelStyle(.iconOnly).focused($focused)
+            }
+            .padding(Theme.inset)
+            .frame(maxWidth: Theme.line)
+            .foregroundStyle(theme.ink)
+            .background {
+                RoundedRectangle(cornerRadius: Theme.noticeRadius)
+                    .fill(theme.surface)
+                    .shadow(color: theme.shadow, radius: Theme.space)
+            }
+            .padding(.top, Theme.outer)
+            .transition(still ? .identity : .move(edge: .top))
+        }
+
+        private func show() { showing = true }
+
+        private func dismiss() {
+            withAnimation(still ? nil : .easeOut(duration: Theme.questionFade)) { showing = false }
+        }
+    #else
+        /// Whether the notice stays until someone closes it.
+        ///
+        /// Ten seconds are too few to find it by ear or with a switch.
+        private var waits: Bool {
+            #if DEBUG
+                // A test takes its time to look: -uitest-notice-stays YES.
+                if UserDefaults.standard.bool(forKey: "uitest-notice-stays") { return true }
+            #endif
+            return hovering || focused || readsAloud || usesSwitches
+        }
+
+        private func card(_ warning: PageWarning, close: @escaping () -> Void) -> some View {
+            PageNoticeCard(warning: warning, stage: stage, focus: $focused, close: close)
+                .transition(.opacity.combined(with: .scale(still ? 1 : 0.92, anchor: .bottom)))
+        }
+
+        private func show() { stage.animate(Feel.drop) { showing = true } }
+
+        private func dismiss() { stage.animate(Feel.drop) { showing = false } }
+    #endif
+
+    private func close(_ cause: Cause?) {
+        closed = cause
+        dismiss()
     }
 }
