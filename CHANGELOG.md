@@ -6,6 +6,7 @@ An entry describes Plume as it was then. When two entries disagree, the newer on
 
 ## Unreleased
 
+- On iPhone and iPad, Find stays open when you tapped the page before, from More and with Command-F on iPad. It used to close again at once.
 - The start page has a new look: the time in large thin figures, the date below, then your search field and pinned sites. On Mac your wallpaper shows through a strong blur, much clearer than before.
 - On iPhone, iPhone Duo and iPad, the pinned sites of the start page now stand in the middle with the clock, away from the address, so you don't tap one by mistake.
 - On iPad, the Mac style now has the Mac's own sidebar and start page. Icons grow under the pointer, arrow keys walk along the shelf, a card appears when the pointer rests on a tab, and a sideways swipe changes the space. Settings has the size and magnification of the shelf.

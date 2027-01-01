@@ -34,6 +34,58 @@ import XCUIAutomation
         #expect(app.staticTexts["Right tapped"].waitForExistence(timeout: 5))
     }
 
+    /// Waits until one of some fields holds the text that was typed.
+    private func holds(_ fields: XCUIElementQuery, _ text: String) -> Bool {
+        fields.matching(NSPredicate(format: "value == %@", text)).firstMatch.waitForExistence(timeout: 5)
+    }
+
+    /// WebKit answers a tap late, which once closed the search that Command-F had just opened.
+    @Test(arguments: ["touch", "mac"]) func `Command-F right after a tap opens the search and keeps it`(
+        layout: String
+    ) async throws {
+        // Only iPad has these shortcuts.
+        guard UIDevice.current.userInterfaceIdiom == .pad else { return }
+        let page = Self.document(
+            """
+            <input aria-label="Notes" style="margin:120px 60px;width:200px;font-size:20px">
+            <p style="margin:60px">Every feather has a shaft</p>
+            """)
+        let app = XCUIApplication.startTouch(["birds.example"], page: page, options: ["-uitest-layout", layout])
+        let text = app.staticTexts["Every feather has a shaft"].firstMatch, search = app.searchFields.firstMatch
+        try #require(text.waitForExistence(timeout: 15))
+        // The first key after a launch can be lost. This one changes nothing.
+        app.typeKey("1", modifierFlags: .command)
+        text.tap()
+        app.typeKey("f", modifierFlags: .command)
+        try #require(search.waitForExistence(timeout: 5))
+        // The late answer to the tap would have closed it by now.
+        #expect(!search.waitForNonExistence(timeout: 2))
+        app.typeText("shaft")
+        #expect(holds(app.searchFields, "shaft"))
+        // A new tap goes back to the page, which also gets the keyboard.
+        app.webViews.textFields["Notes"].firstMatch.tap()
+        #expect(search.waitForNonExistence(timeout: 5))
+        app.typeText("quill")
+        #expect(holds(app.webViews.textFields, "quill"))
+    }
+
+    /// SwiftUI gave the keyboard back to the page as soon as the card closed, which closed the search too.
+    @Test func `Find in the More card opens the search after a tap on the page`() async throws {
+        let page = Self.document("<p style=\"margin:140px 60px\">Every feather has a shaft</p>")
+        let app = try XCUIApplication.touchPlume(["birds.example"], page: page)
+        let text = app.staticTexts["Every feather has a shaft"].firstMatch, search = app.searchFields.firstMatch
+        try #require(text.waitForExistence(timeout: 8))
+        text.tap()
+        try app.openMore(over: "birds.example")
+        app.buttons["Find"].firstMatch.tap()
+        try #require(search.waitForExistence(timeout: 5))
+        #expect(!search.waitForNonExistence(timeout: 2))
+        app.typeText("shaft")
+        #expect(holds(app.searchFields, "shaft"))
+        text.tap()
+        #expect(search.waitForNonExistence(timeout: 5))
+    }
+
     @Test func `A pull at the top loads the page again, scrolling inside it never does`() async throws {
         let page = Self.document(
             """

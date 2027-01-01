@@ -54,6 +54,19 @@ final class DocumentSurface: WKWebView, TouchPage {
 
     override var canBecomeFirstResponder: Bool { !shielded && super.canBecomeFirstResponder }
 
+    /// Takes the keyboard, unless the search just opened and nobody touched the page since.
+    override func becomeFirstResponder() -> Bool {
+        // The system closes its search before it asks `canBecomeFirstResponder`, so the answer has to come here.
+        if let searched, .now - searched < .seconds(3), findInteraction?.isFindNavigatorVisible == true { return false }
+        return super.becomeFirstResponder()
+    }
+
+    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        // A pointer that only moves comes here too, and so does `isScrolledToTop`, without an event.
+        if event?.type == .touches { searched = nil }
+        return super.hitTest(point, with: event)
+    }
+
     // MARK: Touch interface
 
     private lazy var scroll: PageScroll = {
@@ -123,8 +136,18 @@ final class DocumentSurface: WKWebView, TouchPage {
 
     func isAtTop(under point: CGPoint) -> Bool { isScrolledToTop(under: point) }
 
+    /// When the search was asked for, until the next touch on the page.
+    private var searched: ContinuousClock.Instant?
+
     /// Opens the system’s own search in the page.
-    func find() { findInteraction?.presentFindNavigator(showingReplace: false) }
+    ///
+    /// Two things can still give the page the keyboard right after, which would close the search again: WebKit answers a
+    /// tap late, because a second one could follow, and SwiftUI returns the keyboard once a card closes. For three
+    /// seconds only a new touch may do that. Later the page can also take it for VoiceOver or a key.
+    func find() {
+        searched = .now
+        findInteraction?.presentFindNavigator(showingReplace: false)
+    }
 
     // Private browsing uses temporary storage. A page from there leaves nothing behind unless its address is shared.
     func shared(as url: URL) -> Any? {

@@ -450,7 +450,9 @@ import XCUIAutomation
         let app = try await open("settings", options: [])
         let close = app.buttons["close"].firstMatch
         // The form creates shortcut rows as they scroll into view.
-        for _ in 0..<4 where !close.isHittable { app.swipeUp(velocity: .slow) }
+        // Restore is the last one the test needs, and stands below the others.
+        let restore = app.buttons["Restore Standard Shortcuts"].firstMatch
+        for _ in 0..<4 where !restore.isHittable { app.swipeUp(velocity: .slow) }
         try #require(close.waitForExistence(timeout: 5))
         #expect(close.label == "Close tab, ⌥⌘K")
         close.tap()
@@ -458,7 +460,7 @@ import XCUIAutomation
         try #require(alternate.waitForExistence(timeout: 5))
         alternate.tap()
         try #require(close.wait(for: \.label, toEqual: "Close tab, ⌃⌘K", timeout: 5))
-        app.buttons["Restore Standard Shortcuts"].firstMatch.tap()
+        restore.tap()
         #expect(close.wait(for: \.label, toEqual: "Close tab, ⌥⌘K", timeout: 5))
     }
 }
