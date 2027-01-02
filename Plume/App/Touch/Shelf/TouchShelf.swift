@@ -68,9 +68,11 @@ import SwiftUI
         /// Its place on the stage.
         var frame = CGRect.zero
         /// The sizes of its sites.
-        var metrics = ShelfMetrics.mac
+        var metrics = ShelfMetrics.touch
         /// The most lines that fit.
         var rows = 1
+        /// Whether the glass is as wide as its room, in line with an address of the same width.
+        var fills = false
     }
 
     /// The shelf now.
@@ -90,7 +92,8 @@ import SwiftUI
             if held.mode == .moving, let slot = held.slot { order.insert(held.pin, at: min(slot, order.count)) }
         }
         return TouchShelfLayout(
-            pins: order, count: pins.count, frame: place.frame, metrics: place.metrics, most: place.rows, page: page)
+            pins: order, count: pins.count, frame: place.frame, metrics: place.metrics, most: place.rows,
+            fills: place.fills, page: page)
     }
 }
 
@@ -102,15 +105,13 @@ nonisolated struct ShelfMetrics: Equatable {
     let step: CGFloat
     /// From one line to the next.
     let row: CGFloat
-    /// A finger can't rest on a site to read its name, so the touch style always shows it.
-    let hasNames: Bool
-
-    /// The sizes of the Mac style.
-    static let mac = ShelfMetrics(side: 62, step: 76, row: 76, hasNames: false)
-    /// The sizes of the touch style.
-    static let touch = ShelfMetrics(side: 60, step: 84, row: 98, hasNames: true)
     /// The room a name takes under its site.
-    var name: CGFloat { hasNames ? 20 : 0 }
+    let name: CGFloat
+
+    /// The sizes of the touch style.
+    static let touch = ShelfMetrics(side: 60, step: 84, row: 98, name: 20)
+    /// The sizes in a low window, such as an iPhone on its side, where one line has to be enough.
+    static let low = ShelfMetrics(side: 54, step: 68, row: 92, name: 20)
 }
 
 /// Where the sites stand on their glass plate: one line where it fits, or as few even lines as possible.
@@ -132,6 +133,8 @@ nonisolated struct TouchShelfLayout {
     let plate: CGRect
     private let metrics: ShelfMetrics
     private let columns: Int
+    /// From one site to the next on this glass.
+    private let step: CGFloat
 
     /// Lines for a number of sites.
     static func lines(count: Int, width: CGFloat, metrics: ShelfMetrics) -> Int {
@@ -160,9 +163,11 @@ nonisolated struct TouchShelfLayout {
     ///   - frame: The room for the glass.
     ///   - metrics: The sizes of the sites.
     ///   - most: The most lines that fit.
+    ///   - fills: Whether the glass takes the whole width of its room.
     ///   - wanted: The page, which stays inside the ones there are.
     init(
-        pins: [UUID], count: Int? = nil, frame: CGRect, metrics: ShelfMetrics, most: Int, page wanted: Int = 0
+        pins: [UUID], count: Int? = nil, frame: CGRect, metrics: ShelfMetrics, most: Int, fills: Bool = false,
+        page wanted: Int = 0
     ) {
         self.metrics = metrics
         let saved = max(pins.count, count ?? 0),
@@ -171,6 +176,8 @@ nonisolated struct TouchShelfLayout {
             rows = min(max(1, most), Self.lines(count: all, width: frame.width, metrics: metrics)),
             fit = max(1, Int(frame.width / metrics.step))
         columns = max(1, min(fit, (all + rows - 1) / rows))
+        // A full line spreads over the glass. A shorter one stays together in the middle.
+        step = fills && columns == fit ? frame.width / CGFloat(columns) : metrics.step
         let whole = columns * rows
         pages = max(1, (all + whole - 1) / whole)
         page = min(max(0, wanted), pages - 1)
@@ -178,7 +185,8 @@ nonisolated struct TouchShelfLayout {
         self.pins = Array(pins.dropFirst(before).prefix(whole))
         // Every page has the same glass, so it doesn’t jump on the last one.
         let used = pages > 1 ? rows : max(1, (self.pins.count + columns - 1) / columns),
-            size = CGSize(width: CGFloat(columns) * metrics.step, height: CGFloat(used) * metrics.row)
+            size = CGSize(
+                width: fills ? frame.width : CGFloat(columns) * step, height: CGFloat(used) * metrics.row)
         plate = CGRect(
             x: frame.midX - size.width / 2, y: frame.midY - size.height / 2, width: size.width, height: size.height)
     }
@@ -187,9 +195,9 @@ nonisolated struct TouchShelfLayout {
     func center(of pin: UUID) -> CGPoint? {
         guard let index = pins.firstIndex(of: pin) else { return nil }
         let row = index / columns, inRow = min(columns, pins.count - row * columns),
-            start = plate.midX - CGFloat(inRow) * metrics.step / 2
+            start = plate.midX - CGFloat(inRow) * step / 2
         return CGPoint(
-            x: start + (CGFloat(index % columns) + 0.5) * metrics.step,
+            x: start + (CGFloat(index % columns) + 0.5) * step,
             y: plate.minY + (CGFloat(row) + 0.5) * metrics.row - metrics.name / 2)
     }
 

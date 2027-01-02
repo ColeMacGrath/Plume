@@ -50,6 +50,7 @@ struct SearchCard: View {
             }
             isFocused = true
         }
+        .modifier(TypedAhead(stage: stage, model: model))
         .onChange(of: isFocused) {
             guard isFocused, !model.text.isEmpty, model.text == original else { return }
             // Focus puts the cursor at the end, so the selection follows it.

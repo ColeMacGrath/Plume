@@ -77,6 +77,18 @@ extension XCUIApplication {
     /// - Returns: The button, whether or not it exists.
     @MainActor func siteButton(_ site: String) -> XCUIElement { buttons[site].firstMatch }
 
+    /// A tab or a pinned site in the sidebar, by the name it shows.
+    ///
+    /// - Parameter name: The title of the page or the name of the pin.
+    /// - Returns: The row, whether or not it exists.
+    @MainActor func sidebarRow(_ name: String) -> XCUIElement {
+        buttons.matching(
+            NSPredicate(
+                format: "identifier BEGINSWITH 'tab-' AND (label ENDSWITH %@ OR label CONTAINS %@)", ", \(name)",
+                ", \(name),")
+        ).firstMatch
+    }
+
     /// How many tabs the bar counts.
     @MainActor var tabCount: Int? { (tabsButton.value as? String).flatMap(Int.init) }
 
@@ -131,7 +143,8 @@ extension XCUIApplication {
         var sizes: [String: CGSize] = [:]
         if unsure != nil {
             let bounds = windows.firstMatch.frame
-            for text in staticTexts.allElementsBoundByIndex {
+            // A website can take its own words away for a moment.
+            for text in staticTexts.allElementsBoundByIndex where text.exists {
                 // Offscreen rows can have no activation point on the open Duo.
                 let frame = text.frame
                 guard !frame.isEmpty, frame.intersects(bounds), text.isHittable, text.label.count > 1 else { continue }
@@ -258,11 +271,6 @@ struct TextSample: Hashable {
 extension XCUIElement {
     /// Whether a picture of the element shows every word of its label.
     @MainActor var showsWholeLabel: Bool { TextSample.reads(wordsInPicture, all: label) }
-
-    /// Whether a picture of the element shows the last four words of its label.
-    @MainActor var showsEndOfLabel: Bool {
-        TextSample.reads(wordsInPicture, all: label.split(separator: " ").suffix(4).joined(separator: " "))
-    }
 
     @MainActor private var wordsInPicture: String {
         guard let image = screenshot().image.cgImage else { return "" }

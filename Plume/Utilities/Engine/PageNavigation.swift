@@ -517,8 +517,13 @@ nonisolated enum PageLocation: Equatable, Sendable {
         locationSite = nil
     }
 
-    /// The last device macOS withheld on the current document, for a native recovery notice.
-    private(set) var systemDenial: DeviceRequest.Resource?
+    /// The last device the system withheld on the current document, for a native recovery notice.
+    private(set) var systemDenial: DeviceRequest.Resource? {
+        didSet { if systemDenial != nil { systemDenials += 1 } }
+    }
+
+    /// How often the system withheld a device, so asking again for the same one is news too.
+    private(set) var systemDenials = 0
 
     /// Notes that macOS withholds the location that the person just allowed for this site.
     func refusedLocation() { systemDenial = .location }
@@ -527,7 +532,16 @@ nonisolated enum PageLocation: Equatable, Sendable {
         /// Test-only substitute for macOS consent.
         ///
         /// Never open a system prompt from a simulated page.
-        @ObservationIgnored var fixtureHardwareAccess: ((AVMediaType) -> Bool)?
+        @ObservationIgnored var fixtureHardwareAccess: ((AVMediaType) -> Bool)? = PageNavigation.blocked
+
+        /// An interface test refuses like the system: -uitest-blocked <microphone or camera>.
+        private static var blocked: ((AVMediaType) -> Bool)? {
+            switch UserDefaults.standard.string(forKey: "uitest-blocked") {
+            case "microphone": { $0 != .audio }
+            case "camera": { $0 != .video }
+            default: nil
+            }
+        }
     #endif
 
     /// Rejects an impossible combined request before it consumes either site's device choice.
@@ -589,8 +603,8 @@ nonisolated enum PageLocation: Equatable, Sendable {
             #else
                 granted = await access(type)
             #endif
-            // The system prompt belongs to another process and takes the focus until macOS returns it.
-            if granted, !canAnswerDevice { await focusReturn(document) }
+            // The system prompt belongs to another process and takes the focus until it closes, also after a refusal.
+            if !canAnswerDevice { await focusReturn(document) }
             guard current() else { return false }
             guard granted else {
                 systemDenial = capability.resource
@@ -977,6 +991,19 @@ nonisolated enum PageLocation: Equatable, Sendable {
     var httpOffer: HTTPDestination?
     /// A local tab’s ephemeral session with no cookies inherited from an ordinary space.
     @ObservationIgnored var localSession: LocalHTTPSession?
+
+    /// Shows the question about an unencrypted visit again, or nothing when this page has none.
+    ///
+    /// The answer can come late, so the same failed page must still be waiting for it.
+    var askAgainAboutHTTP: (() -> Void)? {
+        guard let review = routerReview else { return nil }
+        return { [weak self] in
+            guard let self, routerReview == review, !passive, !previewOnly, !isLoading, finishAuthentication == nil,
+                externalCallback == nil
+            else { return }
+            httpOffer = review
+        }
+    }
 
     /// Opens the reviewed HTTP visit without another question if this space has an exception for its host and port.
     func openSavedHTTPVisit() async {

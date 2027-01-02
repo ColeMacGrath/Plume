@@ -123,3 +123,7 @@ The signed revision must match the full 64-character SHA-256 commit ID in this r
 ### About and normal quit
 
 The release signer includes both forms of VERSION in the signed envelope and checks them against the extracted bundle. Early envelopes remain readable without those display fields. Build order alone controls replacement. To test the handoff, launch the helper through NSWorkspace from an isolated sandboxed host. It must initialize NSApplication before waiting for the host. Confirm that the host receives the launch reply promptly and that the helper swaps only after exit. A release with an older helper that times out may need a one-time manual installation of a verified fixed release.
+
+After signing credentials are removed, the hosted Mac verifies the previous immutable release’s archive and checks its notarization and team. It stages the new archive from a separate sandbox and asks Launch Services to open the previous installer in a disposable Applications folder. Publication waits for the new build to pass signature and Gatekeeper checks there. A first release without a predecessor has no upgrade to exercise. Never run this check against an installed browser.
+
+**Update and Restart** in About asks before quitting. A cancelled quit or a normal quit leaves no new request to reopen Plume. The installer consumes a one-use request for the exact signed build and digest, then reopens only after successful replacement and another signature check. Test this on an upgrade from a version that already offers the button.

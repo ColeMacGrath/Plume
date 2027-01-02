@@ -20,7 +20,10 @@ struct FlockWindowReader<Content: View>: View {
             width: proxy.size.width + insets.leading + insets.trailing,
             height: proxy.size.height + insets.top + insets.bottom)
         let safe = CGRect(origin: CGPoint(x: insets.leading, y: insets.top), size: proxy.size)
-        return FlockField(size: size, safe: safe, fold: fold(proxy)?.offsetBy(dx: insets.leading, dy: insets.top))
+        let corners = proxy.containerCornerInsets
+        return FlockField(
+            size: size, safe: safe, fold: fold(proxy)?.offsetBy(dx: insets.leading, dy: insets.top),
+            topOverlap: max(corners.topLeading.height, corners.topTrailing.height))
     }
 
     /// The fold of an iPhone Duo while it is partly folded.

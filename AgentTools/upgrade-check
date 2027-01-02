@@ -1,0 +1,68 @@
+#!/bin/bash
+# Exercise the previous release's real installer without using an installed browser or a signing credential.
+set -euo pipefail
+umask 077
+[[ ${GITHUB_ACTIONS:-} == true && ${RUNNER_ENVIRONMENT:-} == github-hosted && ! -e Local.xcconfig ]] || exit 1
+[[ "$GITHUB_REF" == refs/heads/main && "$GITHUB_REPOSITORY" == ColeMacGrath/Plume ]] || exit 1
+[[ "$BUILD" =~ ^[1-9][0-9]*$ && "$PREVIOUS" =~ ^build-[1-9][0-9]*$ ]] || exit 1
+[[ "$HOME" == "$(cd "$HOME" && pwd -P)" && $EUID != 0 ]] || exit 1
+work=$(mktemp -d "$RUNNER_TEMP/plume-upgrade.XXXXXXXX")
+assets="$RUNNER_TEMP/plume-build/assets"
+app="$HOME/Applications/Plume.app"
+container="$HOME/Library/Containers/com.moisesCordova.Plume"
+cache="$container/Data/Library/Caches/PlumeUpdate"
+probe=com.moisesCordova.Plume.UpgradeProbe
+[[ ! -e "$app" && ! -L "$app" && ! -e "$container" && ! -L "$container" ]] || exit 1
+[[ ! -e "$HOME/Library/Containers/$probe" && ! -L "$HOME/Library/Containers/$probe" ]] || exit 1
+mkdir -p "$HOME/Applications" "$cache"
+[[ "$(cd "$HOME/Applications" && pwd -P)" == "$HOME/Applications" ]] || exit 1
+
+# Authenticate the previous archive before unpacking it. Only gh receives the read-only token.
+(
+    cd "$work"
+    gh release download "$PREVIOUS" --repo "$GITHUB_REPOSITORY" --pattern Plume.zip
+    gh release verify-asset "$PREVIOUS" Plume.zip --repo "$GITHUB_REPOSITORY"
+)
+unset GH_TOKEN
+ditto -x -k "$work/Plume.zip" "$work/prior"
+prior="$work/prior/Plume.app"
+product="$RUNNER_TEMP/plume-build/derived/Build/Products/Release/Plume.app"
+team=$(codesign -dv "$product" 2>&1 | sed -n 's/^TeamIdentifier=//p')
+[[ "$team" =~ ^[A-Z0-9]{10}$ ]] || exit 1
+verify() {
+    codesign --verify --strict --deep --all-architectures \
+        -R="notarized and identifier \"com.moisesCordova.Plume\" and certificate leaf[subject.OU] = \"$team\"" "$1"
+    spctl --assess --type execute "$1"
+    [[ "$(plutil -extract CFBundleVersion raw "$1/Contents/Info.plist")" == "$2" ]] || exit 1
+}
+verify "$prior" "${PREVIOUS#build-}"
+mv "$prior" "$app"
+
+# Produce the archive inside an independent sandbox, then give its file to the installer unchanged.
+host="$work/UpgradeProbe.app/Contents"
+mkdir -p "$host/MacOS"
+plutil -create xml1 "$host/Info.plist"
+plutil -insert CFBundleIdentifier -string "$probe" "$host/Info.plist"
+plutil -insert CFBundleExecutable -string Probe "$host/Info.plist"
+plutil -insert CFBundlePackageType -string APPL "$host/Info.plist"
+plutil -insert LSBackgroundOnly -bool true "$host/Info.plist"
+plutil -create xml1 "$work/rights.plist"
+plutil -insert com\\.apple\\.security\\.app-sandbox -bool true "$work/rights.plist"
+cp AgentTools/UpgradeProbe "$work/Probe.swift"
+xcrun swiftc -swift-version 6 -parse-as-library -warnings-as-errors -strict-memory-safety \
+    "$work/Probe.swift" -o "$host/MacOS/Probe"
+codesign -f -s - --options runtime --entitlements "$work/rights.plist" "$work/UpgradeProbe.app"
+# Pipe the bytes in. Use the Mac's temporary directory so the shell needn't enter the probe’s container.
+download=$(cat "$assets/Plume.zip" | "$host/MacOS/Probe")
+[[ "$download" =~ ^/.*/Plume-[A-F0-9-]{36}\.zip$ && -f "$download" && ! -L "$download" ]] || exit 1
+mv "$download" "$cache/Plume.zip"
+cmp "$assets/Plume.zip" "$cache/Plume.zip"
+cp "$assets/latest.json" "$cache/"
+"$host/MacOS/Probe" "$app/Contents/Helpers/Plume Installer.app"
+for ((n=0; n<120; n++)); do
+    [[ -e "$cache/latest.json" ]] || break
+    sleep 1
+done
+[[ ! -e "$cache/latest.json" && ! -e "$cache/Plume.zip" ]] || exit 1
+verify "$app" "$BUILD"
+echo "Verified upgrade from $PREVIOUS to build-$BUILD through Launch Services and Gatekeeper."

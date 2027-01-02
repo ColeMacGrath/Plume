@@ -10,10 +10,8 @@ final class TouchTab: Identifiable {
     let model: TabsModel
     /// The web view on screen, set by the view that shows it.
     weak var document: (any TouchPage)?
-    /// The start page that opened this pin.
-    ///
-    /// Going back past the first page returns there.
-    var home: UUID?
+    /// Whether Back can show the shelf after this pin replaced a start page.
+    var returnsToStart = false
 
     /// Creates the handle.
     ///
@@ -77,12 +75,14 @@ final class TouchTab: Identifiable {
     ///
     /// A pinned tab that moved on to another site needs room for a second one.
     var canPin: Bool { record.map { $0.address != nil && (!model.isAway($0) || model.hasRoom) } == true }
-    /// Whether the page can go back, or the shelf that opened it is still there.
+    /// Whether the page can go back or return to the shelf.
     var canGoBack: Bool {
         guard let page else { return false }
         if page.failure != nil, browser?.phase == .ready { return true }
-        return page.canGoBack || home.map(model.canReturnToShelf) == true
+        return page.canGoBack || canReturnToStart
     }
+    /// Whether the pin can reveal the shelf without replacing a document.
+    var canReturnToStart: Bool { returnsToStart && isPinned && model.canShowStartPage }
     /// Whether the page can go forward.
     var canGoForward: Bool { page?.canGoForward == true && page?.failure == nil }
     /// Whether the page is loading.

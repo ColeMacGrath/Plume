@@ -117,8 +117,13 @@ struct MoreCard: View {
             stage.closeCard()
             if stage.browser.pair != nil { stage.leaveSplit() } else { stage.splitPage() }
         case .find:
-            stage.closeCard()
-            tab.document?.find()
+            // Let the card return focus and the page settle before the system positions its navigator.
+            stage.closeCard { [weak stage, weak tab, weak document = tab.document] in
+                guard let stage, let tab, let document, stage.browser.tab === tab,
+                    stage.readablePage != nil, tab.document === document
+                else { return }
+                document.find()
+            }
         case .size: stage.open(.size)
         case .bookmark:
             stage.closeCard()

@@ -17,6 +17,8 @@ struct FlockHeader: View {
                     Text("Best \(max(model.best, model.score))").font(.subheadline).monospacedDigit()
                     FlockToolLabel(tool: model.tool)
                 }
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
                 .padding(.horizontal, 16)
                 .padding(.vertical, 8)
                 .background(.regularMaterial, in: .rect(cornerRadius: 18))
@@ -24,12 +26,18 @@ struct FlockHeader: View {
             }
             Spacer()
             if model.isPlaying {
-                Button("Pause", systemImage: "pause.fill", action: model.pause)
-                    .labelStyle(.iconOnly)
-                    .buttonStyle(.glass)
-                    .buttonBorderShape(.circle)
-                    .controlSize(.extraLarge)
-                    .help("Pause")
+                Button(action: model.pause) {
+                    let pause = Label("Pause", systemImage: "pause.fill")
+                    ViewThatFits(in: .horizontal) {
+                        pause.labelStyle(.titleAndIcon)
+                        pause.labelStyle(.iconOnly)
+                    }
+                }
+                .buttonStyle(.glass)
+                .buttonBorderShape(.capsule)
+                .controlSize(.extraLarge)
+                .accessibilityLabel("Pause")
+                .help("Pause")
             } else {
                 #if os(iOS)
                     Button("Close", systemImage: "xmark", role: .close, action: close)

@@ -19,6 +19,7 @@ struct TabLabel: View {
     /// The page’s call, if it has one.
     let call: PageNavigation?
     @Environment(\.plumeTheme) private var theme
+    @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
         let closed = tab.state == .closed
@@ -44,7 +45,8 @@ struct TabLabel: View {
                     .foregroundStyle(theme.accent)
                 }
             }
-            .lineLimit(1)
+            // The largest sizes would leave only a few letters on one line.
+            .lineLimit(textSize.isAccessibilitySize ? 2 : 1)
             .truncationMode(.tail)
             Spacer(minLength: 0)
             if let left {
@@ -61,7 +63,7 @@ struct TabLabel: View {
             }
         }
         .padding(.leading, left != nil || tab.parent == nil || tab.pinned ? 0 : Theme.indent)
-        .frame(height: call == nil ? Theme.tab : Theme.callTab)
+        .frame(minHeight: call == nil ? Theme.tab : Theme.callTab)
         .contentShape(Rectangle())
     }
 }

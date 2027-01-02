@@ -112,6 +112,18 @@ struct FlockGameTests {
         #expect(pixels.width * pixels.height <= FlockField.mostPixels * 1.01)
     }
 
+    @Test(arguments: [0, 36, 52] as [CGFloat])
+    func `Window controls move the score below them without moving the lanes`(overlap: CGFloat) {
+        let size = CGSize(width: 900, height: 640)
+        let safe = CGRect(x: 0, y: 12, width: 900, height: 608)
+        let full = FlockField(size: size, safe: safe)
+        let window = FlockField(size: size, safe: safe, topOverlap: overlap)
+        #expect(window.panel.minY == safe.minY + overlap)
+        #expect(window.panel.maxY == safe.maxY)
+        #expect(window.camera == full.camera)
+        #expect(window.place(at: 350) == full.place(at: 350))
+    }
+
     @Test func `A fold separates the path from the words`() {
         let upright = FlockField(
             size: CGSize(width: 678, height: 466), safe: CGRect(x: 0, y: 0, width: 678, height: 446),

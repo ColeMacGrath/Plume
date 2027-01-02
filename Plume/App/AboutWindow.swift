@@ -36,7 +36,7 @@ struct AboutWindow: View {
             #if !PLUME_STORE
                 UpdatePanel(
                     status: updates.status, unfinished: updates.unfinished, outdated: updates.outdated,
-                    critical: updates.critical
+                    critical: updates.critical, restart: updates.restart
                 ) {
                     updates.check(proxy, requested: true)
                 }

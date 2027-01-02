@@ -44,6 +44,7 @@ import XCUIAutomation
         Attachment.record(app.windows["Feather game"].screenshot().image, named: "Game playing, \(appearance)")
         app.typeKey(.escape, modifierFlags: [])
         #expect(app.staticTexts["Paused"].waitForExistence(timeout: 5))
+        #expect(app.buttons["Close game"].wait(for: \.isHittable, toEqual: true, timeout: 5))
         app.typeKey("w", modifierFlags: .command)
         #expect(start.waitForNonExistence(timeout: 5))
         // The page behind it is untouched, and the game waits where it stopped.
@@ -62,7 +63,7 @@ import XCUIAutomation
         defer { app.terminate() }
         let start = app.textFields["startSearch"]
         try #require(start.waitForExistence(timeout: 8))
-        start.click()
+        app.typeKey("l", modifierFlags: .command)
         try submit("plume:play", in: start)
         let play = app.buttons["playGame"]
         #expect(play.waitForExistence(timeout: 8))
@@ -88,7 +89,7 @@ import XCUIAutomation
         let start = app.textFields["startSearch"]
         try #require(start.waitForExistence(timeout: 8))
         // A saved game waits first.
-        start.click()
+        app.typeKey("l", modifierFlags: .command)
         try submit("plume:play", in: start)
         let play = app.buttons["playGame"]
         try #require(play.waitForExistence(timeout: 8))
@@ -102,7 +103,7 @@ import XCUIAutomation
         let window = app.windows.containing(.any, identifier: "privateWindow").firstMatch
         let field = window.textFields["startSearch"]
         try #require(field.waitForExistence(timeout: 8))
-        field.click()
+        app.typeKey("l", modifierFlags: .command)
         try submit("plume:play", in: field)
         try #require(play.waitForExistence(timeout: 8))
         #expect(!app.buttons["Start over"].exists)

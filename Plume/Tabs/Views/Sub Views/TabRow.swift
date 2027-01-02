@@ -1,21 +1,21 @@
 import SwiftUI
 
 /// A destination with a local drag gesture that never exports a site or address.
-struct TabRow: View {
-    /// The list receiving commands.
-    let model: TabsModel
+struct TabRow<Host: TabHost>: View {
+    /// The window receiving commands.
+    let host: Host
     /// The snapshot used during removal, after the row leaves the session.
     let original: Tab
     /// The separately observed label and site image.
     let badge: PageDecoration
     /// Original position used only during the removal transition.
     let offset: Int
-    /// Presents the editor without selecting or waking the pin.
-    let editPin: (Tab) -> Void
     /// Reports a finished click or drag, when the page can have the keyboard.
     let leave: () -> Void
     /// The shape for the sidebar’s current size.
     var style = TabStyle.row
+
+    private var model: TabsModel { host.tabs }
 
     private var index: Int {
         let rows = model.session.tabs
@@ -25,7 +25,7 @@ struct TabRow: View {
 
     @Environment(\.plumeTheme) private var theme
     @Environment(\.accessibilityReduceMotion) private var still
-    @GestureState private var dragging = false
+    @State private var dragging = false
     @State private var hovering = false
 
     /// How far the close badge hangs over the icon’s edge, always less than the space between two tabs.
@@ -57,13 +57,15 @@ struct TabRow: View {
         let left = model.leftSide(of: tab.id)
         // A pin in a split opens its site again, so it can still go to the page.
         let movable = left == nil || model.canRepeat(tab.id)
+        // The words and symbols only know two sides.
+        let side = host.stacksPanes ? nil : left
         let call = model.call(in: tab.id)
         let compact = style != .row
         let stack =
             style == .rail ? AnyLayout(VStackLayout(spacing: Theme.compact)) : AnyLayout(HStackLayout(spacing: 0))
         stack {
             Button {
-                model.choose(tab.id)
+                host.openRow(tab.id)
                 leave()
             } label: {
                 if compact {
@@ -72,7 +74,7 @@ struct TabRow: View {
                         hovering: hovering && !dragging, watching: watching, calling: call != nil)
                 } else {
                     TabLabel(
-                        tab: tab, badge: badge, caption: caption, selected: selected, left: left,
+                        tab: tab, badge: badge, caption: caption, selected: selected, left: side,
                         watching: watching, call: call)
                 }
             }
@@ -84,45 +86,34 @@ struct TabRow: View {
                 Text(
                     verbatim: [
                         tab.address?.authority,
-                        left.map {
+                        side.map {
                             $0 ? String(localized: "Left pane") : String(localized: "Right pane")
                         },
                     ].compactMap { $0 }.joined(separator: ", "))
             )
-            .simultaneousGesture(
-                DragGesture(minimumDistance: Theme.gap, coordinateSpace: .global)
-                    .updating($dragging) { _, state, _ in state = true }
-                    .onChanged { sample in
-                        guard movable else { return }
-                        model.lifted = LiftedTab(
-                            id: tab.id, caption: caption, site: tab.address?.authority, point: sample.location)
-                        model.dragRow(tab, at: sample.location)
-                    }
-                    .onEnded { sample in
-                        if model.dropRow(tab.id, at: sample.location) { AlignmentFeedback.tap() }
-                        leave()
-                    }
+            .modifier(
+                host.carryRow(
+                    CarriedRow(tab: tab, caption: caption, movable: movable), dragging: $dragging, leave: leave)
             )
-            .onChange(of: dragging) { if !dragging { cancelGuide() } }
-            .onDisappear { cancelGuide() }
             .contextMenu {
                 if let address = tab.address { Text(verbatim: address.authority) }
-                if left == nil, !tab.transient, let selected = model.session.selection,
-                    selected != tab.id, model.current != nil, model.pair == nil
-                {
-                    Button("Add to split view", systemImage: "rectangle.split.2x1") { model.split(with: tab.id) }
+                if host.canPlaceBeside(tab) {
+                    Button(
+                        "Add to split view",
+                        systemImage: host.stacksPanes ? "rectangle.split.1x2" : "rectangle.split.2x1"
+                    ) { host.placeBeside(tab.id) }
                 }
                 if left != nil {
-                    Button("Swap sides") { model.swapSides(of: tab.id) }
-                    Button("Ungroup") { model.ungroup(tab.id) }
+                    Button("Swap sides") { host.exchangeSides(tab.id) }
+                    Button("Ungroup") { host.part(tab.id) }
                 }
                 if tab.pinned {
                     if model.canEdit(tab) {
-                        Button("Edit Pin…", systemImage: "pencil") { editPin(tab) }
+                        Button("Edit Pin…", systemImage: "pencil") { host.editPin(tab) }
                     }
-                    Button("Unpin tab") { model.togglePin(tab.id) }
+                    Button("Unpin tab") { host.togglePinned(tab.id) }
                 } else if !tab.transient {
-                    Button("Pin tab") { model.togglePin(tab.id) }
+                    Button("Pin tab") { host.togglePinned(tab.id) }
                 }
                 if let call {
                     if call.microphonePaused {
@@ -134,7 +125,8 @@ struct TabRow: View {
                     if call.hidesCall { Button("Show call controls", systemImage: "eye") { call.hidesCall = false } }
                     Button("End call", systemImage: "phone.down.fill") { call.endCall() }
                 }
-                if !closed { Button("Close tab") { model.close(tab.id) } }
+                if !closed { Button("Close tab") { host.closeRow(tab.id) } }
+                if host.canCloseAll { Button("Close all tabs", role: .destructive) { host.askToCloseAll() } }
             }
             if let call, let site = call.secureSite, !dragging {
                 EndCallButton(call: call, site: site, compact: style == .rail)
@@ -144,12 +136,12 @@ struct TabRow: View {
             // A calling row always shows both buttons, so hovering never moves one under the pointer.
             if !compact && !closed && (hovering || selected || call != nil) && !dragging {
                 Button {
-                    model.close(tab.id)
+                    host.closeRow(tab.id)
                 } label: {
                     Image(systemName: "xmark")
                         .font(.system(size: Theme.space, weight: .medium))
                         .foregroundStyle(theme.muted)
-                        .frame(width: Theme.outer, height: Theme.row)
+                        .frame(width: Theme.tabClose.width, height: Theme.tabClose.height)
                         .contentShape(Rectangle())
                 }
                 .accessibilityLabel("Close tab")
@@ -163,19 +155,14 @@ struct TabRow: View {
         .contentShape(Rectangle())
         .overlay(alignment: .topLeading) {
             if compact, !closed, hovering, !dragging {
-                CloseBadge { model.close(tab.id) }
+                CloseBadge { host.closeRow(tab.id) }
                     .accessibilityIdentifier("close-tab-\(position + 1)")
                     .offset(x: -badgeReach.width, y: -badgeReach.height)
                     .transition(.opacity)
             }
         }
-        .background {
-            // Only the two sides under the badge reach out, so the pointer is never over two tabs at once.
-            HoverTracking(hovering: $hovering)
-                .padding(.leading, compact ? -badgeReach.width : 0)
-                .padding(.top, compact ? -badgeReach.height : 0)
-                .accessibilityHidden(true)
-        }
+        // Only the two sides under the badge reach out, so the pointer is never over two tabs at once.
+        .tracksHover($hovering, reach: compact ? badgeReach : .zero)
         .onDisappear { hovering = false }
         .padding(.leading, compact ? 0 : Theme.inset)
         .padding(.trailing, compact ? 0 : Theme.compact)
@@ -198,12 +185,8 @@ struct TabRow: View {
         if hovering { return theme.hover }
         return grouped ? theme.accent.opacity(0.09) : .clear
     }
-
-    private func cancelGuide() {
-        model.endRowDrag(original.id)
-    }
 }
 
-#if DEBUG
-    #Preview { TabList(model: TabsModel.preview(long: true)) }
+#if DEBUG && os(macOS)
+    #Preview { TabList(host: TabsModel.preview(long: true)) }
 #endif

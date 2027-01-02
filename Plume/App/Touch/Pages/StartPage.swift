@@ -1,9 +1,9 @@
 import SwiftUI
 
-/// A new tab in the touch style: the space, the day and the pinned sites.
+/// A new tab in the touch style: the time, the day and the pinned sites.
 ///
-/// On an iPhone the sites stand just above the bar, where the thumb is. A large screen keeps them in one line under the name, like the Mac.
-/// On a partly folded iPhone Duo the name takes one half and the sites the other.
+/// The sites stand under the time in the middle, like on the Mac, so nobody touches the bar by mistake. On a partly
+/// folded iPhone Duo the time takes one half and the sites the other.
 struct StartPage: View {
     /// The window.
     let stage: Stage
@@ -15,59 +15,51 @@ struct StartPage: View {
     var body: some View {
         let places = StartPlaces(window: window, count: stage.pins.count)
         ZStack(alignment: .topLeading) {
-            header(places).frame(width: places.header.width, height: places.header.height).offset(
-                x: places.header.minX, y: places.header.minY)
-            TouchShelfView(stage: stage, tab: tab, metrics: .touch, most: places.rows)
-                .frame(width: places.shelf.width, height: places.shelf.height)
-                .offset(x: places.shelf.minX, y: places.shelf.minY)
+            StartHeading(space: stage.browser.space, room: places.header.size)
+                .frame(width: places.header.width, height: places.header.height)
+                .offset(x: places.header.minX, y: places.header.minY)
+            TouchShelfView(
+                stage: stage, tab: tab, metrics: places.metrics, most: places.rows, fills: window.isAddressFull
+            )
+            .frame(width: places.shelf.width, height: places.shelf.height)
+            .offset(x: places.shelf.minX, y: places.shelf.minY)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background {
-            SpaceBackdrop(color: stage.browser.space.color, top: 0.32, bottom: 0.06)
+            SpaceMesh(color: stage.browser.space.color)
         }
         .contentShape(.rect)
     }
-
-    private func header(_ places: StartPlaces) -> some View {
-        let space = stage.browser.space, height = places.header.height
-        return VStack(spacing: 10) {
-            if height > 176 {
-                SpaceMark(space: space)
-                    .imageScale(.large)
-                    .spaceInk(space.isPrivate ? .primary : space.color)
-                    .frame(width: 76, height: 76)
-                    .background(space.color.opacity(0.14), in: .circle)
-            }
-            if height > 48 { Text(space.name).font(.largeTitle.bold()).lineLimit(1).minimumScaleFactor(0.6) }
-            if height > 92 {
-                StartDate().muted()
-                    .lineLimit(1).minimumScaleFactor(0.7)
-            }
-        }
-        .padding(.horizontal, 12)
-        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
-    }
 }
 
-/// Where the name and the pinned sites stand on a start page.
+/// Where the time and the pinned sites stand on a start page.
 nonisolated struct StartPlaces: Equatable {
-    /// The room for the name of the space.
+    /// The room for the time, the day and the name of the space.
     let header: CGRect
     /// The room for the pinned sites.
     let shelf: CGRect
     /// How many lines of sites fit.
     let rows: Int
+    /// The sizes of the sites.
+    let metrics: ShelfMetrics
+
+    /// The least space between the bar and the sites, so a finger never takes one for the other.
+    static let clearance: CGFloat = 40
 
     /// Measures the start page.
     init(window: BarGeometry, count: Int) {
-        let metrics = ShelfMetrics.touch, size = window.size
+        let size = window.size, isLow = size.height < 500
+        let metrics = isLow ? ShelfMetrics.low : .touch
+        self.metrics = metrics
         let left = max(window.leadingRoom, window.insets.leading) + 14,
             right = size.width - max(window.trailingRoom, window.insets.trailing) - 14
         let top = max(window.insets.top, 12) + 8
         // A half of a split that doesn't reach the bottom has no bar to stay clear of.
-        let bottom = size.height - (window.hasBar ? max(window.insets.bottom, 10) + 52 + 22 : 14)
+        let bottom = size.height - (window.hasBar ? max(window.insets.bottom, 10) + 52 + Self.clearance : 14)
         func lines(_ width: CGFloat, _ height: CGFloat) -> (rows: Int, height: CGFloat) {
-            let fit = TouchShelfLayout.rows(count: count, in: CGSize(width: width, height: height), metrics: metrics)
+            let room = CGSize(
+                width: width, height: isLow ? min(height, metrics.row + TouchShelfLayout.dots) : height)
+            let fit = TouchShelfLayout.rows(count: count, in: room, metrics: metrics)
             return (fit.rows, CGFloat(fit.rows) * metrics.row + fit.dots)
         }
         if let fold = window.fold, fold.height > fold.width {
@@ -88,16 +80,11 @@ nonisolated struct StartPlaces: Equatable {
         let (rows, height) = lines(right - left, bottom - top)
         self.rows = rows
         let room = bottom - top - height
-        if size.width < 560 {
-            header = CGRect(x: left, y: top, width: right - left, height: max(0, room - 12))
-            shelf = CGRect(x: left, y: bottom - height, width: right - left, height: height)
-        } else {
-            // Together in the middle, with air between them.
-            let gap = min(56, max(0, room * 0.12)), head = max(0, min(190, room - gap)),
-                start = top + (room - gap - head) / 2
-            header = CGRect(x: left, y: start, width: right - left, height: head)
-            shelf = CGRect(x: left, y: start + head + gap, width: right - left, height: height)
-        }
+        // Together in the middle, with air between them.
+        let gap = min(56, max(0, room * 0.12)), head = max(0, min(204, room - gap)),
+            start = top + (room - gap - head) / 2
+        header = CGRect(x: left, y: start, width: right - left, height: head)
+        shelf = CGRect(x: left, y: start + head + gap, width: right - left, height: height)
     }
 }
 

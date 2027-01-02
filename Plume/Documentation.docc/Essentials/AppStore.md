@@ -8,7 +8,7 @@ Plume comes in two versions from one code base. The direct download for the Mac 
 
 The app needs iOS 27 on iPhone and iPadOS 27 on iPad. The parts for an open iPhone Duo need iOS 27.1 and are guarded with availability checks. The Mac app needs macOS 26, like the direct one. <doc:TouchInterface> describes the iPhone and iPad interface.
 
-For every change, use <doc:Testing#Platform-coverage> to choose where to run tests. Both Mac builds use the Mac interface. The iPad sidebar is part of the touch interface, so a Mac test cannot cover it.
+For every change, use <doc:Testing#Platform-coverage> to choose where to run tests. Both Mac builds use the Mac interface. The iPad’s Mac style shares its list, start page and shelf with the Mac, but a finger, a trackpad and the circle that opens a page have their own code. A Mac test cannot cover them.
 
 ### What it leaves out
 
@@ -72,11 +72,23 @@ A runtime check would leave unused code in the app, so each target compiles only
 
 Prefer a whole file over a condition. `EXCLUDED_SOURCE_FILE_NAMES` in `PlumeStore.xcconfig` names the files the store target leaves out, in groups with the reason. `Plume.xcconfig` leaves the `Touch` folders and the privacy manifest out of the direct app. A new file in `Touch` can't share its name with an excluded Mac file, because the lists match by name.
 
+Share a view when both platforms show the same thing, and give it what differs through a protocol or a view builder, like ``TabHost`` and ``StartPageView``. Add a file to the list for iPhone and iPad as soon as nothing there uses it. The compiler keeps unused types with stored names and protocol conformances, so they take space in the app even when nobody can reach them.
+
 `AgentTools/store.py` checks the result. It builds both store apps in Release without signing, stops on any warning, and then reads the finished programs. It fails if it finds Chromium, the updater, the assistant, proxies, a private switch from `PrivateWebKit.swift`, a private framework or an embedded one. It also checks the privacy manifest and the protection of the picture helper. The helper needs a display name too, because App Store Connect refuses an upload without one, and Xcode builds it without a warning. `AgentTools/plume check` runs it for every runtime change.
 
 ### Size
 
 The store target is built for size with `-Osize`. Measured on 26 December 2026 with Xcode 27.3, the iPhone program is 5.2 MB instead of 6.1 MB. In 12 cold starts each in the simulator the page appeared after 0.56 s either way. Link-time optimization saved nothing more.
+
+Sharing a view saves code to maintain, not space. When the Mac style on iPad moved to the Mac’s own sidebar and start page, on 31 December 2026, the small iPad versions that it replaced were much shorter than the shared ones:
+
+| Release build | Before | After |
+|---|---|---|
+| Program on iPhone and iPad, arm64, without symbols | 5.63 MB | 6.15 MB |
+| The same, compressed with gzip | 2.49 MB | 2.71 MB |
+| Whole Mac app, unsigned | 50.50 MB | 50.04 MB |
+
+Nearly all of the growth is the shelf, the list of tabs, their rows and the hover card, which iPad now runs. iPhone carries it too, because both use one program.
 
 ### Before a release
 

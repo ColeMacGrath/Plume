@@ -23,7 +23,9 @@ In code these live only in `General Views/Theme.swift`.
 | Secondary text | white 76% | `#0D2229` 90% |
 | Pinned, not open | white 70% | `#0D2229` 90% |
 | Main action, with a white label | `#056169` | `#056169` |
-| Glass tint of the active fixed sidebar, the start page and anything over a page | `#11171E` 66% | `#F6F9F9` 64% |
+| Glass tint of the active fixed sidebar and anything over a page | `#11171E` 66% | `#F6F9F9` 64% |
+| Tint of the start page over the blurred wallpaper | `#11171E` 10% | `#F6F9F9` 10% |
+| Shade behind the words of the start page | black 30% | white 30% |
 | Sidebar tint when it floats | at least 80% | at least 80% |
 | Selected row | white 15% | `#0D2229` 10% |
 | Thin line | white 20% | `#0D2229` 16% |
@@ -36,7 +38,7 @@ In code these live only in `General Views/Theme.swift`.
 - **Close badge:** a 20-point circle over the top left edge of an open tile or icon, after a short rest. It hangs out 6 points from a tile, or 4 and 2 from an icon, always less than the space to the next one. The bell keeps the right corner.
 - **Site icons in rows:** 18, radius 5. **Address card:** 52 high, with the page’s title over its verified site and a 2-point accent outline while it has the keyboard. **Space name:** small, muted and above the pins. It opens a popover with the spaces.
 - **Page color in the sidebar:** the site's bounded theme color over the tint, 22% in dark and 15% in light. Omit it while answering a question, with increased contrast or reduced transparency, and in inactive windows. Use steady colors with Reduce Motion.
-- **Start page:** column 748 wide, name 62 bold, date 16 medium, search bar 56 high with radius 28.
+- **Start page:** column 748 wide, clock 112 thin, date 16 medium, 46 between the date and the search bar, search bar 56 high with radius 28. The clock shrinks with a small window.
 - **Edge zone for the hidden sidebar:** 18 points wide with a 35 ms pause. The overlay has a stronger 82% tint.
 - **Command bar:** 640 wide, 168 from the top, radius 22. Text 14 or larger everywhere.
 
@@ -50,7 +52,7 @@ Compare the sidebar and start page against the same synthetic backgrounds. Check
 - **Sidebar footer.** Show New tab without the shortcut hint. Keep split actions in the Tabs menu, tab menus and group headers. Leave the Downloads button out until the list has an entry. On arrival, show a brief stationary notice at the lower leading corner of the active window, regardless of sidebar visibility.
 - **Icons only.** Back and Forward share the line under the window buttons. The bottom pairs Hide Sidebar with New tab. Downloads joins the space’s initial while it has entries, with the same progress ring. A warning that needs words becomes one symbol that opens the full panel.
 - **Chosen surfaces.** The sidebar uses regular Liquid Glass with muted ink at 70% or above in dark and 90% in light. Let the material show the actual background behind the window.
-- **Start page.** The start controls use the same regular Liquid Glass, tint and square edges as the fixed sidebar. This larger surface is specific to the start page. Keep the website area free of glass while browsing. The title above the shelf sits directly on the same frosted surface as the date. Check its contrast over both dark and bright patterns while moving across the pins. A single plate of Clear Liquid Glass holds the shelf below a solid search field. Narrow windows page the pins in smaller groups.
+- **Start page.** The wallpaper shows through as clearly as readable text allows: a strong blur, a 10% tint and a soft shade only behind the words. Regular Liquid Glass was compared at this size and either blurred too little or darkened too much. On iPhone and iPad `SpaceMesh` stands in for the wallpaper with a still light in the color of the space. This surface is specific to the start page. Keep the website area free of glass while browsing. Clock, date and pin titles sit directly on it. Check their contrast over both dark and bright patterns while moving across the pins. A single plate of Clear Liquid Glass holds the shelf below a solid search field. Narrow windows page the pins in smaller groups.
 - **Accessibility.** Increase Contrast and Reduce Transparency give the start page a solid background. The start page, shelf and sidebar also go solid in inactive windows.
 
 ### Checking the glass
@@ -102,7 +104,7 @@ The requester and embedding site each have their own line. Long requesting domai
 
 ### Fingers
 
-The same colors, glass and spacing apply on iPhone and iPad. Text there uses the system’s text styles, so it follows the size the person chose, while the Mac keeps its fixed sizes. ``Theme`` holds both. Quiet words, such as the headers and footers of lists, use the muted ink of ``Theme``, because the system’s secondary gray has only about 3.3:1. The colors of the spaces are made for glass. For words, symbols and controls they get lighter in dark and a little darker in light, so each has at least 4.5:1. A thing to touch is at least 44 points in both directions and answers up to its edge. See <doc:TouchInterface>.
+The same colors, glass and spacing apply on iPhone and iPad. Text there uses the system’s text styles, so it follows the size the person chose, while the Mac keeps its fixed sizes. ``Theme`` holds both. Quiet words, such as the headers and footers of lists, use the muted ink of ``Theme``, because the system’s secondary gray has only about 3.3:1. Space swatches show the chosen color. For a custom color the editor stores opaque sRGB. The letter on a solid swatch uses black or white. On a system surface, Plume limits the luminance of the ink while keeping the original accent for the glass. For words, symbols and controls they get lighter in dark and a little darker in light, so each has at least 4.5:1. A thing to touch is at least 44 points in both directions and answers up to its edge. See <doc:TouchInterface>.
 
 ### Always check
 

@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The single image sent to the genie shader.
+/// The page picture or rounded shelf artwork sent to the genie shader.
 struct GenieContent: View {
     /// The chosen pin and its optional approved picture.
     let trip: ShelfTrip
@@ -12,7 +12,7 @@ struct GenieContent: View {
             ZStack {
                 Rectangle().fill(trip.backdrop.gradient)
                 if let image = trip.pin.image {
-                    Image(decorative: image, scale: 1)
+                    PinPicture(pin: trip.pin, side: CGFloat(max(image.width, image.height)), inset: 0)
                 } else if let example = trip.pin.example {
                     Image(systemName: example.symbol)
                 } else {

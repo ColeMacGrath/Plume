@@ -555,6 +555,11 @@ import Observation
                     embedded: false, resource: .both)
             {
                 request(devices, on: page) { [weak page] allowed in
+                    if allowed, let page, page.fixtureHardwareAccess != nil {
+                        // The system refuses: -uitest-blocked <microphone or camera>.
+                        Task { _ = await page.authorizeHardware(devices) }
+                        return
+                    }
                     if allowed, let page, page.beginCall(devices) { page.checkCapture(video: true, audio: true) }
                 }
                 return

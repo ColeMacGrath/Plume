@@ -23,16 +23,23 @@ struct GameView: View {
                     FlockCanvas(renderer: renderer, field: field, isPlaying: model.isMoving)
                         .accessibilityHidden(true)
                 }
-                FlockTouchArea(model: model, field: field)
-                FlockHeader(model: model, close: close)
-                    .padding(.horizontal, 16)
-                    .padding(.top, 8)
-                    .frame(width: field.panel.width, height: field.panel.height, alignment: .top)
-                    .position(x: field.panel.midX, y: field.panel.midY)
-                FlockCard(model: model, hasFailed: hasFailed)
-                    .padding(16)
-                    .frame(width: field.card.width, height: field.card.height)
-                    .position(x: field.card.midX, y: field.card.midY)
+                // The lane slider only responds while playing. Keep focus on the card while waiting.
+                if model.isPlaying {
+                    FlockTouchArea(model: model, field: field)
+                }
+                VStack(spacing: 0) {
+                    FlockHeader(model: model, close: close)
+                        .padding(.horizontal, 16)
+                        .padding(.top, 8)
+                        .frame(maxWidth: 720)
+                    FlockCard(model: model, hasFailed: hasFailed, close: close)
+                        .padding(16)
+                        .frame(width: field.card.width)
+                        .frame(maxHeight: .infinity)
+                        .offset(x: field.card.midX - field.panel.midX)
+                }
+                .frame(width: field.panel.width, height: field.panel.height, alignment: .top)
+                .position(x: field.panel.midX, y: field.panel.midY)
             }
         }
         .focusable()

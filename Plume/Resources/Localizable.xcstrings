@@ -119,6 +119,17 @@
         }
       }
     },
+    "Airplane" : {
+      "comment" : "Spoken name of a space icon.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Avión"
+          }
+        }
+      }
+    },
     "Allow Local Network for Plume in System Settings" : {
       "comment" : "Result of testing a proxy server that macOS blocked.",
       "localizations" : {
@@ -130,6 +141,17 @@
         }
       }
     },
+    "Automatic" : {
+      "comment" : "Icon picker for an ordinary space.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Automático"
+          }
+        }
+      }
+    },
     "Backup operation completed. Saved windows left out because they belong to no open space: %lld" : {
       "comment" : "Terminal message after an export. The number counts saved windows that no space lists.",
       "localizations" : {
@@ -137,6 +159,50 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Copia de seguridad completada. Ventanas guardadas omitidas porque no pertenecen a ningún espacio abierto: %lld"
+          }
+        }
+      }
+    },
+    "Bicycle" : {
+      "comment" : "Spoken name of a space icon.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bicicleta"
+          }
+        }
+      }
+    },
+    "Book" : {
+      "comment" : "Spoken name of a space icon.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Libro"
+          }
+        }
+      }
+    },
+    "Briefcase" : {
+      "comment" : "Spoken name of a space icon.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Maletín"
+          }
+        }
+      }
+    },
+    "Choose a single emoji." : {
+      "comment" : "Icon picker for an ordinary space.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elige un solo emoji."
           }
         }
       }
@@ -159,6 +225,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Chromium no confirmó que recibió la lista. Plume se la ofrece de nuevo cuando Chromium vuelva a iniciarse."
+          }
+        }
+      }
+    },
+    "Clay" : {
+      "comment" : "Accent color for a space.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Arcilla"
+          }
+        }
+      }
+    },
+    "Close game" : {
+      "comment" : "Closes the paused or finished feather game.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cerrar juego"
           }
         }
       }
@@ -240,6 +328,28 @@
         }
       }
     },
+    "Cup" : {
+      "comment" : "Spoken name of a space icon.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Taza"
+          }
+        }
+      }
+    },
+    "Custom color" : {
+      "comment" : "Accent color for a space.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Color personalizado"
+          }
+        }
+      }
+    },
     "Data cleared, but a saved choice for this site may remain. Try again." : {
       "comment" : "Result of Forget Site when one of its choices could not be removed.",
       "localizations" : {
@@ -284,6 +394,17 @@
         }
       }
     },
+    "Enter one emoji" : {
+      "comment" : "Icon picker for an ordinary space.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ingresa un emoji"
+          }
+        }
+      }
+    },
     "Fingerprint ends in %@" : {
       "comment" : "Tells apart two work certificates with the same name. The value is the end of a certificate’s digest.",
       "localizations" : {
@@ -291,6 +412,94 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "La huella termina en %@"
+          }
+        }
+      }
+    },
+    "Forest" : {
+      "comment" : "Accent color for a space.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bosque"
+          }
+        }
+      }
+    },
+    "Game controller" : {
+      "comment" : "Spoken name of a space icon.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Control de videojuegos"
+          }
+        }
+      }
+    },
+    "Gift" : {
+      "comment" : "Spoken name of a space icon.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Regalo"
+          }
+        }
+      }
+    },
+    "Globe" : {
+      "comment" : "Spoken name of a space icon.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Globo terráqueo"
+          }
+        }
+      }
+    },
+    "Graduation cap" : {
+      "comment" : "Spoken name of a space icon.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Birrete"
+          }
+        }
+      }
+    },
+    "Hammer" : {
+      "comment" : "Spoken name of a space icon.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Martillo"
+          }
+        }
+      }
+    },
+    "Heart" : {
+      "comment" : "Spoken name of a space icon.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Corazón"
+          }
+        }
+      }
+    },
+    "House" : {
+      "comment" : "Spoken name of a space icon.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Casa"
           }
         }
       }
@@ -335,6 +544,72 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Funciona en las pestañas de Chromium de todos los espacios, nunca en ventanas privadas ni en pestañas de WebKit. Las páginas de Chromium abiertas se recargan ahora, así que termina antes formularios y llamadas."
+          }
+        }
+      }
+    },
+    "Leaf" : {
+      "comment" : "Spoken name of a space icon.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hoja"
+          }
+        }
+      }
+    },
+    "Light bulb" : {
+      "comment" : "Spoken name of a space icon.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bombilla"
+          }
+        }
+      }
+    },
+    "Lightning bolt" : {
+      "comment" : "Spoken name of a space icon.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rayo"
+          }
+        }
+      }
+    },
+    "Moon" : {
+      "comment" : "Spoken name of a space icon.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Luna"
+          }
+        }
+      }
+    },
+    "Mountains" : {
+      "comment" : "Spoken name of a space icon.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Montañas"
+          }
+        }
+      }
+    },
+    "Music note" : {
+      "comment" : "Spoken name of a space icon.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nota musical"
           }
         }
       }
@@ -460,6 +735,50 @@
         }
       }
     },
+    "Paint palette" : {
+      "comment" : "Spoken name of a space icon.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paleta de pintura"
+          }
+        }
+      }
+    },
+    "Paw print" : {
+      "comment" : "Spoken name of a space icon.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Huella"
+          }
+        }
+      }
+    },
+    "Person" : {
+      "comment" : "Spoken name of a space icon.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Persona"
+          }
+        }
+      }
+    },
+    "Plum" : {
+      "comment" : "Accent color for a space.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ciruela"
+          }
+        }
+      }
+    },
     "Plume can run up to 256 Chrome extensions. Turn one off or remove one first." : {
       "comment" : "A Chrome extension wasn’t added or turned on.",
       "localizations" : {
@@ -559,6 +878,17 @@
         }
       }
     },
+    "Plume will quit and reopen after the update installs. Finish any forms and calls first." : {
+      "comment" : "Direct Mac update confirmation in About. Only the browser restarts.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plume se cerrará y volverá a abrirse después de instalar la actualización. Termina de llenar los formularios y finaliza las llamadas antes de continuar."
+          }
+        }
+      }
+    },
     "Remove all link rules on this device?" : {
       "comment" : "Title of the question before unreadable link rules are removed.",
       "localizations" : {
@@ -603,6 +933,17 @@
         }
       }
     },
+    "Restart Plume to update?" : {
+      "comment" : "Direct Mac update confirmation in About. Only the browser restarts.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Reiniciar Plume para actualizar?"
+          }
+        }
+      }
+    },
     "Retry with hardened browsing" : {
       "comment" : "Button that opens a stopped page again with the Hardened browsing setting on for its site.",
       "localizations" : {
@@ -636,6 +977,17 @@
         }
       }
     },
+    "Shopping cart" : {
+      "comment" : "Spoken name of a space icon.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Carrito de compras"
+          }
+        }
+      }
+    },
     "Show Earlier File in Finder" : {
       "comment" : "Menu item that selects the file a failed replacement moved aside.",
       "localizations" : {
@@ -647,6 +999,28 @@
         }
       }
     },
+    "Sky" : {
+      "comment" : "Accent color for a space.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cielo"
+          }
+        }
+      }
+    },
+    "Slate" : {
+      "comment" : "Accent color for a space.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pizarra"
+          }
+        }
+      }
+    },
     "Some settings of a deleted space are still on this device. Plume removes them when it opens again." : {
       "comment" : "Note in the list of spaces after a deletion that could not be completed.",
       "localizations" : {
@@ -654,6 +1028,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Algunos ajustes de un espacio eliminado siguen en este dispositivo. Plume los eliminará cuando se abra de nuevo."
+          }
+        }
+      }
+    },
+    "Space icon" : {
+      "comment" : "Icon picker for an ordinary space.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Icono del espacio"
+          }
+        }
+      }
+    },
+    "Star" : {
+      "comment" : "Spoken name of a space icon.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Estrella"
           }
         }
       }
@@ -709,6 +1105,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "¿Empezar con una lista vacía?"
+          }
+        }
+      }
+    },
+    "Sun" : {
+      "comment" : "Spoken name of a space icon.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sol"
           }
         }
       }
@@ -812,6 +1219,28 @@
         }
       }
     },
+    "Update and Restart" : {
+      "comment" : "Direct Mac update confirmation in About. Only the browser restarts.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Actualizar y reiniciar"
+          }
+        }
+      }
+    },
+    "Update and Restart…" : {
+      "comment" : "Direct Mac update confirmation in About. Only the browser restarts.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Actualizar y reiniciar…"
+          }
+        }
+      }
+    },
     "Update Extension" : {
       "comment" : "Button that agrees to a newer version of a Chrome extension with more access.",
       "localizations" : {
@@ -830,6 +1259,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "¿Actualizar “%@”?"
+          }
+        }
+      }
+    },
+    "Use emoji" : {
+      "comment" : "Icon picker for an ordinary space.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usar emoji"
           }
         }
       }
@@ -6016,7 +6456,7 @@
       }
     },
     "Google suggestions" : {
-      "comment" : "Switch below command results.",
+      "comment" : "Google search suggestion preference in Settings.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -8882,6 +9322,17 @@
         }
       }
     },
+    "Open Settings" : {
+      "comment" : "Button in the notice about a blocked camera, microphone or location. Opens Plume’s page in the Settings app.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abrir Configuración"
+          }
+        }
+      }
+    },
     "Open Software Update…" : {
       "comment" : "Button in About that opens System Settings.",
       "localizations" : {
@@ -9243,7 +9694,7 @@
       }
     },
     "Pause" : {
-      "comment" : "In the downloads window or its quit confirmation.",
+      "comment" : "Pauses a download or the current game.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -10383,17 +10834,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Cierra Plume ahora. Es posible que la extensión siga activa."
-          }
-        }
-      }
-    },
-    "Quit to Update" : {
-      "comment" : "About Plume and signed software updates. Build and version identifiers use their original digits.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Salir para actualizar"
           }
         }
       }
@@ -12048,17 +12488,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Seleccionar todo"
-          }
-        }
-      }
-    },
-    "Sends search phrases of two or more words to Google while you type." : {
-      "comment" : "Explains the suggestion preference.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Envía frases de dos o más palabras a Google mientras escribes."
           }
         }
       }
@@ -15275,17 +15704,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Visitar una vez"
-          }
-        }
-      }
-    },
-    "Wait a few seconds before reopening Plume." : {
-      "comment" : "About Plume and signed software updates. Build and version identifiers use their original digits.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Espera unos segundos antes de volver a abrir Plume."
           }
         }
       }

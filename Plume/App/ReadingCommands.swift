@@ -53,7 +53,7 @@ struct ReadingCommands: Commands {
                     .disabled(exportable?.draft.isEmpty != true)
             #endif
         }
-        // On iPad the system already provides the Find menu.
+        // On iPad the Page menu opens the system navigator, which owns next and previous.
         #if os(macOS)
             CommandGroup(after: .textEditing) {
                 Divider()

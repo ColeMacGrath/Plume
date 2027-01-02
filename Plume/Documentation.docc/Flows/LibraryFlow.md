@@ -8,7 +8,7 @@ A confirmed <doc:BrowserFlow> request can add a bookmark only in the named activ
 
 Optional <doc:SyncFlow> shares bookmarks without pictures. History and archives stay local.
 
-Ordinary Release windows remember completed top-level HTTPS loads. History keeps the host, path, visit time and title. It drops queries and fragments, so a link in history may reopen a different view. Paths and titles can still contain sensitive information. No page picture is taken for an automatic visit. A missing or unsafe title falls back to the host and port.
+Ordinary Release windows remember completed top-level HTTPS loads. History keeps the host, path, visit time and title. On the built-in search pages for Google, DuckDuckGo and Brave Search it also keeps the search term so you can reopen the results. Older visits without terms stay unchanged. History drops other query parameters and all fragments, so filters and page positions can change. Paths, titles and search terms can contain sensitive information. No page picture is taken for an automatic visit. A missing or unsafe title falls back to the host and port.
 
 Private and Debug windows have no automatic recorder. Built-in pages, initial restoration, waking a tab and changes within a document do not add visits. Opening an approved link in a new child tab counts as a visit. In Debug, manual bookmarks and sample visits use a separate collection that ends at quit. Visits currently have no automatic expiration.
 
@@ -18,6 +18,8 @@ Private and Debug windows have no automatic recorder. Built-in pages, initial re
 
 ``SearchField`` presents a single editable search box to assistive technology. Its local editor preserves typed punctuation and leaves composition to the input method. Escape closes the sheet when composition has ended.
 
+On iPhone and iPad a bookmark opens in a form with Cancel and Save in the toolbar. A deletion opens a compact confirmation that grows with its contents. Both Mac versions keep the buttons beneath the fields.
+
 The Library sheet keeps the underlying browser out of the reading order. Search and the result list have separate accessible names. The archive interval uses the same five choices and preference as Settings. Search disables automatic corrections so the system leaves typed addresses intact.
 
 Open the Library menu. Shift-Command-H opens history and Shift-Command-B opens bookmarks. Command-D starts a new bookmark. Its editor can start from a committed secure site. Check the whole address, including any query or fragment, before saving. Type an optional folder name to group bookmarks and search by that name. The <doc:CommandBarFlow> searches these records locally and leaves room for both a bookmark and a recent visit even when many tabs match.
@@ -26,7 +28,7 @@ Open the Library menu. Shift-Command-H opens history and Shift-Command-B opens b
 
 ### Protection on disk
 
-``StorageCipher`` requires a 256-bit key and uses CryptoKit AES-GCM for entries, pictures, identifiers, search text and the separate saved tabs. Each field authenticates its purpose and owner. The database still reveals identifiers for spaces and windows, block counts, order and sizes. A space’s name, color, position and site choices are sealed in one block, tied to that space. WebKit manages its own website data separately.
+``StorageCipher`` requires a 256-bit key and uses CryptoKit AES-GCM for entries, pictures, identifiers, search text and the separate saved tabs. Each field authenticates its purpose and owner. The database still reveals identifiers for spaces and windows, block counts, order and sizes. A space’s name, color, icon, position and site choices are sealed in one block, tied to that space. WebKit manages its own website data separately.
 
 The Mac Keychain holds the random 256-bit key. The database stores a reference and an authenticated check value. A populated database needs a verified storage identity. Leave unsupported data in place. A missing or inaccessible key stops protected reads and writes. Keep the original Keychain item. Older unencrypted files, database pages and backups can still contain readable records.
 

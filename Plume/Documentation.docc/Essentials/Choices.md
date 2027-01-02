@@ -38,13 +38,14 @@ Use the linked flow articles for implementation details and supported interactio
 - Light and dark.
 
 **The start page (the "shelf")**
-- The desktop shows through, with the space's name, the date, a search bar and one row of site icons.
+- The desktop shows through a strong blur with almost no tint. Large thin figures show the time, with the date below, a search bar and one row of site icons.
+- iPhone and iPad can't show a wallpaper, so they get a still light in the color of the space. The icons stand in the middle there too, away from the bar.
 - The row magnifies under the pointer like the Dock. The name appears above the icon.
 - A dot marks open pins. Command-1 through Command-8 count only open tabs in sidebar order, including open pins. Command-9 chooses the last open tab.
 - The genie opens a pin from the shelf and returns to the shelf with Back when the page has no earlier history.
 
 **The command bar**
-- Command-T. Words search Google, an address opens the page, and it finds open tabs, history and bookmarks. Ordinary windows can suggest multiword searches using Google. The command bar includes an off switch.
+- Command-T. Words search Google, an address opens the page, and it finds open tabs, history and bookmarks. Ordinary windows can suggest multiword searches using Google. Turn them off in Settings → General.
 
 **Features**
 - Tabs: spaces, pinned tabs, auto-archive, split view, recent tab switcher, nested tabs, search inside open tabs.

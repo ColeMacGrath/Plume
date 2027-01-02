@@ -43,12 +43,31 @@ struct SpaceStoreTests {
         #expect(try await store.spaces() == [first])
     }
 
+    @Test func sharedAppearanceKeepsLocalRestrictions() async throws {
+        let id = UUID()
+        let store = LocalStorage(temporary: true, initialSpace: id)
+        try await store.updateScripts(["birds.example"], in: id)
+        let before = try await store.sharedItems(initial: id)
+        var next = before
+        next[0].tint = SpaceTint(red: 0.5, green: 1, blue: 0.25)
+        let leaf = try #require(SpaceIcon(rawValue: "leaf.fill"))
+        next[0].icon = leaf
+        try await store.installShared(initial: id, previous: before, next: next)
+        #expect(try await store.sharedItems(initial: id) == next)
+        #expect(try await store.space(id).blockedScripts == ["birds.example"])
+        await #expect(throws: SyncIssue.busy) {
+            try await store.installShared(initial: id, previous: before, next: before)
+        }
+    }
+
     @Test func `Secondary tabs require their own space before and after import`() async throws {
         let first = UUID()
         let second = UUID()
         let window = UUID()
         let source = LocalStorage(temporary: true, initialSpace: first)
-        try await source.saveSpace(SpaceDetails(id: second, name: "Studio", position: 1))
+        let icon = try #require(SpaceIcon(rawValue: "🎨"))
+        let tint = SpaceTint(red: 0.7, green: 0.6, blue: 0.9)
+        try await source.saveSpace(SpaceDetails(id: second, name: "Studio", position: 1, tint: tint, icon: icon))
         let original = TabSession.initial
         try await source.writeWindow(original, window: window, owner: second)
         await #expect(throws: (any Error).self) { try await source.load(window) }
@@ -63,6 +82,10 @@ struct SpaceStoreTests {
         let owner = try #require(pending.secondary.keys.first)
         #expect(owner != second && owner != imported.initial)
         #expect(pending.secondary[owner] == [window])
+        let studio = try await target.space(owner)
+        #expect(studio.icon == icon && studio.tint == tint)
+        let primary = try #require(imported.initial)
+        #expect(try await target.space(primary).icon == nil)
         #expect(try await target.readWindow(window, owner: owner) == original)
         await #expect(throws: (any Error).self) { try await target.load(window) }
     }
@@ -82,15 +105,17 @@ struct SpaceStoreTests {
         #expect(throws: (any Error).self) { try legacy.read(key: key) }
     }
 
-    @Test func `Vertical scrolling stays in the list and one horizontal swipe moves once`() {
-        var vertical = SpaceSwipe()
-        #expect(vertical.advance(dx: 4, dy: 25) == 0)
-        #expect(vertical.advance(dx: 90, dy: 0) == 0)
-        var horizontal = SpaceSwipe()
-        #expect(horizontal.advance(dx: -30, dy: 2) == 0)
-        #expect(horizontal.advance(dx: -28, dy: 0) == 1)
-        #expect(horizontal.advance(dx: -63, dy: 1) == 0)
-    }
+    #if os(macOS)
+        @Test func `Vertical scrolling stays in the list and one horizontal swipe moves once`() {
+            var vertical = SpaceSwipe()
+            #expect(vertical.advance(dx: 4, dy: 25) == 0)
+            #expect(vertical.advance(dx: 90, dy: 0) == 0)
+            var horizontal = SpaceSwipe()
+            #expect(horizontal.advance(dx: -30, dy: 2) == 0)
+            #expect(horizontal.advance(dx: -28, dy: 0) == 1)
+            #expect(horizontal.advance(dx: -63, dy: 1) == 0)
+        }
+    #endif
 
     @Test func `A space fits ten thousand maximum length authorities and rejects excess bytes`() async throws {
         try await Self.verifyMaximumSpace()

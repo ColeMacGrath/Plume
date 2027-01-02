@@ -45,6 +45,10 @@ nonisolated struct SyncCollection: Codable, Equatable, Sendable {
         var name: String
         /// Its palette choice.
         var tint: SpaceTint
+        /// The mark travels separately so changing color cannot overwrite an offline icon edit.
+        var icon: SpaceIcon?
+        /// Earlier clients must pause before rewriting a personalized space.
+        var needsNewPalette: Bool { tint.needsUpgrade || icon != nil }
         /// Bookmarks without preview pictures.
         var bookmarks: [LibraryEntry] = []
         /// Closed HTTPS destinations.
@@ -52,7 +56,8 @@ nonisolated struct SyncCollection: Codable, Equatable, Sendable {
 
         /// Maps the first profile back to this installation.
         func local(_ initial: UUID, position: Int) -> SpaceDetails {
-            SpaceDetails(id: id == SyncCollection.primary ? initial : id, name: name, position: position, tint: tint)
+            SpaceDetails(
+                id: id == SyncCollection.primary ? initial : id, name: name, position: position, tint: tint, icon: icon)
         }
     }
 
@@ -68,7 +73,7 @@ nonisolated struct SyncCollection: Codable, Equatable, Sendable {
     /// - Throws: ``SyncIssue/invalid`` for an unsafe or inconsistent collection, or a validation error for a space.
     func validate(stored: Bool = false) throws {
         let owners = Set(profiles.map(\.id))
-        guard (1...3).contains(version), owners.contains(Self.primary), routes.count <= 128,
+        guard (1...4).contains(version), owners.contains(Self.primary), routes.count <= 128,
             routes.allSatisfy({ LinkRule.domain($0.key) == $0.key && owners.contains($0.value) }),
             SpaceListing.valid(profiles.map { SpaceListing($0.local(Self.primary, position: 0)) })
         else { throw SyncIssue.invalid }
@@ -76,7 +81,7 @@ nonisolated struct SyncCollection: Codable, Equatable, Sendable {
         var pictures = 0
         for profile in profiles {
             try profile.local(Self.primary, position: 0).validate()
-            guard profile.pins.count <= 1000,
+            guard !stored || version >= 4 || !profile.needsNewPalette, profile.pins.count <= 1000,
                 Set(profile.bookmarks.map(\.id)).count == profile.bookmarks.count
             else { throw SyncIssue.invalid }
             for item in profile.bookmarks {
@@ -88,7 +93,7 @@ nonisolated struct SyncCollection: Codable, Equatable, Sendable {
                     if version < 2 && (pin.customName != nil || pin.artwork != nil) { throw SyncIssue.invalid }
                     if pin.artwork?.detail != nil || pin.artwork?.packed != nil {
                         pictures += 1
-                        guard version == 3, pictures <= Self.pictureLimit else { throw SyncIssue.invalid }
+                        guard version >= 3, pictures <= Self.pictureLimit else { throw SyncIssue.invalid }
                     }
                 }
                 guard pins.insert(pin.id).inserted, ShortName.clean(pin.customName) == pin.customName,
@@ -122,6 +127,7 @@ nonisolated struct SyncCollection: Codable, Equatable, Sendable {
             var profile = b
             if b.name == previous?.name { profile.name = a.name }
             if b.tint == previous?.tint { profile.tint = a.tint }
+            if let previous, b.icon == previous.icon { profile.icon = a.icon }
             profile.bookmarks = Self.merged(a.bookmarks, b.bookmarks, previous?.bookmarks ?? [], id: \.id)
             profile.pins = Self.merged(a.pins, b.pins, previous?.pins ?? [], id: \.id)
             // A name and an icon can change independently on disconnected Macs.
@@ -243,7 +249,7 @@ nonisolated struct SyncCheckpoint: Codable, Sendable {
             guard cost > 0 else { throw SyncIssue.invalid }
             guard cost <= available else { continue }
             compact.profiles[i].pins[j].artwork = pin.artwork
-            compact.version = 3
+            compact.version = max(compact.version, 3)
             available -= cost
             remaining -= 1
         }
@@ -321,6 +327,7 @@ nonisolated struct SyncCheckpoint: Codable, Sendable {
         }
         var merged = try remote.map { try local.merging(server: $0.collection, base: previous?.collection) } ?? local
         // Older clients must pause instead of discarding new fields on their next write.
+        if merged.profiles.contains(where: \.needsNewPalette) { merged.version = 4 }
         if merged.profiles.contains(where: { $0.pins.contains { $0.customName != nil || $0.artwork != nil } }) {
             merged.version = max(merged.version, 2)
         }

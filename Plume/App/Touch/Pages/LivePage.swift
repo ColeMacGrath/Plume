@@ -79,7 +79,7 @@ struct LivePage: View {
             RecoveryPage(
                 reason: page.failure ?? .unavailable, retry: { tab.reload() },
                 newTab: { stage.newTab(from: stage.lastTap) }, connection: page.connectionFailure,
-                reviewHTTP: reviewHTTP, missingHTTPS: page.missingHTTPS, home: page.missingSite,
+                reviewHTTP: page.askAgainAboutHTTP, missingHTTPS: page.missingHTTPS, home: page.missingSite,
                 openHome: model.openSite, openLink: openLink, stop: page.stop,
                 reopen: model.canReopen ? { model.reopen($0) } : nil,
                 closeTab: { stage.closeTab(tab, from: stage.lastTap) }, play: stage.play)
@@ -87,7 +87,7 @@ struct LivePage: View {
             RecoveryPage(
                 reason: reason, retry: page.retryAddress == nil ? nil : { model.retryFailure() },
                 back: { model.returnToPage() }, previous: page.location, connection: page.connectionFailure,
-                reviewHTTP: reviewHTTP, missingHTTPS: page.missingHTTPS, home: page.missingSite,
+                reviewHTTP: page.askAgainAboutHTTP, missingHTTPS: page.missingHTTPS, home: page.missingSite,
                 openHome: model.openSite, openLink: openLink, play: stage.play)
         } else if model.phase == .loading {
             // The plain page color behind this fills the window. Progress runs around the main button instead.
@@ -96,13 +96,4 @@ struct LivePage: View {
     }
 
     private var openLink: (WebAddress) -> Void { { stage.newTab($0, from: stage.lastTap) } }
-
-    private var reviewHTTP: (() -> Void)? {
-        let page = model.navigation
-        guard let review = page.routerReview else { return nil }
-        return {
-            guard page.routerReview == review, !page.passive, !page.previewOnly, !page.isLoading else { return }
-            page.httpOffer = review
-        }
-    }
 }

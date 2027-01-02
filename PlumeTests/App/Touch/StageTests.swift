@@ -1,3 +1,4 @@
+import Foundation
 import SwiftUI
 import Testing
 @testable import Plume
@@ -73,6 +74,19 @@ import Testing
         #expect(stage.commandTarget === stage)
     }
 
+    /// A question blocks shortcuts even before SwiftUI puts its card on screen.
+    @Test func unansweredQuestionBlocksFindAndClose() async throws {
+        try await open(["birds.example", "nests.example"])
+        let tab = browser.tab
+        let panels = try #require(tab.page?.panels)
+        panels.ask(site: "nests.example", kind: .confirm, message: "Continue?") { _ in }
+        defer { panels.cancel() }
+        try #require(panels.question != nil && stage.card == nil)
+        #expect(stage.commandTarget == nil && stage.readablePage == nil)
+        stage.closeShortcut(nil)
+        #expect(browser.tab === tab && browser.list.count == 2 && panels.question != nil)
+    }
+
     /// The window shortcut fallback applies only to a final empty Start page.
     @Test func closeTabOrWindow() async throws {
         try await open()
@@ -145,6 +159,17 @@ import Testing
     }
 
     // MARK: The private lock
+
+    @Test func privateLockBlocksFindAndClose() async throws {
+        try await openPrivately()
+        let address = try #require(AddressInput.destination("notes.example"))
+        try #require(browser.addTab(address))
+        let tab = browser.tab
+        stage.lockPrivate()
+        #expect(stage.commandTarget == nil && stage.readablePage == nil)
+        stage.closeShortcut(nil)
+        #expect(stage.privateLocked && browser.tab === tab)
+    }
 
     /// Opens private browsing with a half-typed address over it.
     private func openPrivately() async throws {
@@ -252,6 +277,38 @@ import Testing
         #expect(await stage.place(try web("nests.example")) == .here)
         #expect(await stage.place(try web("studio.example"), endingCalls: true) == .later)
         #expect(!page.hasCall && browser.space.id == studio.id)
+    }
+
+    /// Everything above the address has its own line, so nothing covers the way to end a call.
+    @Test(arguments: [false, true])
+    func `The notice stands above calls, and a download above both`(isMac: Bool) async throws {
+        try await open(["birds.example"])
+        if isMac {
+            stage.window = BarGeometry(size: CGSize(width: 1024, height: 1366), insets: EdgeInsets())
+            stage.settings.layoutStyle = .mac
+            try #require(stage.isMac)
+        }
+        let free = stage.noticePlace, download = stage.downloadPlace.middle.y
+        #expect(free.maxY == stage.callPlace.maxY)
+        #expect(free.minY >= stage.window.insets.top)
+        let page = try #require(browser.tab.page)
+        let device = try #require(
+            DeviceRequest(
+                location: page.location, origin: "birds.example", frame: "birds.example", embedded: false,
+                resource: .microphone))
+        try #require(page.beginCall(device))
+        #expect(stage.noticePlace.maxY == free.maxY - 52)
+        #expect(stage.noticePlace.minY == free.minY)
+        stage.noticeHeight = 100
+        #expect(stage.downloadPlace.middle.y == download - 52 - 108)
+        page.hidesCall = true
+        #expect(stage.noticePlace == free)
+        #expect(stage.downloadPlace.middle.y == download - 108)
+        stage.noticeHeight = 0
+        #expect(stage.downloadPlace.middle.y == download)
+        // Only the Mac style shows short messages beside the address.
+        stage.toast = "Copied"
+        #expect(stage.noticePlace.maxY == free.maxY - (isMac ? 56 : 0))
     }
 
     @Test func `A question holds links and Home Screen choices`() async throws {
@@ -608,6 +665,37 @@ import Testing
 
     // MARK: Cards and questions
 
+    @Test func `Reviewing a local file keeps links and shortcuts waiting for that file`() async throws {
+        try await open()
+        let file = try #require(LocalHTML(URL(filePath: "/tmp/Example.html")))
+        try #require(browser.tabs.openFile(file) { _ in })
+        let tab = browser.tab, page = try #require(tab.file)
+        #expect(!stage.isAsking(tab))
+        page.reviewing = true
+        #expect(stage.isAsking(tab) && stage.holdsLinks && !stage.acceptsHomeAction)
+        #expect(stage.commandTarget == nil)
+        stage.perform(.newTab)
+        #expect(browser.tab === tab)
+        page.reviewing = false
+        #expect(!stage.isAsking(tab) && !stage.holdsLinks && stage.commandTarget === stage)
+    }
+
+    @Test(arguments: [true, false])
+    func `Tall sidebar questions fit above the keyboard after resizing`(sidebar: Bool) async throws {
+        _ = try await openSidebar()
+        stage.isSidebarShown = sidebar
+        stage.window.size.height = 560
+        stage.window.insets = EdgeInsets(top: 20, leading: 0, bottom: 30, trailing: 0)
+        stage.cardHeight = 900
+        for keyboard: CGFloat in [0, 240] {
+            stage.keyboard = keyboard
+            let question = stage.macFrame(of: .question)
+            #expect(question.center.y - question.size.height / 2 >= stage.pageWindow.insets.top)
+            #expect(question.center.y + question.size.height / 2 <= 560 - max(30, keyboard))
+            #expect(question.size.height > 100)
+        }
+    }
+
     /// The page waits for the answer, so nothing may cover the question or take its place.
     @Test func `A question of the page stays until it has an answer`() async throws {
         try await open(["birds.example"])
@@ -635,6 +723,36 @@ import Testing
     }
 
     // MARK: Pinned sites on pages
+
+    @Test(arguments: [false, true])
+    func pinReplacesStart(closed: Bool) async throws {
+        try await open(["birds.example", "nests.example"])
+        let pin = browser.list[0], other = browser.tab
+        browser.tabs.togglePin(pin.id)
+        if closed { browser.close(pin) }
+        stage.newTab(from: .zero)
+        let start = browser.tab
+        try #require(start.isBlank)
+        stage.openPin(UUID(), from: .zero)
+        #expect(browser.tab === start)
+        stage.openPin(pin.id, from: .zero)
+        #expect(browser.tab === pin && browser.list.count == 2)
+        #expect(start.record == nil && browser.list.contains { $0 === other })
+        try #require(pin.canGoBack)
+        stage.goBack(from: .zero)
+        #expect(browser.tab.isBlank && browser.list.filter(\.isBlank).count == 1)
+    }
+
+    @Test func addressReplacesStart() async throws {
+        try await open()
+        let start = browser.tab
+        let address = try #require(AddressInput.destination("birds.example"))
+        stage.newTab(address, from: .zero)
+        #expect(browser.tab === start && browser.list.count == 1)
+        #expect(browser.tab.address == address)
+        stage.newTab(address, from: .zero)
+        #expect(browser.tab !== start && browser.list.count == 2)
+    }
 
     /// Three sites on a shelf with room for two, so the last one is on a second page.
     private func openShelf() async throws -> [ShelfPin] {
@@ -747,6 +865,40 @@ import Testing
         #expect(browser.pair == nil && browser.tab === tabs[0] && browser.list.count == 2)
     }
 
+    @Test func gridCloseRespectsDragAndSpace() async throws {
+        try await open(["birds.example", "nests.example"])
+        let tab = browser.tab
+        stage.openGrid()
+        stage.liftedCard = tab.id
+        stage.closeFromGrid(tab)
+        stage.liftedCard = nil
+        stage.closeGrid()
+        stage.closeFromGrid(tab)
+        #expect(browser.tab === tab && browser.list.count == 2 && browser.closed == nil)
+
+        browser.select(try #require(browser.spaces.last).id)
+        try await settle()
+        try #require(browser.space.isPrivate)
+        stage.openGrid()
+        let current = browser.tab, thuds = stage.thuds
+        stage.closeFromGrid(tab)
+        stage.lockPrivate()
+        stage.closeFromGrid(current)
+        #expect(stage.thuds == thuds && browser.tab === current && tab.record != nil)
+    }
+
+    @Test func gridCloseKeepsTheOtherHalf() async throws {
+        try await open(["birds.example", "nests.example"])
+        let tabs = browser.list
+        try #require(browser.pair(tabs[1], on: .second, with: tabs[0]))
+        stage.openGrid()
+        stage.closeFromGrid(tabs[0])
+        #expect(stage.isGridOpen && browser.pair == nil && browser.tab === tabs[1] && browser.list.count == 1)
+        #expect(browser.closed?.tab === tabs[0])
+        stage.undoClose(from: .zero)
+        #expect(stage.isGridOpen && browser.pair?.first === tabs[0] && browser.pair?.second === tabs[1])
+    }
+
     @Test func `A card joins only a card with room`() async throws {
         try await open(["birds.example", "nests.example", "eggs.example"])
         let tabs = browser.list
@@ -760,5 +912,79 @@ import Testing
         #expect(!stage.canJoin(tabs[2].id, on: shared))
         stage.separate(shared)
         #expect(browser.cards.count == 3)
+    }
+
+    // MARK: The Mac's sidebar on iPad
+
+    /// Opens three tabs in a wide window and says where their rows are.
+    private func openSidebar() async throws -> [TouchTab] {
+        try await open(["birds.example", "nests.example", "eggs.example"])
+        stage.window = BarGeometry(size: CGSize(width: 1024, height: 1366), insets: EdgeInsets())
+        stage.settings.layoutStyle = .mac
+        try #require(stage.isMac && stage.isSidebarShown)
+        return browser.list
+    }
+
+    private func measure(_ tabs: [TouchTab]) {
+        for (index, tab) in tabs.enumerated() {
+            stage.tabs.rowFrames[tab.id] = CGRect(x: 10, y: 200 + CGFloat(index) * 50, width: 220, height: 44)
+        }
+    }
+
+    @Test func `A tab carried over the sidebar takes its new place`() async throws {
+        let tabs = try await openSidebar(), chosen = browser.tab
+        stage.sidebarCarried(tabs[0], to: CGPoint(x: 60, y: 222))
+        #expect(stage.carry?.tab === tabs[0] && stage.tabs.lifted?.id == tabs[0].id)
+        measure(tabs)
+        let end = CGPoint(x: 60, y: 342)
+        stage.sidebarCarried(tabs[0], to: end)
+        #expect(stage.tabs.rowDrop == SidebarDrop(target: tabs[2].id, zone: .after) && stage.carry?.side == nil)
+        stage.sidebarDropped(cancelled: false)
+        #expect(browser.list.map(\.id) == [tabs[1].id, tabs[2].id, tabs[0].id])
+        #expect(browser.tab === chosen && browser.pair == nil)
+        #expect(stage.carry == nil && stage.tabs.lifted == nil && !stage.tabs.draggingRow)
+    }
+
+    @Test func `A cancelled carry leaves the sidebar as it was`() async throws {
+        let tabs = try await openSidebar()
+        stage.sidebarCarried(tabs[0], to: CGPoint(x: 60, y: 222))
+        measure(tabs)
+        stage.sidebarCarried(tabs[0], to: CGPoint(x: 60, y: 342))
+        stage.sidebarDropped(cancelled: true)
+        #expect(browser.list.map(\.id) == tabs.map(\.id))
+        #expect(stage.carry == nil && stage.tabs.lifted == nil && stage.tabs.rowDrop == nil)
+        // A tab that leaves the window ends the same way.
+        stage.sidebarCarried(tabs[0], to: CGPoint(x: 60, y: 222))
+        stage.sidebarLeft()
+        #expect(browser.list.map(\.id) == tabs.map(\.id) && stage.carry == nil && stage.tabs.lifted == nil)
+    }
+
+    @Test func `A tab dropped on another row shares the page with it`() async throws {
+        let tabs = try await openSidebar()
+        stage.sidebarCarried(tabs[0], to: CGPoint(x: 60, y: 222))
+        measure(tabs)
+        stage.sidebarCarried(tabs[0], to: CGPoint(x: 60, y: 272))
+        #expect(stage.tabs.rowDrop?.zone == .join)
+        stage.sidebarDropped(cancelled: false)
+        #expect(browser.pair?.contains(tabs[0]) == true && browser.pair?.contains(tabs[1]) == true)
+        #expect(stage.carry == nil && stage.tabs.lifted == nil)
+    }
+
+    @Test func `A tab from the sidebar opens on the half of the page under the finger`() async throws {
+        let tabs = try await openSidebar(), page = stage.pageArea
+        stage.sidebarCarried(tabs[0], to: CGPoint(x: 60, y: 222))
+        stage.sidebarCarried(tabs[0], to: CGPoint(x: page.minX + 60, y: page.midY))
+        #expect(stage.carry?.side == .first)
+        stage.sidebarDropped(cancelled: false)
+        #expect(browser.pair?.first === tabs[0] && browser.pair?.second === tabs[2])
+        #expect(stage.carry == nil && stage.tabs.lifted == nil)
+    }
+
+    @Test func `Nothing leaves the sidebar while a card is open`() async throws {
+        let tabs = try await openSidebar()
+        stage.open(.search)
+        #expect(!stage.canLift(tabs[0]))
+        stage.sidebarCarried(tabs[0], to: CGPoint(x: 60, y: 222))
+        #expect(stage.carry == nil && stage.tabs.lifted == nil)
     }
 }

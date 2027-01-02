@@ -29,3 +29,20 @@ struct HoverTracking: NSViewRepresentable {
         override func mouseExited(with event: NSEvent) { hovering?.wrappedValue = false }
     }
 }
+
+extension View {
+    /// Reports the pointer over this view and a little beyond its top and leading edges.
+    ///
+    /// - Parameters:
+    ///   - hovering: Turns true while the pointer is there.
+    ///   - reach: How far the place goes beyond the two edges.
+    /// - Returns: The same view, without a change to its size.
+    func tracksHover(_ hovering: Binding<Bool>, reach: CGSize) -> some View {
+        background {
+            HoverTracking(hovering: hovering)
+                .padding(.leading, -reach.width)
+                .padding(.top, -reach.height)
+                .accessibilityHidden(true)
+        }
+    }
+}

@@ -216,9 +216,10 @@ extension Stage {
     }
 
     /// Turns the card back into the main button.
-    func closeCard() {
+    /// - Parameter done: Runs when the closing animation finishes. A missing card or pending question cancels it.
+    func closeCard(done: @escaping () -> Void = {}) {
         guard card != nil, card != .question else { return }
-        animate(Feel.drop) { card = nil }
+        animate(Feel.drop, { card = nil }, done: done)
     }
 
     /// Follows the questions of the page on screen.

@@ -13,6 +13,15 @@ import XCUIAutomation
         app.typeKey("m", modifierFlags: [.control, .command])
         let field = app.textFields["spaceName"].firstMatch
         try #require(field.waitForExistence(timeout: 4))
+        app.buttons["Forest"].firstMatch.click()
+        let icon = app.buttons["spaceIcon"].firstMatch
+        icon.click()
+        let leaf = app.buttons["spaceSymbol.leaf.fill"].firstMatch
+        try #require(leaf.waitForExistence(timeout: 5))
+        Attachment.record(app.windows.firstMatch.screenshot().image, named: "Space editor, \(appearance)")
+        leaf.click()
+        try #require(leaf.waitForNonExistence(timeout: 4))
+        #expect(icon.value as? String == "Leaf")
         field.click()
         app.typeText("Studio")
         app.typeKey(.return, modifierFlags: [])
@@ -27,17 +36,21 @@ import XCUIAutomation
         try #require(field.waitForNonExistence(timeout: 4))
         let menu = app.buttons["spaceMenu"].firstMatch
         try #require(menu.waitForExistence(timeout: 4))
-        #expect(menu.value as? String == "Studio")
-        try #require(app.staticTexts["Studio"].firstMatch.waitForExistence(timeout: 4))
+        /// Whether the sidebar names a space, which the start page leaves to it.
+        func shows(_ space: String) -> Bool {
+            app.buttons.matching(NSPredicate(format: "identifier == 'spaceMenu' AND value == %@", space)).firstMatch
+                .waitForExistence(timeout: 4)
+        }
+        try #require(shows("Studio"))
         app.typeKey(.leftArrow, modifierFlags: [.control, .option, .command])
-        try #require(app.staticTexts["Personal"].firstMatch.waitForExistence(timeout: 4))
+        try #require(shows("Personal"))
         let dots = app.buttons.matching(identifier: "spaceDot")
         let studio = dots.matching(NSPredicate(format: "label == %@", "Studio")).firstMatch
         let personal = dots.matching(NSPredicate(format: "label == %@", "Personal")).firstMatch
         try #require(studio.waitForExistence(timeout: 4))
         #expect(personal.isSelected)
         studio.click()
-        try #require(app.staticTexts["Studio"].firstMatch.waitForExistence(timeout: 4))
+        try #require(shows("Studio"))
         #expect(studio.isSelected)
         #expect(!personal.isSelected)
         menu.click()
@@ -62,20 +75,28 @@ import XCUIAutomation
         try #require(app.textFields["startSearch"].waitForExistence(timeout: 8))
         // Leave both windows on screen. A covered start page otherwise gets
         // sampled against the foreground web page during the contrast audit.
-        func compact(_ target: XCUIElement) {
-            let change = 800 - target.frame.width
-            guard change < 0 else { return }
+        func resize(_ target: XCUIElement, to width: CGFloat) {
+            let change = width - target.frame.width
+            guard abs(change) > 2 else { return }
             let corner = target.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 1))
                 .withOffset(CGVector(dx: -2, dy: -2))
-            corner.click(forDuration: 0.2, thenDragTo: corner.withOffset(CGVector(dx: change, dy: 0)))
+            // Give the live resize its final frame before releasing the corner.
+            corner.click(
+                forDuration: 0.2, thenDragTo: corner.withOffset(CGVector(dx: change, dy: 0)),
+                withVelocity: .default, thenHoldForDuration: 0.3)
         }
+        // Two narrow windows fit beside each other, so neither covers the time of the other one.
+        let ordinary = app.windows.matching(NSPredicate(format: "identifier BEGINSWITH 'ordinary'")).firstMatch
+        try #require(ordinary.waitForExistence(timeout: 4))
+        let width = ordinary.frame.width
+        resize(ordinary, to: min(width, 800))
         app.typeKey("n", modifierFlags: [.shift, .command])
         let marker = app.descendants(matching: .any)["privateWindow"].firstMatch
         try #require(marker.waitForExistence(timeout: 6))
         let window = app.windows.containing(.any, identifier: "privateWindow").firstMatch
         let field = window.textFields["startSearch"]
         try #require(field.waitForExistence(timeout: 5))
-        compact(window)
+        resize(window, to: min(window.frame.width, 800))
         app.separateWindowsForAudit()
         field.click()
         app.typeText("tidewater.example")
@@ -117,6 +138,9 @@ import XCUIAutomation
         #expect(marker.exists)
         app.typeKey("w", modifierFlags: [.command, .shift])
         try #require(marker.waitForNonExistence(timeout: 5))
+        // The next launch opens with the size of the last one.
+        resize(ordinary, to: width)
+        #expect(abs(ordinary.frame.width - width) < 8)
         app.typeKey("n", modifierFlags: [.shift, .command])
         try #require(marker.waitForExistence(timeout: 5))
         #expect(!app.webViews.firstMatch.exists)

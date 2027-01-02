@@ -155,6 +155,12 @@ struct SidebarCommands: Commands {
                     .disabled(!videoAvailable)
 
             #else
+                Button("Find on page") {
+                    guard let active, active.readablePage != nil else { return }
+                    active.browser.tab.document?.find()
+                }
+                .keyboardShortcut("f")
+                .disabled(active?.readablePage == nil)
                 Button("Site settings") { active?.open(.site) }
                     .keyboardShortcut("j", modifiers: [.option, .command])
                     .disabled(tab?.isBlank != false)

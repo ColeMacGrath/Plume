@@ -24,7 +24,7 @@ struct SpaceDots: View {
                 Button("Previous space", systemImage: "chevron.backward") { choose?(spaces[start - 1].id) }
                     .labelStyle(.iconOnly)
                     .help("Previous space")
-                    .frame(width: step, height: Theme.row)
+                    .frame(width: step, height: Theme.control)
             }
             ForEach(spaces[start..<end]) { space in
                 let active = space.id == selected
@@ -34,7 +34,7 @@ struct SpaceDots: View {
                     Image(systemName: active ? "circle.fill" : "circle")
                         .font(.system(size: 9, weight: .semibold))
                         .foregroundStyle(active ? theme.ink : theme.muted)
-                        .frame(width: step, height: Theme.row)
+                        .frame(width: step, height: Theme.control)
                         .contentShape(Rectangle())
                 }
                 .accessibilityLabel(Text(verbatim: space.name))
@@ -46,7 +46,7 @@ struct SpaceDots: View {
                 Button("Next space", systemImage: "chevron.forward") { choose?(spaces[end].id) }
                     .labelStyle(.iconOnly)
                     .help("Next space")
-                    .frame(width: step, height: Theme.row)
+                    .frame(width: step, height: Theme.control)
             }
         }
         .buttonStyle(.borderless)

@@ -6,6 +6,48 @@ import XCTest
 /// Opens only offline sites from a native start page.
 @MainActor struct StartPageUITests {
     @Test(arguments: Appearance.allCases)
+    func clickToSearch(appearance: Appearance) throws {
+        let app = XCUIApplication.freshPlume(in: appearance, article: false)
+        app.launchArguments += ["-preview-command-library", "YES"]
+        app.launch()
+        defer { app.terminate() }
+        let start = app.textFields["startSearch"]
+        let command = app.textFields["commandSearch"]
+        try #require(start.waitForExistence(timeout: 8))
+        Attachment.record(app.windows.firstMatch.screenshot().image, named: "Before search, \(appearance)")
+        start.click()
+        try #require(command.waitForExistence(timeout: 4))
+        app.typeText("example")
+        let rows = app.buttons.matching(identifier: "commandMatch")
+        try #require(rows.element(boundBy: 2).waitForExistence(timeout: 4))
+        #expect(rows.element(boundBy: 1).label.contains("chart.example"))
+        #expect(rows.element(boundBy: 2).label.contains("cove.example"))
+        #expect(command.value as? String == "example")
+        #expect(!start.exists)
+        Attachment.record(app.windows.firstMatch.screenshot().image, named: "Start search, \(appearance)")
+        try app.performAccessibilityAuditAtAnyScale()
+        app.typeKey(.escape, modifierFlags: [])
+        try #require(start.waitForExistence(timeout: 4))
+        app.typeText("cove")
+        start.click()
+        try #require(command.waitForExistence(timeout: 4))
+        #expect(command.value as? String == "cove")
+        try #require(rows.element(boundBy: 1).waitForExistence(timeout: 4))
+        app.typeKey(.downArrow, modifierFlags: [])
+        app.typeKey(.return, modifierFlags: [])
+        #expect(app.staticTexts["cove.example"].firstMatch.waitForExistence(timeout: 5))
+    }
+
+    /// Both lines of the clock must remain on screen after returning to the shelf.
+    private func checkClock(_ app: XCUIApplication) throws {
+        let time = app.staticTexts["startTime"], date = app.staticTexts["startDate"]
+        try #require(time.waitForExistence(timeout: 5) && date.waitForExistence(timeout: 5))
+        let frame = app.windows.firstMatch.frame
+        #expect(frame.contains(time.frame) && frame.contains(date.frame))
+        #expect(time.frame.maxY <= date.frame.minY && date.frame.maxY <= app.textFields["startSearch"].frame.minY)
+    }
+
+    @Test(arguments: Appearance.allCases)
     func startTyping(appearance: Appearance) throws {
         let app = XCUIApplication.freshPlume(in: appearance, article: false)
         app.launch()
@@ -37,6 +79,7 @@ import XCTest
         try #require(field.waitForExistence(timeout: 4))
         app.typeText("tide")
         try #require(field.value as? String == "tide")
+        try checkClock(app)
         Attachment.record(app.windows.firstMatch.screenshot().image, named: "Start typing")
         try app.performAccessibilityAuditAtAnyScale()
     }
@@ -139,6 +182,8 @@ import XCTest
         app.typeKey(.escape, modifierFlags: [])
         app.typeText("tide")
         try #require(app.textFields["startSearch"].value as? String == "tide")
+        try checkClock(app)
+        Attachment.record(app.windows.firstMatch.screenshot().image, named: "Start after Back, still \(still)")
         try app.performAccessibilityAuditAtAnyScale()
     }
 
@@ -306,7 +351,7 @@ import XCTest
         let search = app.textFields["startSearch"]
         try #require(search.waitForExistence(timeout: 8))
         #expect(!app.buttons["shelf-1"].exists)
-        search.click()
+        app.typeKey("l", modifierFlags: .command)
         search.typeText("file///test")
         try #require(search.value as? String == "file///test")
         search.typeKey(.return, modifierFlags: [])
@@ -349,8 +394,10 @@ import XCTest
         #expect(!app.buttons["shelf-17"].exists)
         let search = app.textFields["startSearch"]
         search.click()
-        search.enter("tide pools")
-        search.typeKey(.return, modifierFlags: [])
+        let command = app.textFields["commandSearch"]
+        try #require(command.waitForExistence(timeout: 4))
+        command.enter("tide pools")
+        command.typeKey(.return, modifierFlags: [])
         let site = app.staticTexts.matching(NSPredicate(format: "value == %@", "www.google.com")).firstMatch
         #expect(site.waitForExistence(timeout: 4))
     }

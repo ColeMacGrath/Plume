@@ -9,10 +9,13 @@ struct LetterIcon: View {
     /// The side, in points.
     let side: CGFloat
 
+    /// Optional mark shown in place of the initial.
+    var icon: SpaceIcon?
+
     var body: some View {
-        Text(verbatim: letter)
+        SpaceBadge(icon: icon, initial: letter)
             .font(.system(size: side * 0.55, weight: .bold, design: .rounded))
-            .foregroundStyle(.white)
+            .foregroundStyle(color.swatchInk)
             .frame(width: side, height: side)
             .background(color, in: .rect(cornerRadius: side * 0.28))
             .accessibilityHidden(true)

@@ -129,7 +129,12 @@ extension Stage {
         moveCarry(to: touch.last, over: side(at: touch.last))
     }
 
-    private func moveCarry(to point: CGPoint, over half: PaneSide?) {
+    /// Moves the tab, and makes room on the half under it.
+    ///
+    /// - Parameters:
+    ///   - point: Where the finger is.
+    ///   - half: The half below it, or nil away from the page.
+    func moveCarry(to point: CGPoint, over half: PaneSide?) {
         guard var carry else { return }
         let side = half.flatMap { landing(carry.tab, on: $0) }
         carry.point = point
@@ -155,30 +160,6 @@ extension Stage {
         guard let carry, let point = carry.point else { return }
         guard let side = carry.side else { return animate(Feel.drop) { self.carry = nil } }
         put(carry.tab, on: side, from: carryFrame(point).center)
-    }
-
-    /// Follows a tab that a finger pulls out of the sidebar.
-    ///
-    /// - Parameters:
-    ///   - tab: A pinned site, open or not, or any other tab.
-    ///   - point: Where the finger is.
-    func sidebarCarried(_ tab: TouchTab, to point: CGPoint) {
-        if carry == nil {
-            guard card == nil, !isGridShown, browser.canJoin(tab), browser.canShare(browser.tab) else { return }
-            finishReveal()
-            thuds += 1
-            carry = Carry(tab: tab, point: point)
-        }
-        guard carry?.tab === tab else { return }
-        moveCarry(to: point, over: pageArea.contains(point) ? side(at: point) : nil)
-    }
-
-    /// The finger let go of a tab from the sidebar.
-    ///
-    /// - Parameter cancelled: Whether the system took the touch.
-    func sidebarDropped(cancelled: Bool) {
-        lifted = nil
-        if cancelled { animate(Feel.drop) { carry = nil } } else { endCarry() }
     }
 
     // MARK: Drag a pinned site from the shelf
@@ -238,7 +219,8 @@ extension Stage {
         return browser.waitingSide ?? (side == own ? nil : side)
     }
 
-    private func side(at point: CGPoint) -> PaneSide {
+    /// The half under a point of the page.
+    func side(at point: CGPoint) -> PaneSide {
         panes(share: browser.pair?.share ?? 0.5).side(
             at: CGPoint(x: point.x - pageArea.minX, y: point.y - pageArea.minY))
     }

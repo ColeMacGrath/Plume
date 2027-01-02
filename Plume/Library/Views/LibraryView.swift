@@ -77,20 +77,13 @@ struct LibraryView: View {
             HStack {
                 if model.collection == .archive {
                     let choices = Picker("Archive sleeping tabs after", selection: $archiveDays) {
-                        Text("Never").tag(0)
-                        ForEach([7, 14, 30, 90], id: \.self) { days in Text("\(days) days").tag(days) }
+                        ArchiveChoices()
                     }
                     choices.accessibilityRepresentation { choices.pickerStyle(.radioGroup) }
                         .fixedSize()
                         .help("Applies to all ordinary spaces. Open a row to restore the tab.")
                 } else if model.collection == .history {
-                    Menu("Clear history", systemImage: "trash") {
-                        Button("Last hour") { model.action = .erase(nil, Date.now.addingTimeInterval(-3600)) }
-                        Button("Last 24 hours") { model.action = .erase(nil, Date.now.addingTimeInterval(-86400)) }
-                        Divider()
-                        Button("All time") { model.action = .erase(nil, .distantPast) }
-                    }
-                    .menuStyle(.button)
+                    EraseHistoryMenu(model: model).menuStyle(.button)
                 }
                 Spacer()
                 Button("Newer") { model.turn(forward: false) }.disabled(model.loading || model.isFirst)

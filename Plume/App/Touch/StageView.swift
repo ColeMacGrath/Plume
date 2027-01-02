@@ -31,6 +31,7 @@ struct StageView: View {
                     BarView(stage: stage).transition(.opacity)
                 }
                 CallNotice(stage: stage)
+                PageNotice(stage: stage)
                 DownloadDrop(stage: stage)
             }
             .frame(width: stage.window.size.width, height: stage.window.size.height)
@@ -38,6 +39,12 @@ struct StageView: View {
             .contentShape(.rect)
             .gesture(EdgeSwipe(stage: stage, isForward: false, isEnabled: swipes))
             .gesture(EdgeSwipe(stage: stage, isForward: true, isEnabled: swipes))
+            .overlayPreferenceValue(TabHover.Target.self) { row in
+                let shows = stage.isMac && stage.isSidebarShown && stage.card == nil && stage.carry == nil
+                if shows, !stage.browser.space.isPrivate {
+                    TabHover(model: stage.tabs, target: row, edge: Stage.sidebarWidth, close: stage.closeRow)
+                }
+            }
             .coordinateSpace(.named(Self.space))
             .onGeometryChange(for: CGSize.self) {
                 $0.containerCornerInsets.topLeading

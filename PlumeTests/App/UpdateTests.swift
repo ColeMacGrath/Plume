@@ -6,6 +6,37 @@ import Testing
 
 /// Exercises the production release verifier with disposable signing keys and no network.
 struct UpdateTests {
+    @Test func onlyAFreshRestartForTheInstalledBuildIsConsumedOnce() throws {
+        let update = UpdateManifest(
+            product: "offline", build: 42, bytes: 17, digest: Data(repeating: 1, count: 32),
+            revision: String(repeating: "a", count: 64))
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let request = folder.appending(path: "restart.json")
+        let downloads = try UpdateFolder(folder)
+        func consumed() -> Bool { downloads.wantsRestart(for: update) }
+        #expect(!consumed())
+        for value in [Data("null".utf8), Data(repeating: 65, count: 257)] {
+            try value.write(to: request, options: .atomic)
+            #expect(!consumed())
+        }
+        let now = Date.now
+        let valid = UpdateManifest.Restart(build: 42, digest: update.digest, created: now)
+        #expect(!valid.matches(update, at: now.addingTimeInterval(-1)))
+        #expect(!valid.matches(update, at: now.addingTimeInterval(61)))
+        for invalid in [
+            UpdateManifest.Restart(build: 41, digest: update.digest, created: now),
+            UpdateManifest.Restart(build: 42, digest: Data(), created: now),
+        ] {
+            try JSONEncoder().encode(invalid).write(to: request, options: .atomic)
+            #expect(!consumed())
+        }
+        try JSONEncoder().encode(valid).write(to: request, options: .atomic)
+        #expect(consumed())
+        #expect(!consumed())
+    }
+
     @Test func bothSignaturesAndArchiveMustMatch() throws {
         let classical = Curve25519.Signing.PrivateKey()
         let quantum = try MLDSA65.PrivateKey()

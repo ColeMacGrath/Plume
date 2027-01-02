@@ -18,11 +18,11 @@ nonisolated struct FlockField: Equatable {
     let half: CGFloat
     /// The camera that shows it.
     let camera: FlockCamera
-    /// Where the score and the pause button go.
+    /// Where the controls go, below any overlapping window buttons.
     ///
     /// While an iPhone Duo is partly folded this is the half without the flock.
     let panel: CGRect
-    /// Where the card goes, over the middle of the path unless the device is partly folded.
+    /// The horizontal limits that keep the card over the middle of the path unless the device is partly folded.
     let card: CGRect
 
     /// Fits the path into a view.
@@ -31,7 +31,8 @@ nonisolated struct FlockField: Equatable {
     ///   - size: The size of the whole view.
     ///   - safe: The part without system controls, cameras and rounded corners.
     ///   - fold: The fold of a partly folded iPhone Duo, or nil. The path stays on one side of an upright fold.
-    init(size: CGSize, safe: CGRect, fold: CGRect? = nil) {
+    ///   - topOverlap: Height of the system corners that overlap the top of the safe area, in points.
+    init(size: CGSize, safe: CGRect, fold: CGRect? = nil, topOverlap: CGFloat = 0) {
         // The path uses the whole width. Cameras and system controls only ever cover its empty corners.
         var room = CGRect(x: 0, y: safe.minY, width: size.width, height: safe.height)
         // Equal space on both sides keeps the card over the middle of the path.
@@ -48,8 +49,10 @@ nonisolated struct FlockField: Equatable {
             panel.size.height = fold.minY - safe.minY
             card.size.height = panel.height
         }
-        self.panel = panel
-        self.card = card
+        // Only the controls move. The sheet and the finger still share the full view.
+        let overlap = min(max(0, topOverlap), panel.height)
+        self.panel = panel.divided(atDistance: overlap, from: .minYEdge).remainder
+        self.card = card.divided(atDistance: overlap, from: .minYEdge).remainder
         self.size = size
         center = room.midX
         // The scene fills the space under the title bar and the clock too. Only the bottom has to stay free.

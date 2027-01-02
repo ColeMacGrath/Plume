@@ -1,12 +1,13 @@
 import SwiftUI
 
-/// The name and color of one space.
+/// The name, mark and color of one space.
 struct SpaceEditor: View {
     /// The space to change, or none for a new one.
     let space: SpaceListing?
     /// Saves the space, and says whether that worked.
     let save: (SpaceListing) async -> Bool
     @State private var name: String
+    @State private var icon: SpaceIcon?
     @State private var tint: SpaceTint
     @State private var hasFailed = false
     @FocusState private var isFocused: Bool
@@ -18,6 +19,7 @@ struct SpaceEditor: View {
         self.save = save
         _name = State(initialValue: space?.name ?? "")
         _tint = State(initialValue: space?.tint ?? .lagoon)
+        _icon = State(initialValue: space?.icon)
     }
 
     private var trimmed: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -26,23 +28,8 @@ struct SpaceEditor: View {
         Form {
             TextField("Space name", text: $name).focused($isFocused).submitLabel(.done).onSubmit(finish)
             Section {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 52))], spacing: 12) {
-                    ForEach(SpaceTint.allCases, id: \.self) { item in
-                        Button {
-                            tint = item
-                        } label: {
-                            Circle().fill(item.color).frame(width: 40, height: 40)
-                                .overlay {
-                                    if item == tint { Image(systemName: "checkmark").foregroundStyle(.white).bold() }
-                                }
-                                .frame(minWidth: 44, minHeight: 44)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(item.title)
-                        .accessibilityAddTraits(item == tint ? .isSelected : [])
-                    }
-                }
-                .padding(.vertical, 6)
+                SpacePalette(tint: $tint)
+                SpaceIconPicker(icon: $icon, tint: tint)
             } header: {
                 Text("Color").muted()
             }
@@ -65,6 +52,7 @@ struct SpaceEditor: View {
         var next = space ?? SpaceListing(SpaceDetails(id: UUID(), name: trimmed, position: 0, tint: tint))
         next.name = trimmed
         next.tint = tint
+        next.icon = icon
         Task { if await save(next) { dismiss() } else { hasFailed = true } }
     }
 }

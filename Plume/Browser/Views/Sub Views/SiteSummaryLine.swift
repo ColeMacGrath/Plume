@@ -15,11 +15,6 @@ struct SiteSummaryLine: View {
     let edit: () -> Void
     @Environment(\.plumeTheme) private var theme
 
-    private var host: some View {
-        // The end of a host decides who owns it.
-        Text(verbatim: authority).truncationMode(.head)
-    }
-
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.rule) {
             Text(verbatim: PageDecoration.cardTitle(title, site: authority))
@@ -30,22 +25,11 @@ struct SiteSummaryLine: View {
                     HStack(spacing: Theme.compact) {
                         Image(systemName: "lock.fill").imageScale(.small).foregroundStyle(theme.muted)
                             .accessibilityHidden(true)
-                        host
+                        // The end of a host decides who owns it.
+                        Text(verbatim: authority).truncationMode(.head)
                     }
                 } else {
-                    // A whole host says more than the words, so a narrow card keeps the symbol instead.
-                    ViewThatFits(in: .horizontal) {
-                        HStack(spacing: Theme.compact) {
-                            Text("Not secure").foregroundStyle(theme.hangUp)
-                            host
-                        }
-                        HStack(spacing: Theme.compact) {
-                            Image(systemName: "exclamationmark.triangle.fill").imageScale(.small)
-                                .foregroundStyle(theme.hangUp)
-                                .accessibilityLabel("Not secure")
-                            host
-                        }
-                    }
+                    OpenHost(authority: authority)
                 }
             }
             .font(Theme.siteHost)

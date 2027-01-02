@@ -30,7 +30,12 @@ import Testing
     @Test(arguments: [ColorScheme.light, .dark])
     func `Every color of a space can be read on every surface`(scheme: ColorScheme) {
         let colors = SpaceTint.allCases.map(\.color) + [TouchSpace(privately: UUID()).color]
-        #expect(colors.count == 6)
+        #expect(colors.count == 11)
+        for color in [Color.white, .black, .yellow, .cyan, .green, .blue, .red, .pink] {
+            for surface in surfaces(scheme) {
+                #expect(contrast(color.readable(in: scheme), over: surface) >= needed)
+            }
+        }
         for color in colors {
             for surface in surfaces(scheme) {
                 let ratio = contrast(color.readable(in: scheme), over: surface)

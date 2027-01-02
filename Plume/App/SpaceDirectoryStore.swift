@@ -24,7 +24,7 @@ extension LocalStorage {
         for (index, entry) in list.enumerated() {
             let current = try existing[entry.id]?.read(key: key)
             var value = SpaceDetails(
-                id: entry.id, name: entry.name, position: index, tint: entry.tint,
+                id: entry.id, name: entry.name, position: index, tint: entry.tint, icon: entry.icon,
                 blockedScripts: current?.blockedScripts ?? [])
             value.autoplaySites = current?.autoplaySites ?? []
             value.downloadSites = current?.downloadSites ?? []

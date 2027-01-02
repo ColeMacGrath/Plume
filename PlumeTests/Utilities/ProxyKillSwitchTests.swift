@@ -32,9 +32,9 @@ struct ProxyKillSwitchTests {
         let scripts = ScriptPolicy.preview(available: true, failure: nil)
         page.status.scripts = scripts
         let frame = NSRect(x: 0, y: 0, width: 640, height: 480)
-        let window = NSWindow(contentRect: frame, styleMask: .borderless, backing: .buffered, defer: false)
+        let window = NSWindow.fixture(frame)
         let surface = page.open { _ in }
-        defer { page.close(); window.contentView = nil }
+        defer { page.close(); window.closeFixture() }
         surface.frame = frame
         window.contentView = surface
         surface.layoutSubtreeIfNeeded()
@@ -541,13 +541,10 @@ struct ProxyKillSwitchTests {
         let page = ChromiumPage(
             storage: storage, space: nil, restoration: PageRestoration(address: address, engine: .chromium)
         )
-        let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 640, height: 480),
-            styleMask: .borderless, backing: .buffered, defer: false
-        )
+        let window = NSWindow.fixture(NSRect(x: 0, y: 0, width: 640, height: 480))
         defer {
             page.close()
-            window.contentView = nil
+            window.closeFixture()
         }
 
         let succeeded = await withCheckedContinuation { continuation in
@@ -592,13 +589,10 @@ struct ProxyKillSwitchTests {
         let page = ChromiumPage(
             storage: storage, space: nil, restoration: PageRestoration(address: address, engine: .chromium)
         )
-        let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 640, height: 480),
-            styleMask: .borderless, backing: .buffered, defer: false
-        )
+        let window = NSWindow.fixture(NSRect(x: 0, y: 0, width: 640, height: 480))
         defer {
             page.close()
-            window.contentView = nil
+            window.closeFixture()
         }
 
         let succeeded = await withCheckedContinuation { continuation in
@@ -721,13 +715,10 @@ struct ProxyKillSwitchTests {
         let page = ChromiumPage(
             storage: storage, space: nil, restoration: PageRestoration(address: address, engine: .chromium)
         )
-        let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 640, height: 480),
-            styleMask: .borderless, backing: .buffered, defer: false
-        )
+        let window = NSWindow.fixture(NSRect(x: 0, y: 0, width: 640, height: 480))
         defer {
             page.close()
-            window.contentView = nil
+            window.closeFixture()
         }
 
         let succeeded = await withCheckedContinuation { continuation in

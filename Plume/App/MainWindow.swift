@@ -49,6 +49,7 @@ struct MainWindow: View {
     @Environment(SettingsModel.self) private var preferences: SettingsModel?
     @Environment(\.openWindow) private var openScene
     @State private var command = false
+    @State private var startSearch: (frame: CGRect, draft: String)?
     @State private var overview = TabOverview()
     @State private var recent = RecentCycle()
     @State private var floatingVideo = FloatingVideoModel()
@@ -520,16 +521,6 @@ struct MainWindow: View {
             edit: { id in tabs.editingPin = tabs.session.tabs.first { $0.id == id } })
     }
 
-    private var shelf: [ShelfPin] {
-        tabs.session.tabs.prefix(while: \.pinned).compactMap { tab in
-            guard let site = tab.savedAddress?.authority ?? tab.address?.authority else { return nil }
-            let badge = tabs.decoration(for: tab.id)
-            return ShelfPin(
-                id: tab.id, title: tab.pinCaption ?? badge.title, site: site, image: tabs.pinImage(for: tab),
-                open: tab.state != .closed, editable: tabs.canEdit(tab))
-        }
-    }
-
     private func focusSearch() {
         if sidebar.temporary { sidebar.reset() }
         searchRequest += 1
@@ -667,6 +658,10 @@ struct MainWindow: View {
                 browser.navigation.sharesLocalSession(with: visit), browser.navigation.failure == nil,
                 browser.submit(visit.plain.absoluteString)
             {
+                return
+            }
+            if startSearch != nil {
+                _ = tabs.visitFromStart(site)
                 return
             }
             guard tabs.session.tabs.count < 1000 else { return }
@@ -842,7 +837,7 @@ struct MainWindow: View {
         let start: (() -> Void)? = !blocked && tabs.canShowStartPage ? { showStartPage() } : nil
         let choose: ((UUID) -> Void)? = directory?.busy == false && !blocked ? { id in requestedSpace = id } : nil
         return TabsView(
-            model: tabs, privateWindow: isPrivate, spaceName: spaceName,
+            host: tabs, privateWindow: isPrivate, spaceName: spaceName,
             manageSpaces: manage, onBrowse: { sidebar.controlFocus($0) },
             onChooseSpace: { sidebar.showPopover($0) },
             browseOnAppearance: sidebar.focused && !editingAddress, browseRequest: browseRequest,
@@ -1289,21 +1284,33 @@ struct MainWindow: View {
                     }
                 #endif
             } else if (browser == nil || (moving && !revealingPage)) && tabs.ready && tabs.usesStartPage {
-                let pins = shelf
+                let pins = tabs.shelfPins
                 let prepareFlight = !pins.isEmpty && !still && !moving
                 let shelfID = moving ? trip?.home : tabs.session.selection
                 StartPageView(
-                    name: isPrivate ? String(localized: "Private") : spaceName,
+                    // The sidebar already shows the name of the space.
+                    name: isPrivate ? String(localized: "Private") : sidebar.shown == .full ? nil : spaceName,
                     privateWindow: isPrivate, pins: pins, focusRequest: searchRequest,
-                    tuning: preferences?.shelfTuning ?? .compact,
-                    submit: { input in
-                        guard let address = SearchProviders.shared.submitted(input) else { return false }
-                        return tabs.visitFromStart(address)
-                    }, intercept: plays, select: openPin, returning: trip?.home == shelfID ? trip?.pin.id : nil,
+                    tuning: preferences?.shelfTuning ?? .compact, select: openPin,
+                    returning: trip?.home == shelfID ? trip?.pin.id : nil,
                     locate: { rect in
                         if trip?.flight?.to == 0 { trip?.icon = rect }
                     }, actions: shelfActions, exit: shelfExit
-                )
+                ) { focus in
+                    StartSearch(
+                        focus: focus, hasPins: !pins.isEmpty,
+                        submit: { input in
+                            guard let address = SearchProviders.shared.submitted(input) else { return false }
+                            return tabs.visitFromStart(address)
+                        }, intercept: plays,
+                        open: { frame, draft in
+                            guard !blocked, !command else { return }
+                            presentCommand()
+                            if command { startSearch = (frame, draft) }
+                        }, searching: presenting && startSearch != nil)
+                } backdrop: {
+                    StartBackdrop()
+                }
                 .id(shelfID)
                 .disabled(moving)
                 .allowsHitTesting(!moving)
@@ -1435,7 +1442,9 @@ struct MainWindow: View {
         }
         .overlayPreferenceValue(TabHover.Target.self) { target in
             if !isPrivate, !blocked, !moving, !presenting, sidebar.visible {
-                TabHover(model: tabs, target: target, edge: tabs.sidebarEdge) { open in
+                TabHover(
+                    model: tabs, target: target, edge: tabs.sidebarEdge, close: { tabs.close($0) }
+                ) { open in
                     // Only a panel over the page needs this, so a fixed sidebar never updates the window here.
                     if sidebar.held != (open && sidebar.floating) { sidebar.hold(open) }
                 }
@@ -1586,11 +1595,12 @@ struct MainWindow: View {
             .containerBackground(.clear, for: .window)
             .modifier(
                 CommandPresentation(
-                    command: $command,
+                    command: $command, startSearch: startSearch,
                     source: WindowCommands(
                         tabs: tabs, library: source?.store, space: source?.space, proxy: sessions.proxy),
                     blocked: blocked, covered: covered, performCommand: performCommand, intercept: plays)
             )
+            .onChange(of: command) { if !command { startSearch = nil } }
             .opacity(covered ? 0 : 1)
             .overlay {
                 if covered {

@@ -108,7 +108,7 @@ struct AppUITests {
             app.launch()
             defer { if app.state != .notRunning { app.terminate() } }
             let panel = try openAbout(app)
-            let quit = panel.buttons["Quit to Update"]
+            let quit = panel.buttons["Update and Restart…"]
             try #require(quit.waitForExistence(timeout: 4))
             #expect(panel.staticTexts["Version 0.0.1.1000 · Build 1234"].exists)
             #expect(
@@ -117,6 +117,15 @@ struct AppUITests {
             Attachment.record(panel.screenshot().image, named: "Ready")
             try app.performAccessibilityAuditAtAnyScale()
             quit.click()
+            let cancel = app.buttons["Cancel"].firstMatch
+            try #require(cancel.waitForExistence(timeout: 4))
+            cancel.click()
+            try #require(cancel.waitForNonExistence(timeout: 4))
+            #expect(quit.isHittable)
+            quit.click()
+            let restart = app.buttons["Update and Restart"].firstMatch
+            try #require(restart.waitForExistence(timeout: 4))
+            restart.click()
             #expect(app.wait(for: .notRunning, timeout: 8))
         }
 
@@ -140,7 +149,7 @@ struct AppUITests {
             #expect(sign.label == "Update ready")
             Attachment.record(app.windows.firstMatch.screenshot().image, named: "Sidebar")
             sign.click()
-            #expect(app.buttons["Quit to Update"].waitForExistence(timeout: 4))
+            #expect(app.buttons["Update and Restart…"].waitForExistence(timeout: 4))
         }
     #endif
 

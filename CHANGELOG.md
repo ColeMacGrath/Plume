@@ -6,6 +6,28 @@ An entry describes Plume as it was then. When two entries disagree, the newer on
 
 ## Unreleased
 
+- On iPhone and iPad, Find opens after More closes. Tapping the page closes Find even on plain text. On iPad, you can also choose Find on page from the Page menu.
+- Give a space an emoji or a symbol, choose from ten colors or pick your own. With iCloud sync on, update all your devices before using the new choices.
+- The game keeps the score clear of iPad window buttons. Pause is easier to find, and you can close the game directly after pausing or losing.
+- On iPhone and iPad, File permissions opens in the same glass card as the file menu. Long button labels in questions have more room. Bookmarks use a form with Cancel and Save at the top.
+- Swipe a card in All tabs to close it on iPhone and iPad. Hold it first to drag it onto another tab for Split View.
+- On the direct Mac download, About asks before restarting Plume to install a verified update. A normal quit leaves it closed.
+- On iPad, Manage Spaces stays within reach when the sidebar sits against the edge of the window. At larger text sizes, the Not secure warning has its own line above the address.
+- On iPhone and iPad, Find stays open when you tapped the page before, from More and with Command-F on iPad. It used to close again at once.
+- On iPhone and iPad, Plume now tells you when its camera, microphone or location is turned off in Settings, and a button takes you there. Before, the site just failed without a word.
+- On iPad, the Mac style now says Not secure beside an address that opened over HTTP. VoiceOver says it on iPhone too.
+- A notice about a blocked camera, microphone or location that you close stays closed on that page. If you refuse in the system’s own question, Plume now says how to change it later.
+- The start page has a new look: the time in large thin figures, the date below, then your search field and pinned sites. On Mac your wallpaper shows through a strong blur, much clearer than before.
+- On iPhone, iPhone Duo and iPad, the pinned sites of the start page now stand in the middle with the clock, away from the address, so you don't tap one by mistake.
+- On iPad, the Mac style now has the Mac's own sidebar and start page. Icons grow under the pointer, arrow keys walk along the shelf, a card appears when the pointer rests on a tab, and a sideways swipe changes the space. Settings has the size and magnification of the shelf.
+- On iPad, you can carry a tab to another place in the sidebar, or onto another tab to show both.
+- A page that you leave before it finishes loading shows its icon again when you go back to it. Stopping a page whose text has arrived keeps its icon too.
+- On iPhone and iPad, opening a site from the Start Page replaces the empty tab. Back still takes you to the shelf after opening a pin.
+- On Mac, pinned site icons keep their rounded corners as they open from the Start Page shelf.
+- Click the Start Page search field on Mac to open the command bar with matching tabs, bookmarks and history.
+- Google suggestions stay in Settings → General on Mac. The switch no longer takes up space below search results.
+- On Mac, the command bar now grows and shrinks smoothly below the search field as results change.
+- New history entries for Google, DuckDuckGo and Brave Search keep the search terms so you can reopen the results. Older entries stay as they were.
 - On Mac, a sidebar opened by hovering now closes when you move away, even after a click. It stays open while you use a popup.
 - The app icon now uses Apple’s own system backgrounds: a soft white gradient in light mode and a soft charcoal gradient in dark mode.
 - When you’re offline, or a page can’t be reached or doesn’t exist, you can play a small game with feathers. It waits where you left it. Private windows keep nothing of it.

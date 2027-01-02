@@ -52,7 +52,7 @@ The main scene lets macOS restore the window frame, following the system prefere
 |---|---|---|---|
 | Close a tab | Can be reopened from the same window | A page with unsent edits asks first | Ends with its tab |
 | Close the last window of a space, or quit | Pinned sites come back closed. Other tabs are gone | Plume asks before it stops a download, and a stopped one can’t resume. Forms are gone | End without a question |
-| An update installs | It waits for you to quit, so the same as quitting | The same as quitting | The same as quitting |
+| An update installs | It waits for you to quit. Only Update and Restart asks to reopen the app | The same as quitting | The same as quitting |
 | Plume or the Mac stops unexpectedly | macOS brings the windows back according to its own setting, each with its last saved tabs. They load when chosen | Partial downloads and forms are gone | End |
 | Private windows | Nothing is ever saved | Finished files stay. The rest is gone | End |
 

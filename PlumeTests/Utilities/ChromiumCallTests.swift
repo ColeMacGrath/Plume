@@ -12,7 +12,8 @@ import XPC
     /// One mounted offline page, whose engine is released on close.
     private final class Fixture {
         let engine: ChromiumPage
-        let window: NSWindow
+        private let host: ChromiumTestWindow
+        var window: NSWindow { host.window }
         private let policy: ScriptPolicy
 
         init(
@@ -24,14 +25,7 @@ import XPC
             engine = ChromiumPage(
                 storage: storage, space: nil, restoration: PageRestoration(address: address, engine: .chromium))
             engine.status.scripts = policy
-            let rect = NSRect(x: 0, y: 0, width: 640, height: 480)
-            window = NSWindow(contentRect: rect, styleMask: .borderless, backing: .buffered, defer: false)
-            let host = NSView(frame: rect)
-            window.contentView = host
-            let view = engine.open { _ in }
-            view.frame = rect
-            host.addSubview(view)
-            view.layoutSubtreeIfNeeded()
+            host = ChromiumTestWindow(engine)
         }
 
         var title: String? { engine.status.decoration.title }
@@ -63,10 +57,20 @@ import XPC
             }
         }
 
-        func close() {
-            engine.close()
-            window.contentView = nil
+        func close() { host.close() }
+    }
+
+    /// The host runs many tests under one AppKit autorelease pool.
+    @Test func closedFixtureReleasesItsWindow() async throws {
+        weak var window: NSWindow?
+        do {
+            let page = try Fixture("priority")
+            defer { page.close() }
+            window = page.window
+            try await page.wait(for: "Priority")
         }
+        for _ in 0..<50 where window != nil { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(window == nil)
     }
 
     /// At background priority Chromium's audio misses its deadlines, which sounds like bumps in a call.

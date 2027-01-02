@@ -101,6 +101,8 @@ Launch Debug with `-uitest-start` for offline pins. Add `-uitest-more-pins` for 
 
 Check the dot and spoken state of a sleeping pin, open a closed one, and return with Command-T followed by Return. Hide the sidebar and use Command-L, Down, Right and Return. For a visual review use only `-uitest-start` and put a separate test window underneath. Compare both appearances over a pattern and over solid white and black. Keep private content out of the frame. The automated backdrop hides changes behind the window. The launch test uses XCTest for the launch metric only. Use App Launch on a separately identified Release build for the warm target.
 
+With `-uitest-native YES -preview-command-library YES`, click the Start Page field and type “example”. Check the chart bookmark and cove visit, then press Escape and confirm that clicking again carries over a local draft.
+
 In Debug, combine `-preview-command-library` with `-uitest-sidebar` and enter “example” in Command-T. Check two open tabs, the chart bookmark and the cove visit. Move the selection by keyboard without altering the field. Private windows must omit both library rows.
 
 Use `-uitest-sidebar` with `-uitest-tab-picture` to render two offline WebKit pages with different headers, search fields, menu and volume controls and hidden frames. Verify the background page on hover, each page separately in All Tabs and dismissal in both appearances. WebsiteMessageTests checks pixels before and after detaching the view, sensitive search hints, visible sandboxed frames and the stricter sleep rules. The tab menu and overview use titles and omit dormant pins.
@@ -113,7 +115,7 @@ Run Debug with `-uitest-native YES -uitest-start YES -uitest-heavy-pin YES`. The
 
 ### Command bar checks
 
-Use `-uitest-native YES -uitest-sidebar YES -uitest-command YES` in Debug for a local article with an offline suggestion provider. Type “sea star” and move down to the open tab. Toggle suggestions and confirm the draft remains unchanged. Check cancellation, rejection of address-like edits and the exact outgoing request with an offline fake.
+Use `-uitest-native YES -uitest-sidebar YES -uitest-command YES` in Debug for a local article with an offline suggestion provider. Type “sea star” and move down to the open tab. In the App Store version, answer the first-use question. Confirm the offline suggestion appears without a settings switch and the draft remains unchanged. Check cancellation, rejection of address-like edits and the exact outgoing request with an offline fake.
 
 ### Permission accessibility
 
@@ -154,6 +156,7 @@ For pins in several windows run SharedPinsTests, TabsTests, SyncTests and the `T
 - Find controls by their accessibility name or identifier, never by position.
 - Check what the action changed, not that something is there. An element exists while it is far outside the window, a match stays found after a step that did nothing, and a button that is missing before a warning proves nothing about the warning. Set up the opposite first, then check the exact result.
 - A test that would replace what was copied, or that looks at the Home Screen, is only compiled for a simulator. Never let one run on a person’s own device.
+- Start the simulator a minute before a test that types, hovers or drags. On an iPad simulator that had just started, the first letters, pointer moves and drags were lost, and the same tests passed on it once it had settled. Start it before `AgentTools/plume check` as well, which otherwise starts it for the tests.
 - Include the keyboard path, and run the accessibility audit on each screen in light and dark. Ignore an audit finding only with a written reason.
   Put auxiliary windows beside the article for contrast checks. The audit can include labels from both windows while sampling only the frontmost pixels. Capture the site popover directly because it can extend outside the main window.
   One is always ignored, through `isSystemContainer(_:)`: the nameless group that SwiftUI itself puts around a window's content.
@@ -165,9 +168,13 @@ For pins in several windows run SharedPinsTests, TabsTests, SyncTests and the `T
   fix the signing. Never weaken the app for a test.
 - Xcode records the whole screen during UI tests unless told not to. The shared scheme turns that off, because other windows are private. A test
   attaches only Plume's own window. Create the app with `freshPlume(in:)`, which also works around what breaks without the recording.
-- For light and dark, `freshPlume(in:)` passes `-uitest-appearance`, and Plume Debug changes only its own windows. The app it returns checks its first window after every launch, so a test for dark never passes on a light one. On iPhone and iPad, `touchPlume` and `startTouch` take the same `appearance`. Don't use
-  `XCUIDevice.shared.appearance`: it changes the appearance system-wide. Check the picture with `matches(_:sampleLeadingPadding:)`, so a dark test can't look at a light window.
+- For light and dark, `freshPlume(in:)` passes `-uitest-appearance`, and Plume Debug changes only its own windows. The app it returns checks its first window after every launch, so a test for dark never passes on a light one. On iPhone and iPad, `touchPlume` and `startTouch` take the same `appearance`. Avoid `XCUIDevice.shared.appearance` because it changes the appearance system-wide. Check the picture with `matches(_:sampleLeadingPadding:)`, so a dark test can't look at a light window.
   The notebook status can cross the middle of the window. Sample the sidebar and page backgrounds in their leading margins before and after blocking JavaScript.
+- When a touch audit flags a clipped label, inspect its screenshot at the largest text size. The growth check uses Vision’s `RecognizeTextRequest` to compare the actual words in order. Check punctuation-heavy labels such as the search shortcuts in both orientations. A taller frame alone can still hide the last line.
+- Add `-uitest-layout mac` for the Mac’s sidebar and start page on a wide iPad. `TouchSidebarUITests` types, moves the pointer, scrolls and carries a tab there. In both layouts, launch separately for Command-F and Command-W. Press each as the first key after launch. Check that Find accepts a phrase and that Close removes only the current tab. Repeat Command-F immediately after tapping the page. Use both appearances and start a fresh window for Command-L and Command-2 as controls. Confirm a pending site question or the private lock prevents a shortcut from reaching the page.
+- Use a connected hardware keyboard for each cold launch. In Simulator, check I/O → Keyboard → Connect Hardware Keyboard. XCTest can detach the simulated keyboard after typing, even while the menu stays checked. Reconnect it between launches if needed. Sending a key to prepare the app would miss the first-press failure.
+- In More, choose Find on an offline article. Check the match count, the field’s full frame and whether it accepts input. Tap plain text to close it, then type in a page field. On iPhone Duo, compare the actual window and the active display in Device Hub. The inner display is landscape when the closed phone is upright. Check rotation and folding with Find open.
+- Use `-uitest-blocked` followed by `microphone`, `camera` or `location` to simulate a system refusal without touching a device or its permission. `-uitest-notice-stays YES` keeps a notice until the test closes it. An open connection needs no option. `TouchNoticeUITests` types a private address and adds the exception in Plume’s own question.
 - Warn before running UI tests because they control the pointer and keyboard. macOS may request permission on the first run.
 
 ### Checking saved tabs and web content
@@ -308,6 +315,8 @@ The launch metric under automation includes runner overhead. Record that series 
 
 ### Optional iCloud sync
 
+Check the first five accents with a legacy record, then add a custom color on one device and an emoji on another. Confirm the version 4 merge keeps both. Reject an invalid mark, an earlier format carrying new fields and a downgrade after reset. Check the space button, sidebar and editor in both appearances. Confirm private browsing still shows the masks.
+
 Use the fake private record for offline additions, deletions, conflicting edits, changed accounts, invalid addresses and size checks. Test nested failures against the requested record ID, missing zones, user resets, old checkpoints and independent environment consent. Verify a failed upgrade retries as a first comparison, an untagged copy still binds the account and a missing acknowledged copy pauses. Exercise one-switch opt-in after upgrade, cancellation and the accessibility audit in both appearances. The two-Mac check in <doc:SyncFlow> is separate.
 
 Run the WebKit call test in PageEngineTests with real offline frames and simulated permission decisions. SitePanelUITests.webKitCall uses a model without devices. Check that closing the tab releases access and that a hidden page cannot acquire a new grant. These tests do not exercise the system display picker.
@@ -332,4 +341,4 @@ Run UpdateTests, ProtectionTests and ChromiumTests plus the offline AgentTools/t
 
 After changing `AgentTools/ReleaseSigner`, sign a stand-in archive with throwaway seeds and read the feed with the previous version’s code too.
 
-Run `AppUITests/about(appearance:)`, `AppUITests/aboutDownload()` and `AppUITests/aboutReady()` for an offline retry, keyboard close, both appearances, Spanish progress, a missed installation, confirmed quit and accessibility. Confirm that a signed update in a disposable account reaches the helper through Launch Services. Check that its launch returns while the parent is alive, then verify the installed and retired builds. Direct invocation alone does not exercise this handshake. Cancel quit at a download prompt and check that the windows stay visible. Relaunch before replacement and check for the incomplete-install explanation.
+Run `AppUITests/about(appearance:)`, `AppUITests/aboutDownload()` and `AppUITests/aboutReady()` for an offline retry, keyboard close, both appearances, Spanish progress, a missed installation, cancelled and confirmed restart, and accessibility. Confirm that a signed update in a disposable account reaches the helper through Launch Services. Check that its launch returns while the parent is alive, then verify the installed and retired builds. Direct invocation alone does not exercise this handshake. Cancel quit at a download prompt and check that the windows stay visible. Relaunch before replacement and check for the incomplete-install explanation.

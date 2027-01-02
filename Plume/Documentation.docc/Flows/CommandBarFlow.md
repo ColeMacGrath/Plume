@@ -1,6 +1,6 @@
 # Command Bar
 
-Search, enter a site or switch tabs with Command-T. Press Command-T again to dismiss the field.
+Search, enter a site or switch tabs with Command-T. Press Command-T again to dismiss the field. Clicking the Mac Start Page search field opens the same panel from the field’s position. A web destination then uses the blank tab you clicked. Reduce Motion skips the move.
 
 ## Overview
 
@@ -12,7 +12,7 @@ Text that looks like an address, a file path or a sign-in never goes to the sear
 
 ### Search suggestions
 
-Only the ordinary Command Bar can request Google suggestions for eligible input when Google is selected. The switch is shared with Settings. Keep shortcuts and other providers local until submission. When suggestions are enabled, Google may receive the phrase before Return. Plume waits 250 milliseconds after typing and allows short searches containing at least two words, with letters and spaces only. These words can still be sensitive. Turn the switch off to keep edits local. The switch, the provider and the window are checked again right before sending and before showing an answer, because another window can change them. On the Mac the start page and address fields send nothing as you type. On iPhone and iPad the address field is also the search field, so an eligible phrase counts there once the person allowed suggestions.
+Only the ordinary Command Bar can request Google suggestions for eligible input when Google is selected. Change Google suggestions in Settings → General. The App Store version asks once and hides the question after either answer. Keep shortcuts and other providers local until submission. When suggestions are enabled, Google may receive the phrase before Return. Plume waits 250 milliseconds after typing and allows short searches containing at least two words, with letters and spaces only. These words can still be sensitive. Turn the switch off to keep edits local. The switch, the provider and the window are checked again right before sending and before showing an answer, because another window can change them. On the Mac the start page and address fields send nothing as you type. On iPhone and iPad the address field is also the search field, so an eligible phrase counts there once the person allowed suggestions.
 
 The isolated session requires TLS 1.3. The system and peer choose the key exchange. See <doc:Security>. The session refuses redirects and has no cookie, credential or cache store. A service reply must echo the phrase. Plume reads at most 32 KiB and offers up to three search completions. A suggestion always performs a Google search when confirmed. The provider gets no local results. Private windows send no suggestion requests. A submitted search can still use the selected provider.
 
@@ -21,6 +21,8 @@ The isolated session requires TLS 1.3. The system and peer choose the key exchan
 ``CommandBarView`` offers a typed phrase to its `intercept` closure before it becomes an address or a search. Only the word in ``GameWord`` uses this today. A chosen row always wins, and searching the text of open tabs never asks.
 
 ### Keyboard and appearance
+
+On Mac, the panel grows and shrinks below the field as the number of results changes. Reduce Motion makes the resize immediate. Typing and moving the highlight stay responsive throughout.
 
 The current document gives up keyboard input before the command field opens. The field requests focus inside its own window. If a covered load ends with focus on the window itself, the field requests it again. Another editor or button keeps focus. The shielded web view declines first responder even if loading finishes behind the command field. The covered document and its descendants leave the accessible reading order until dismissal. The search field stays at the same height as results change. Native questions dismiss the command bar. Increased contrast or reduced transparency supplies a solid surface.
 

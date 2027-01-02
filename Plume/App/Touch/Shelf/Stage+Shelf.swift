@@ -3,16 +3,7 @@ import SwiftUI
 /// One touch on the shelf: tap opens, slide chooses, hold still edits, hold and drag moves, drag off removes, pull down cancels.
 extension Stage {
     /// The pinned sites in their saved order.
-    var pins: [ShelfPin] {
-        let tabs = browser.tabs
-        return tabs.session.tabs.prefix(while: \.pinned).compactMap { tab in
-            guard let site = tab.savedAddress?.authority ?? tab.address?.authority else { return nil }
-            let badge = tabs.decoration(for: tab.id)
-            return ShelfPin(
-                id: tab.id, title: tab.pinCaption ?? badge.title, site: site, image: tabs.pinImage(for: tab),
-                open: tab.state != .closed, editable: tabs.canEdit(tab))
-        }
-    }
+    var pins: [ShelfPin] { browser.tabs.shelfPins }
 
     /// The pinned sites in their saved order, without their names and pictures.
     private var pinIDs: [UUID] {

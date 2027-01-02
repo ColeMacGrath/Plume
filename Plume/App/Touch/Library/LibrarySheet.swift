@@ -83,9 +83,7 @@ struct LibrarySheet: View {
         }
         .task(id: model.revision) { await model.load() }
         .sheet(item: $model.action) { action in
-            ScrollView { LibraryEditor(model: model, action: action) }
-                .scrollBounceBehavior(.basedOnSize)
-                .presentationDetents([.medium, .large])
+            LibraryEditor(model: model, action: action)
         }
     }
 
@@ -100,12 +98,7 @@ struct LibrarySheet: View {
     @ViewBuilder private var action: some View {
         switch model.collection {
         case .history:
-            Menu("Clear history", systemImage: "trash") {
-                Button("Last hour") { model.action = .erase(nil, .now.addingTimeInterval(-3600)) }
-                Button("Last 24 hours") { model.action = .erase(nil, .now.addingTimeInterval(-86400)) }
-                Divider()
-                Button("All time", role: .destructive) { model.action = .erase(nil, .distantPast) }
-            }
+            EraseHistoryMenu(model: model)
         case .bookmarks:
             Button("Add bookmark", systemImage: "plus") { model.action = .edit(nil) }
         case .archive:

@@ -59,6 +59,10 @@ final class SiteLocation {
     /// The Mac itself, or a made-up place while Plume runs its own interface tests.
     static var source: any PositionSource {
         #if DEBUG
+            // A test refuses like the system: -uitest-blocked location.
+            if UserDefaults.standard.string(forKey: "uitest-blocked") == "location" {
+                return FixturePosition(first: .denied)
+            }
             if CommandLine.arguments.contains(where: { $0.hasPrefix("-uitest") }) {
                 return FixturePosition(first: FixturePosition.island.map(PositionUpdate.position))
             }

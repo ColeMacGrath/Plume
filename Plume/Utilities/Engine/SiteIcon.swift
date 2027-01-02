@@ -65,6 +65,7 @@ final class SiteIcon {
     ///
     /// The caller explicitly enables remote reads for ordinary secure pages only. The response
     /// stays in the web process until the byte budget is known. Never return a URL to a loader.
+    /// A document whose HTML never arrived in full gets no remote read.
     static let script = """
         const origin = new URL(expected).origin;
         if (location.origin !== origin || !document.head) return null;
@@ -101,6 +102,8 @@ final class SiteIcon {
             } catch { continue; }
         }
         if (!remote || location.protocol !== 'https:' || !isSecureContext) return null;
+        // The missing part of a cut-off page could hold a password field. WebKit may call its readyState complete.
+        if (!(performance.getEntriesByType('navigation')[0]?.domContentLoadedEventEnd > 0)) return null;
         const sensitive = 'input[type="password" i],[autocomplete*="password" i],[autocomplete*="cc-" i],' +
             '[autocomplete~="one-time-code" i],[autocomplete~="username" i],[autocomplete~="webauthn" i]';
         if (document.querySelector(sensitive)) return null;

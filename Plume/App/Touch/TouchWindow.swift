@@ -21,7 +21,6 @@ struct TouchWindow: View {
     var body: some View {
         ZStack {
             if let stage {
-                WindowShortcuts(stage: stage)
                 StageView(stage: stage)
                     .modifier(StageSheets(stage: stage, sync: launch.sync))
                     .modifier(PageQuestions(stage: stage))
@@ -70,6 +69,8 @@ struct TouchWindow: View {
                         browser.tabs.close(id)
                     }
                 }
+                // The Mac style on an iPad: -uitest-layout mac.
+                if UserDefaults.standard.string(forKey: "uitest-layout") == "mac" { launch.settings.layoutStyle = .mac }
                 // One screen of the app at once: -uitest-sheet <name>.
                 if let index = words.firstIndex(of: "-uitest-sheet"), index + 1 < words.count {
                     let sheets: [String: StageSheet] = [

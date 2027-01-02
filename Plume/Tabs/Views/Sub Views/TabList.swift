@@ -1,16 +1,20 @@
 import SwiftUI
 
 /// The independently scrolling destinations in one space.
-struct TabList: View {
-    /// The available destinations and their ordering.
-    let model: TabsModel
+struct TabList<Host: TabHost>: View {
+    /// The window with the available destinations and their ordering.
+    let host: Host
     /// Gives the keyboard back to the page after a finished click or drag.
     var leave: () -> Void = {}
     /// Whether the list stands in the rail, where every destination is an icon.
     var rail = false
     @Environment(\.plumeTheme) private var theme
-    @Environment(\.tabListCovered) private var covered
+    #if os(macOS)
+        @Environment(\.tabListCovered) private var covered
+    #endif
     @Environment(\.accessibilityReduceMotion) private var still
+
+    private var model: TabsModel { host.tabs }
 
     /// Whether a pin fits among the others.
     ///
@@ -22,8 +26,8 @@ struct TabList: View {
     private func row(_ index: Int, in session: TabSession) -> some View {
         let tab = session.tabs[index]
         return TabRow(
-            model: model, original: tab, badge: model.decoration(for: tab.id), offset: index,
-            editPin: { model.editingPin = $0 }, leave: leave, style: rail ? .rail : isTile(tab) ? .tile : .row)
+            host: host, original: tab, badge: model.decoration(for: tab.id), offset: index, leave: leave,
+            style: rail ? .rail : isTile(tab) ? .tile : .row)
     }
 
     @ViewBuilder private func entry(_ index: Int?, in session: TabSession) -> some View {
@@ -48,22 +52,23 @@ struct TabList: View {
 
     private func groupHeader(_ group: TabGroup) -> some View {
         HStack(spacing: Theme.compact) {
-            Image(systemName: "rectangle.split.2x1").foregroundStyle(theme.accent)
+            Image(systemName: host.stacksPanes ? "rectangle.split.1x2" : "rectangle.split.2x1")
+                .foregroundStyle(theme.accent)
                 .accessibilityHidden(true)
             Text("Split view").font(.callout.weight(.semibold)).lineLimit(1)
             Spacer(minLength: 0)
             Button {
-                model.swapSides(of: group.anchor)
+                host.exchangeSides(group.anchor)
             } label: {
                 Label("Swap sides", systemImage: "arrow.left.arrow.right")
-                    .frame(width: Theme.row, height: Theme.row).contentShape(Rectangle())
+                    .frame(width: Theme.control, height: Theme.control).contentShape(Rectangle())
             }
             .help("Swap sides").accessibilityIdentifier("swapSides")
             Button {
-                model.ungroup(group.anchor)
+                host.part(group.anchor)
             } label: {
                 Label("Ungroup", systemImage: "rectangle.on.rectangle.slash")
-                    .frame(width: Theme.row, height: Theme.row).contentShape(Rectangle())
+                    .frame(width: Theme.control, height: Theme.control).contentShape(Rectangle())
             }
             .help("Ungroup").accessibilityIdentifier("ungroupTabs")
         }
@@ -148,6 +153,9 @@ struct TabList: View {
                                     key: PinLayout.Wide.self, value: !rail && !isTile(session.tabs[item.index]))
                         }
                     }
+                    #if os(iOS)
+                        .modifier(ScrollingPins())
+                    #endif
                     .accessibilityElement(children: .contain)
                     .accessibilityLabel("Pinned sites")
                     .accessibilityHidden(boundary == 0)
@@ -169,9 +177,11 @@ struct TabList: View {
                 .padding(.horizontal, rail ? 0 : Theme.status)
                 .animation(still ? nil : .easeOut(duration: Theme.fade), value: session.tabs.count)
                 .animation(still ? nil : .smooth(duration: Theme.fade), value: model.groups)
-                .background {
-                    if covered { CoveredTabList().allowsHitTesting(false).accessibilityHidden(true) }
-                }
+                #if os(macOS)
+                    .background {
+                        if covered { CoveredTabList().allowsHitTesting(false).accessibilityHidden(true) }
+                    }
+                #endif
             }
             .scrollIndicators(rail ? .never : .automatic)
             // The scroll area grows by the same amount, so the tabs stay where they are.
@@ -189,8 +199,8 @@ struct TabList: View {
     }
 }
 
-#if DEBUG
-    #Preview { TabList(model: TabsModel.preview()) }
-    #Preview("Rail") { TabList(model: TabsModel.preview(), rail: true).frame(width: Theme.rail) }
-    #Preview("Long address") { TabList(model: TabsModel.preview(long: true)) }
+#if DEBUG && os(macOS)
+    #Preview { TabList(host: TabsModel.preview()) }
+    #Preview("Rail") { TabList(host: TabsModel.preview(), rail: true).frame(width: Theme.rail) }
+    #Preview("Long address") { TabList(host: TabsModel.preview(long: true)) }
 #endif

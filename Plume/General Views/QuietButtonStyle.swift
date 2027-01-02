@@ -3,7 +3,7 @@ import SwiftUI
 /// A borderless symbol button that answers the pointer and a press, for the sidebar’s small controls.
 struct QuietButtonStyle: ButtonStyle {
     /// The area that takes clicks.
-    var size = CGSize(width: Theme.row, height: Theme.row)
+    var size = CGSize(width: Theme.control, height: Theme.control)
     /// The radius of the backing under the pointer.
     var radius = Theme.gap
 

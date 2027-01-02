@@ -88,6 +88,21 @@ nonisolated enum UpdateTransport {
         case storage
     }
 
+    @ObservationIgnored private var requestedRestart: UpdateManifest?
+
+    /// Requests a normal quit for an explicitly chosen update.
+    ///
+    /// Cancellation clears the request.
+    ///
+    /// - Parameter release: The signed release shown when the person confirmed.
+    func restart(_ release: UpdateManifest) {
+        guard status == .ready(release), requestedRestart == nil else { return }
+        requestedRestart = release
+        // AppKit runs the termination loop until our delegate replies, including any cancellation.
+        defer { requestedRestart = nil }
+        NSApplication.shared.terminate(nil)
+    }
+
     /// Most recent check, shared even when About is closed.
     private(set) var status = Status.checking
     /// Build handed off on a previous quit that is still newer than this running copy.
@@ -359,6 +374,10 @@ nonisolated enum UpdateTransport {
             config.activates = false
             config.addsToRecentItems = false
             do {
+                // Sandboxed callers cannot pass launch arguments. Replace any abandoned request even on ordinary quit.
+                let request = UpdateManifest.Restart(build: update.build, digest: update.digest, created: .now)
+                let preference = requestedRestart == update ? try JSONEncoder().encode(request) : Data("null".utf8)
+                try preference.write(to: Self.folder.appending(path: "restart.json"), options: .atomic)
                 _ = try await NSWorkspace.shared.openApplication(at: helper, configuration: config)
             } catch {
                 // Keep the attempted build for About on the next launch, even if Launch Services refused the request.

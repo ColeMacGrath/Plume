@@ -6,6 +6,30 @@ import Testing
 
 /// Checks the boundary between ordinary spaces and private browsing.
 struct LibraryTests {
+    @MainActor
+    @Test(arguments: [
+        ("duckduckgo.com/?q=birds&source=sample#top", "duckduckgo.com/?q=birds"),
+        ("search.brave.com/search?source=sample&q=birds", "search.brave.com/search?q=birds"),
+        ("www.google.com.example/search?q=secret", "www.google.com.example/search"),
+        ("www.google.com:8443/search?q=secret", "www.google.com:8443/search"),
+        ("www.google.com/account?q=secret", "www.google.com/account"),
+        ("www.google.com/search?q=one&%71=two", "www.google.com/search"),
+        ("www.google.com/search?q=one&q=two", "www.google.com/search"),
+        ("www.google.com/search?q=&token=secret", "www.google.com/search"),
+        ("www.google.com/search?q=%FF", "www.google.com/search"),
+        ("www.google.com/search?q=one;token=secret", "www.google.com/search"),
+    ])
+    func `History keeps only an unambiguous built-in search term`(input: String, expected: String) async throws {
+        let space = UUID()
+        let store = FakeLibraryStore()
+        let recorder = try #require(LibraryModel(space: space, store: store))
+        let url = try #require(URL(string: "https://" + input, encodingInvalidCharacters: false))
+        recorder.record(try #require(WebAddress(url)), title: "Fixture")
+        await recorder.flush()
+        let visits = await store.search("", in: .history, space: space, limit: 1)
+        #expect(visits.map(\.address) == ["https://" + expected])
+    }
+
     @Test func `Erasing history also clears matching archived tabs and leaves bookmarks`() async throws {
         let store = FakeLibraryStore()
         let space = UUID()

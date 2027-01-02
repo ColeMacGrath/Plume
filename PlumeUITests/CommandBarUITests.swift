@@ -42,9 +42,11 @@ import XCUIAutomation
         app.typeKey("t", modifierFlags: .command)
         let field = app.textFields["commandSearch"]
         try #require(field.waitForExistence(timeout: 4))
+        let fieldTop = field.frame.minY
         app.typeText("example")
         let matches = app.buttons.matching(identifier: "commandMatch")
         try #require(matches.element(boundBy: 4).waitForExistence(timeout: 4))
+        #expect(field.frame.minY == fieldTop)
         #expect(matches.element(boundBy: 2).label.contains("maps.example"))
         #expect(matches.element(boundBy: 3).label.contains("chart.example"))
         #expect(matches.element(boundBy: 4).label.contains("cove.example"))
@@ -53,6 +55,11 @@ import XCUIAutomation
         #expect(matches.element(boundBy: 4).isSelected)
         Attachment.record(app.windows.firstMatch.screenshot().image, named: "Search sources, \(appearance)")
         try app.performAccessibilityAuditAtAnyScale()
+        app.typeKey("a", modifierFlags: .command)
+        app.typeKey(.delete, modifierFlags: [])
+        try #require(matches.element(boundBy: 1).waitForNonExistence(timeout: 4))
+        #expect(field.frame.minY == fieldTop)
+        #expect(field.value as? String == "")
         app.typeKey(.escape, modifierFlags: [])
         #expect(field.waitForNonExistence(timeout: 4))
     }
@@ -144,9 +151,11 @@ import XCUIAutomation
             allow.click()
             #expect(allow.waitForNonExistence(timeout: 3))
         #endif
-        try #require(setting.waitForExistence(timeout: 3))
-        setting.click()
-        Attachment.record(app.windows.firstMatch.screenshot().image, named: "Command window, \(appearance)")
+        let suggestion = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "sea star habitat")).firstMatch
+        try #require(suggestion.waitForExistence(timeout: 4))
+        #expect(!setting.exists)
+        #expect(!app.buttons["refuseSuggestions"].exists)
+        Attachment.record(app.windows.firstMatch.screenshot().image, named: "Search suggestions, \(appearance)")
         try app.performAccessibilityAuditAtAnyScale()
         field.click()
         app.typeKey(.downArrow, modifierFlags: [])

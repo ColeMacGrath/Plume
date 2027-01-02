@@ -8,27 +8,51 @@ struct FlockCardContent: View {
     ///
     /// It is a value of its own, so a card that fades away keeps its words.
     let phase: GameModel.Phase
+    /// Leaves a paused or finished game without starting a new round.
+    let close: () -> Void
 
     var body: some View {
-        VStack(spacing: 14) {
-            Text(title).font(.title2.bold()).multilineTextAlignment(.center)
-                .minimumScaleFactor(0.5)
-            // The largest text shrinks only where a short window leaves no room for it.
-            Text(message).font(.body).multilineTextAlignment(.center).minimumScaleFactor(0.4)
-            VStack(spacing: 10) {
-                Button(action: model.toggle) { Text(action).frame(maxWidth: .infinity) }
-                    .prominent()
-                    .accessibilityIdentifier("playGame")
-                if phase == .paused {
-                    Button(action: model.start) { Text("Start over").frame(maxWidth: .infinity) }
-                        .buttonStyle(.glass)
-                }
+        let words = VStack(spacing: 14) {
+            Text(title).font(.title2.bold())
+            Text(message).font(.body)
+        }
+        .multilineTextAlignment(.center)
+        let buttons = VStack(spacing: 10) {
+            Button(action: model.toggle) { Text(action).frame(maxWidth: .infinity) }
+                .prominent()
+                .accessibilityIdentifier("playGame")
+            if phase == .paused {
+                Button(action: model.start) { Text("Start over").frame(maxWidth: .infinity) }
+                    .buttonStyle(.glass)
             }
-            .controlSize(.extraLarge)
-            .frame(maxWidth: 220)
+            if phase == .paused || phase == .over {
+                Button(role: .close, action: close) { Text("Close game").frame(maxWidth: .infinity) }
+                    .buttonStyle(.glass)
+            }
+        }
+        .controlSize(.extraLarge)
+        .lineLimit(nil)
+        .frame(maxWidth: 220)
+        let column = VStack(spacing: 14) {
+            words
+            buttons
         }
         .padding(24)
         .frame(maxWidth: 340)
+        // In a short window put the actions beside the words. The largest text can scroll.
+        ViewThatFits(in: .vertical) {
+            column
+            ViewThatFits {
+                HStack(spacing: 16) {
+                    words
+                    buttons
+                }
+                .padding(16)
+                .frame(minWidth: 440, maxWidth: 520)
+                ScrollView { column }.scrollBounceBehavior(.basedOnSize).frame(maxWidth: 340)
+            }
+        }
+        .clipShape(.rect(cornerRadius: 28))
         .background(.regularMaterial, in: .rect(cornerRadius: 28))
     }
 

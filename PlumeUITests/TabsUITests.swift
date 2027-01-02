@@ -636,7 +636,7 @@ import XCUIAutomation
         defer { app.terminate() }
         let search = app.textFields["startSearch"]
         try #require(search.waitForExistence(timeout: 8))
-        search.click()
+        app.typeKey("l", modifierFlags: .command)
         search.typeText("tidewater.example")
         search.typeKey(.return, modifierFlags: [])
         let title = app.webViews.firstMatch.staticTexts["Winter in the tide pools"]
@@ -681,7 +681,7 @@ import XCUIAutomation
         defer { app.terminate() }
         let search = app.textFields["startSearch"].firstMatch
         try #require(search.waitForExistence(timeout: 8))
-        search.click()
+        app.typeKey("l", modifierFlags: .command)
         search.typeText("tidewater.example")
         search.typeKey(.return, modifierFlags: [])
         try #require(app.webViews.firstMatch.staticTexts["Winter in the tide pools"].waitForExistence(timeout: 8))
@@ -738,7 +738,7 @@ import XCUIAutomation
         let window = app.windows.firstMatch
         for keyboard in [false, true] {
             try #require(search.waitForExistence(timeout: 8))
-            search.click()
+            app.typeKey("l", modifierFlags: .command)
             search.typeText("garden.example")
             search.typeKey(.return, modifierFlags: [])
             try #require(app.staticTexts["Saved page"].waitForExistence(timeout: 5))

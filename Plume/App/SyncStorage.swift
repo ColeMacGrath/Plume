@@ -72,7 +72,7 @@ extension LocalStorage {
             guard details.id != SyncCollection.primary else { throw SyncIssue.invalid }
             var profile = SyncCollection.Profile(
                 id: details.id == initial ? SyncCollection.primary : details.id,
-                name: details.name, tint: details.tint)
+                name: details.name, tint: details.tint, icon: details.icon)
             var query = bookmarkQuery(details.id)
             query.includePendingChanges = false
             for block in try context.fetch(query, batchSize: 4) {

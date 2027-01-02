@@ -150,7 +150,22 @@ import XCUIAutomation
         // One word on screen can’t stand in for two.
         #expect(!TextSample.reads("Never ask again", all: "Never, never ask again"))
         #expect(!TextSample.reads("again Never ask", all: "Never ask again"))
+        #expect(!TextSample.reads("Use :g, :d or ib", all: "Use :g, :d or :b"))
         #expect(!TextSample.reads("", all: "…"))
+    }
+
+    /// Checks the words in each screenshot against the accessibility label.
+    ///
+    /// The older synchronous recognizer mistook the shortcut “:b” for “ib”.
+    private func readable(_ elements: [XCUIElement], endOnly: Bool = false) async throws -> Bool {
+        for element in elements {
+            let label = element.label
+            let expected = endOnly ? label.split(separator: " ").suffix(4).joined(separator: " ") : label
+            let words = try await RecognizeTextRequest().perform(on: element.screenshot().pngRepresentation)
+                .compactMap { $0.topCandidates(1).first?.string }.joined(separator: " ")
+            guard TextSample.reads(words, all: expected) else { return false }
+        }
+        return true
     }
 
     /// Looks for the same text at the largest size, on the screen itself and not in the bar behind it.
@@ -172,10 +187,13 @@ import XCUIAutomation
                     from: CGPoint(x: x, y: area.minY + area.height * 0.75),
                     to: CGPoint(x: x, y: area.minY + area.height * 0.35), velocity: .slow)
             }
-            unsure = unsure.filter { sample in
+            for sample in unsure {
                 // The system's title keeps its size by design, so it only has to show all its words.
                 let title = large.navigationBars.staticTexts.named(sample.label)
-                if sample.type == .staticText, title.exists { return !title.showsWholeLabel }
+                if sample.type == .staticText, title.exists {
+                    if try await readable([title]) { unsure.remove(sample) }
+                    continue
+                }
                 let same = NSPredicate(format: "label == %@", sample.label)
                 // A row that speaks as one takes the touches of its text, so what is inside the list counts too.
                 let rows = large.collectionViews.descendants(matching: sample.type).matching(same)
@@ -192,11 +210,14 @@ import XCUIAutomation
                         $0.frame.height > area.height * 0.5 && $0.frame.maxY > area.midY
                             && $0.frame.maxY < area.maxY - 40
                     }
-                    return whole.isEmpty && ends.isEmpty || !whole.allSatisfy(\.showsWholeLabel)
-                        || !ends.allSatisfy(\.showsEndOfLabel)
+                    guard !whole.isEmpty || !ends.isEmpty else { continue }
+                    if try await readable(whole), try await readable(ends, endOnly: true) {
+                        unsure.remove(sample)
+                    }
+                } else if !seen.isEmpty, seen.allSatisfy({ $0.frame.height > sample.height * 1.3 }) {
+                    // Every occurrence must grow, even when two rows have the same words.
+                    unsure.remove(sample)
                 }
-                // Every one in sight has to grow, so a second item with the same words can't stand in for the first.
-                return seen.isEmpty || !seen.allSatisfy { $0.frame.height > sample.height * 1.3 }
             }
         }
         let cut = unsure.filter(\.isCutOff).map(\.label).sorted(), fixed = unsure.filter { !$0.isCutOff }
@@ -314,9 +335,9 @@ import XCUIAutomation
         try #require(hide.waitForExistence(timeout: 8))
         #expect(!app.tabsButton.exists)
         // The address and the title above it stay on one line.
-        try app.auditTouchScreen(bar: ["nests.example", "Flight feathers"])
+        try app.auditTouchScreen(bar: ["nests.example", "Flight feathers", "New tab"])
         // Holding a tab offers to close them all, with the same question as everywhere.
-        let row = app.buttons["Birds"].firstMatch
+        let row = app.sidebarRow("Birds")
         try #require(row.waitForExistence(timeout: 5))
         row.press(forDuration: 1)
         let all = app.buttons["Close all tabs"].firstMatch
@@ -359,9 +380,8 @@ import XCUIAutomation
         let settings = app.buttons["Settings"].firstMatch
         try #require(settings.waitForExistence(timeout: 8))
         #expect(settings.isHittable && app.windows.firstMatch.frame.contains(settings.frame))
-        #expect(app.buttons["Birds"].firstMatch.isHittable)
-        let first = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Pin0,")).firstMatch
-        let last = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Pin79,")).firstMatch
+        #expect(app.sidebarRow("Birds").isHittable)
+        let first = app.sidebarRow("Pin0"), last = app.sidebarRow("Pin79")
         try #require(first.waitForExistence(timeout: 5))
         Attachment.record(app.screenshot().pngRepresentation, named: "Many pins.png")
         // The first pin leaves the screen, so every drag starts at the same place of the shelf.
@@ -371,7 +391,7 @@ import XCUIAutomation
             shelf.press(forDuration: 0.02, thenDragTo: shelf.withOffset(CGVector(dx: 0, dy: -160)))
         }
         #expect(last.exists && last.isHittable)
-        #expect(settings.isHittable && app.buttons["Birds"].firstMatch.isHittable)
+        #expect(settings.isHittable && app.sidebarRow("Birds").isHittable)
         Attachment.record(app.screenshot().pngRepresentation, named: "Many pins, last one.png")
     }
 
@@ -396,7 +416,8 @@ import XCUIAutomation
         dots.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.5)).tap()
         #expect(first.waitForExistence(timeout: 5))
         let last = app.buttons["Pin199"].firstMatch
-        for _ in 0..<20 where !last.exists {
+        // A low window shows one line of eight, which makes 25 pages.
+        for _ in 0..<30 where !last.exists {
             dots.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.5)).tap()
             _ = last.waitForExistence(timeout: 1)
         }
@@ -405,6 +426,64 @@ import XCUIAutomation
         try app.auditTouchScreen(for: [.hitRegion, .sufficientElementDescription, .trait])
         last.tap()
         #expect(app.siteButton("pin199.example").waitForExistence(timeout: 10))
+    }
+
+    @Test func libraryQuestions() throws {
+        let app = XCUIApplication.startTouch(options: ["-uitest-sheet", "history"])
+        let clear = app.buttons["Clear history"].firstMatch
+        try #require(clear.waitForExistence(timeout: 15))
+        clear.tap()
+        app.buttons["All time"].firstMatch.tap()
+        let cancel = app.buttons["Cancel"].firstMatch
+        try #require(cancel.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        #expect(app.staticTexts["Delete history?"].firstMatch.exists)
+        #expect(app.buttons["Delete"].firstMatch.isHittable)
+        Attachment.record(app.screenshot().pngRepresentation, named: "History confirmation.png")
+        cancel.tap()
+        try #require(cancel.waitForNonExistence(timeout: 5))
+        app.segmentedControls.buttons["Bookmarks"].firstMatch.tap()
+        let add = app.buttons["Add bookmark"].firstMatch
+        try #require(add.waitForExistence(timeout: 5))
+        add.tap()
+        let address = app.textFields["bookmarkAddress"].firstMatch
+        try #require(address.waitForExistence(timeout: 5))
+        #expect(app.buttons["Save"].firstMatch.isHittable)
+        Attachment.record(app.screenshot().pngRepresentation, named: "New bookmark.png")
+        cancel.tap()
+        #expect(address.waitForNonExistence(timeout: 5))
+    }
+
+    @Test func spaceEmoji() async throws {
+        let app = try await open("spaces", options: [])
+        let edit = app.buttons["Edit Personal"].firstMatch
+        try #require(edit.waitForExistence(timeout: 5))
+        edit.tap()
+        let icon = app.buttons["spaceIcon"].firstMatch
+        try #require(icon.waitForExistence(timeout: 5))
+        icon.tap()
+        let emoji = app.textFields["spaceEmoji"].firstMatch
+        try #require(emoji.waitForExistence(timeout: 5))
+        let use = app.buttons["Use emoji"].firstMatch
+        #expect(!use.isEnabled)
+        Attachment.record(app.screenshot().pngRepresentation, named: "Choose icon.png")
+        emoji.tap()
+        emoji.typeText("🌿")
+        try #require(use.wait(for: \.isEnabled, toEqual: true, timeout: 5))
+        try #require(use.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        Attachment.record(app.screenshot().pngRepresentation, named: "Enter emoji.png")
+        use.tap()
+        let dismissed = emoji.waitForNonExistence(timeout: 5)
+        if !dismissed { Attachment.record(app.screenshot().pngRepresentation, named: "Emoji failure.png") }
+        try #require(dismissed)
+        #expect(icon.value as? String == "🌿")
+        app.buttons["Save"].firstMatch.tap()
+        try #require(edit.waitForExistence(timeout: 5))
+        edit.tap()
+        try #require(icon.waitForExistence(timeout: 5))
+        #expect(icon.value as? String == "🌿")
+        icon.tap()
+        app.buttons["Automatic"].firstMatch.tap()
+        #expect(icon.value as? String == "Automatic")
     }
 
     @Test func `A tap opens a space and the pencil edits it`() async throws {
@@ -422,6 +501,20 @@ import XCUIAutomation
         app.buttons["Edit Work"].firstMatch.tap()
         try #require(name.waitForExistence(timeout: 5))
         #expect(name.value as? String == "Work")
+        app.buttons["Forest"].firstMatch.tap()
+        let icon = app.buttons["spaceIcon"].firstMatch
+        try #require(icon.waitForExistence(timeout: 5))
+        icon.tap()
+        let leaf = app.buttons["spaceSymbol.leaf.fill"].firstMatch
+        try #require(leaf.waitForExistence(timeout: 5))
+        leaf.tap()
+        app.buttons["Save"].firstMatch.tap()
+        try #require(work.waitForExistence(timeout: 5))
+        app.buttons["Edit Work"].firstMatch.tap()
+        try #require(icon.waitForExistence(timeout: 5))
+        #expect(icon.value as? String == "Leaf")
+        #expect(app.buttons["Forest"].firstMatch.isSelected)
+        Attachment.record(app.screenshot().pngRepresentation, named: "Custom space.png")
         app.buttons["BackButton"].firstMatch.tap()
         try #require(work.waitForExistence(timeout: 5))
         work.tap()
@@ -450,7 +543,9 @@ import XCUIAutomation
         let app = try await open("settings", options: [])
         let close = app.buttons["close"].firstMatch
         // The form creates shortcut rows as they scroll into view.
-        for _ in 0..<4 where !close.isHittable { app.swipeUp(velocity: .slow) }
+        // Restore is the last one the test needs, and stands below the others.
+        let restore = app.buttons["Restore Standard Shortcuts"].firstMatch
+        for _ in 0..<4 where !restore.isHittable { app.swipeUp(velocity: .slow) }
         try #require(close.waitForExistence(timeout: 5))
         #expect(close.label == "Close tab, ⌥⌘K")
         close.tap()
@@ -458,7 +553,7 @@ import XCUIAutomation
         try #require(alternate.waitForExistence(timeout: 5))
         alternate.tap()
         try #require(close.wait(for: \.label, toEqual: "Close tab, ⌃⌘K", timeout: 5))
-        app.buttons["Restore Standard Shortcuts"].firstMatch.tap()
+        restore.tap()
         #expect(close.wait(for: \.label, toEqual: "Close tab, ⌥⌘K", timeout: 5))
     }
 }

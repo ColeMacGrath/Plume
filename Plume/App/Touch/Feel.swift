@@ -52,6 +52,11 @@ enum Feel {
     static let backLine: CGFloat = 26
     /// The way out again needs a little more, so an unsteady finger doesn't switch between both.
     static let backSlack: CGFloat = 14
+    /// How far a tab must slide before lifting the finger closes it.
+    /// - Parameter width: Width of the preview, or its half of a split, in points.
+    /// - Returns: Half its width, keeping the swipe deliberate on phones and within reach on iPad.
+    static func cardClose(_ width: CGFloat) -> CGFloat { min(96, max(44, width / 2)) }
+
     /// How long the bar offers to undo a close.
     static let undoTime = Duration.milliseconds(4500)
     /// How long a short message stays.

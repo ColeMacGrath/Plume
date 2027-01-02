@@ -2293,13 +2293,7 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
     #endif
 
     private func finish(_ webView: WKWebView) {
-        updateTitle(webView)
-        if case .web(let address, _) = status.location, address.url == webView.url {
-            if !provisional, status.failure == nil, let hue = webView.themeColor.flatMap(PageHue.init) {
-                status.decoration.hue = hue
-            }
-            readSiteIcon(webView, document: documentID)
-        }
+        readDecoration(webView)
         let shouldRecord = active != nil && active !== restoredNavigation && !provisional
         if !provisional { recordProtectionRevision(webView) }
         pendingProtectionRevision = nil
@@ -2516,6 +2510,8 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         }
         defer { if let missingSite { status.missingSite = missingSite } }
         guard let reason = missingSite == nil ? PageFailure.reason(error) : .notFound else {
+            // WebKit cancels instead of finishing when a person stops a page or returns to one left while loading.
+            if !beforeCommit { readDecoration(view) }
             guard !hasDisplayedPage else { return }
             // A replacement load can cancel the first request before its own start callback arrives.
             // Keep the gate alive briefly without retrying any request or hiding a transport failure.
@@ -2679,6 +2675,16 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
             status.exitWebsite = { [weak view] in view?.closeAllMediaPresentations(completionHandler: nil) }
         }
     #endif
+
+    /// Takes the title, the color and the icon from the document on screen.
+    private func readDecoration(_ view: WKWebView) {
+        updateTitle(view)
+        guard case .web(let address, _) = status.location, address.url == view.url else { return }
+        if !provisional, status.failure == nil, let hue = view.themeColor.flatMap(PageHue.init) {
+            status.decoration.hue = hue
+        }
+        readSiteIcon(view, document: documentID)
+    }
 
     private func updateTitle(_ view: WKWebView) {
         guard view === page, report != nil, !provisional, status.failure == nil,

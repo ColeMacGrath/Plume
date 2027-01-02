@@ -20,6 +20,8 @@ struct CardHalf: View {
     let close: () -> Void
     /// Leaves the other tab alone.
     let separate: () -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @GestureState(resetTransaction: Transaction(animation: Feel.key)) private var swipe: CGFloat = 0
 
     var body: some View {
         CardPicture(tab: tab, space: space)
@@ -27,6 +29,19 @@ struct CardHalf: View {
             .clipped()
             .contentShape(.rect)
             .onTapGesture(perform: open)
+            .offset(x: reduceMotion ? 0 : swipe)
+            .opacity(1 - min(abs(swipe) / Feel.cardClose(size.width), 1) * 0.55)
+            .clipped()
+            // Let the system lift the card on a hold. A lifted card can't close.
+            .simultaneousGesture(
+                DragGesture(minimumDistance: 14, coordinateSpace: .named(StageView.space))
+                    .updating($swipe) { drag, distance, _ in
+                        distance = Self.sideways(drag.translation)
+                    }
+                    .onEnded { drag in
+                        if abs(Self.sideways(drag.translation)) >= Feel.cardClose(size.width) { close() }
+                    }
+            )
             .overlay(alignment: .topTrailing) {
                 Button("Close \(title)", systemImage: "xmark", action: close)
                     .labelStyle(.iconOnly)
@@ -46,5 +61,10 @@ struct CardHalf: View {
             .accessibilityActions {
                 if isSplit { Button("Leave split view", action: separate) }
             }
+    }
+
+    /// A mostly vertical movement scrolls the grid.
+    private static func sideways(_ travel: CGSize) -> CGFloat {
+        abs(travel.width) > 2 * abs(travel.height) ? travel.width : 0
     }
 }

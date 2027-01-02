@@ -30,6 +30,9 @@ extension Stage {
             return closeGrid()
         }
         if fill(with: tab, from: point) { return }
+        if tab.isPinned, tab.record?.state == .closed, tab.model === browser.tabs {
+            return change(from: point) { browser.openPin(tab.id) }
+        }
         change(from: point) { browser.select(tab) }
     }
 
@@ -203,8 +206,8 @@ extension Stage {
         let tab = browser.tab
         let hasPage = tab.page?.canGoBack == true || tab.page?.failure != nil && tab.browser?.phase == .ready
         if hasPage { return navigate(from: point) { _ = $0.goBack() } }
-        guard let home = tab.home, browser.tabs.canReturnToShelf(home) else { return }
-        change(from: point) { _ = browser.tabs.returnToShelf(home) }
+        guard tab.canReturnToStart else { return }
+        change(from: point) { browser.tabs.showStartPage() }
     }
 
     /// Goes to the next page.

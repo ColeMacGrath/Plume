@@ -14,6 +14,10 @@ struct UpdatePanel: View {
     var outdated = false
     /// Whether the running copy has a serious security problem that a later release corrects.
     var critical = false
+    /// Requests normal quit and reopening of this build only after the installer succeeds.
+    var restart: (UpdateManifest) -> Void = { _ in }
+    @State private var confirming = false
+
     /// Starts a fresh check under the same network policy.
     let check: () -> Void
 
@@ -81,9 +85,15 @@ struct UpdatePanel: View {
                 Text(release.displayName)
             case .ready(let release):
                 Text(release.displayName).fontWeight(.medium)
-                Text("Wait a few seconds before reopening Plume.").fontWeight(.medium).foregroundStyle(theme.ink)
-                Button("Quit to Update") { NSApplication.shared.terminate(nil) }
+                Button("Update and Restart…") { confirming = true }
                     .prominent()
+                    .alert("Restart Plume to update?", isPresented: $confirming) {
+                        Button("Cancel", role: .cancel) {}
+                        Button("Update and Restart") { restart(release) }
+                    } message: {
+                        Text("Plume will quit and reopen after the update installs. Finish any forms and calls first.")
+                    }
+                    .onChange(of: release) { confirming = false }
             case .failed(let issue):
                 Text(issue.recovery)
                 if issue != .local && issue != .location {

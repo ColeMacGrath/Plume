@@ -21,7 +21,7 @@ struct TouchPlate: View {
             metrics = place.metrics, plate = layout.plate
         let middle = place.frame.local(CGPoint(x: plate.midX, y: plate.midY))
         GlassDrop(
-            frame: DropFrame(middle.x, middle.y, plate.width, plate.height, corner: metrics.hasNames ? 30 : 24),
+            frame: DropFrame(middle.x, middle.y, plate.width, plate.height, corner: 30),
             tint: stage.glassTint(scheme)
         ) {
             // The page that leaves and the one that comes in are here together for a moment.
@@ -30,19 +30,11 @@ struct TouchPlate: View {
                     ForEach(shown(layout)) { pin in
                         let center = layout.center(of: pin.id)
                         PinPicture(pin: pin, side: metrics.side)
+                            // A finger can't rest on a site to read its name, so it always shows.
                             .overlay(alignment: .bottom) {
-                                // The same mark as on the Mac. With names there is no room, and the tab strip tells it.
-                                if pin.open, !metrics.hasNames {
-                                    Circle().fill(.primary).frame(width: Theme.status, height: Theme.status)
-                                        .offset(y: Theme.compact)
-                                }
-                            }
-                            .overlay(alignment: .bottom) {
-                                if metrics.hasNames {
-                                    Text(pin.name).font(.caption2.weight(.medium)).lineLimit(1)
-                                        .frame(width: metrics.step - 6, height: metrics.name)
-                                        .offset(y: metrics.name)
-                                }
+                                Text(pin.name).font(.caption2.weight(.medium)).lineLimit(1)
+                                    .frame(width: metrics.step - 6, height: metrics.name)
+                                    .offset(y: metrics.name)
                             }
                             // One without a place, on its way out or on another page, doesn't show.
                             .opacity(held?.pin == pin.id || center == nil ? 0 : 1)
@@ -74,7 +66,7 @@ struct TouchPlate: View {
                         ? AnyTransition(OpacityTransition())
                         : AnyTransition(PushTransition(edge: shelf.turnsForward ? .trailing : .leading)))
             }
-            .modifier(ClipsPages(isOn: layout.pages > 1, corner: metrics.hasNames ? 30 : 24))
+            .modifier(ClipsPages(isOn: layout.pages > 1, corner: 30))
             .contentShape(.rect)
             .fingerTouch { finger in
                 // A touch on the other start page of a split moves there first.

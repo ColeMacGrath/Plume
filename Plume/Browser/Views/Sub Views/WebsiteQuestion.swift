@@ -155,7 +155,7 @@ struct WebsiteQuestion: View {
     }
 
     private var answers: some View {
-        HStack(spacing: Theme.space) {
+        QuestionActions(spacing: Theme.space) {
             if item.kind == .leave {
                 Button("Stay") { panels.finish(item, value: nil) }
                     .keyboardShortcut(.cancelAction)

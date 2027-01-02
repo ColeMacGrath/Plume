@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// A window-local command field with a fixed origin and keyboard-controlled matches.
+/// A window-local command field that stays anchored as the results resize beneath it.
 struct CommandBarView: View {
     /// The optional ordinary search service.
     let service: (any SearchSuggestions)?
@@ -16,8 +16,12 @@ struct CommandBarView: View {
     let pageLoading: Bool
     /// Takes words that mean something to Plume itself, before the text becomes an address or a search.
     var intercept: (String) -> Bool = { _ in false }
+    /// The Start Page field’s window coordinates and unsent text when opened by a click.
+    var startSearch: (frame: CGRect, draft: String)?
+    @State private var opened = false
     @State private var model = CommandBarModel()
     @Environment(\.plumeTheme) private var theme
+    @Environment(\.accessibilityReduceMotion) private var still
     @Environment(\.accessibilityReduceTransparency) private var solid
     #if PLUME_STORE
         #if DEBUG
@@ -26,10 +30,13 @@ struct CommandBarView: View {
             @AppStorage("googlePhraseSuggestions") private var allowed: Bool?
         #endif
         private var enabled: Bool { allowed == true }
+        private var asksForSuggestions: Bool {
+            allowed == nil && !model.pageText && service != nil && !model.text.isEmpty
+        }
     #elseif DEBUG
-        @State private var enabled = true
+        private let enabled = true
     #else
-        @AppStorage("googlePhraseSuggestions") private var enabled = true
+        @AppStorage("googlePhraseSuggestions") private var enabled = SettingsModel.suggestsByDefault
     #endif
 
     private func submit() {
@@ -44,6 +51,8 @@ struct CommandBarView: View {
 
     var body: some View {
         GeometryReader { proxy in
+            let rows = model.rows
+            let origin = opened || still ? nil : startSearch?.frame
             let opaque = solid || theme.increased
             let shape = RoundedRectangle(cornerRadius: Theme.cardRadius)
             let top = min(Theme.commandInset, max(Theme.header, proxy.size.height - Theme.commandHeight))
@@ -83,7 +92,7 @@ struct CommandBarView: View {
                     .padding(.horizontal, Theme.group)
                     .frame(height: Theme.search)
                     Divider().padding(.horizontal, Theme.inset)
-                    if model.rows.isEmpty && model.pageText {
+                    if rows.isEmpty && model.pageText {
                         if model.text.isEmpty {
                             Text("Search loaded pages in this window only.").padding()
                         } else if model.phrase.isEmpty || model.phrase.utf8.count > 512 {
@@ -93,10 +102,10 @@ struct CommandBarView: View {
                         } else {
                             Text("No matches in loaded pages.").padding()
                         }
-                    } else if model.rows.isEmpty {
+                    } else if rows.isEmpty {
                         Text("Check the address and try again.").padding()
                     } else {
-                        ForEach(model.rows) { item in
+                        ForEach(rows) { item in
                             CommandRow(item: item, selected: item.id == model.selected) {
                                 choose(item.action)
                             }
@@ -107,42 +116,35 @@ struct CommandBarView: View {
                         Text("\(model.local.count) matching tabs · Use ↑ and ↓ to browse")
                             .font(.callout).foregroundStyle(theme.muted).padding(Theme.space)
                     }
-                    if !model.pageText && service != nil {
-                        #if PLUME_STORE
-                            if allowed != nil || !model.text.isEmpty {
-                                Divider().padding(.horizontal, Theme.inset)
-                                SuggestionChoice(allowed: $allowed)
-                            }
-                        #else
+                    #if PLUME_STORE
+                        if asksForSuggestions {
                             Divider().padding(.horizontal, Theme.inset)
-                            VStack(alignment: .leading, spacing: Theme.hair) {
-                                Toggle("Google suggestions", isOn: $enabled)
-                                    .toggleStyle(.switch)
-                                    .accessibilityIdentifier("suggestions")
-                                Text("Sends search phrases of two or more words to Google while you type.")
-                                    .font(.callout)
-                                    .foregroundStyle(theme.ink)
-                                    .fixedSize(horizontal: false, vertical: true)
-                            }
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(Theme.space)
-                            .background(theme.surface, in: RoundedRectangle(cornerRadius: Theme.inset))
-                        #endif
-                    }
+                            SuggestionChoice(allowed: $allowed)
+                        }
+                    #endif
                 }
                 .padding(Theme.gap)
                 .foregroundStyle(theme.ink)
-                .frame(maxWidth: Theme.commandWidth)
+                .frame(maxWidth: origin?.width ?? Theme.commandWidth)
                 .background(opaque ? theme.surface : theme.command, in: shape)
                 .glassEffect(opaque ? .identity : .regular, in: shape)
                 .overlay { shape.strokeBorder(theme.divider).allowsHitTesting(false) }
                 .shadow(color: theme.shadow, radius: Theme.outer, y: Theme.inset)
-                .padding(.top, top)
+                .padding(.top, origin.map { $0.minY - proxy.frame(in: .global).minY - Theme.gap } ?? top)
+                .offset(x: origin.map { $0.midX - proxy.frame(in: .global).midX } ?? 0)
                 .accessibilityElement(children: .contain)
                 .accessibilityAddTraits(.isModal)
             }
+            .animation(still ? nil : .smooth(duration: Theme.fade), value: rows.count)
+            #if PLUME_STORE
+                .animation(still ? nil : .smooth(duration: Theme.fade), value: asksForSuggestions)
+            #endif
         }
         .onAppear {
+            if let startSearch {
+                model.text = startSearch.draft
+                withAnimation(still ? nil : .smooth(duration: Theme.snap)) { opened = true }
+            }
             #if DEBUG
                 if CommandLine.arguments.contains("-preview-text") && !model.pageText {
                     model.toggleScope()
@@ -169,6 +171,8 @@ struct CommandBarView: View {
             model.installLocal(result, for: phrase)
         }
         .task(id: enabled && service != nil && !model.pageText ? model.text : nil) {
+            // A click alone must never send a draft that was typed in the local Start Page field.
+            guard model.text != startSearch?.draft else { return }
             await model.complete(service: service) { enabled }
         }
     }

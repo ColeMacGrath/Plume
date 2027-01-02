@@ -138,13 +138,12 @@ extension Stage {
     /// Above Tabs, or above the address where the round buttons stand on a side.
     var downloadPlace: DownloadPlace {
         let half = Feel.download / 2
-        let calls = CGFloat(browser.tabs.calls.count { !$0.hidesCall && $0.secureSite != nil }) * (44 + 8)
+        let below = callsHeight + (noticeHeight > 0 ? noticeHeight + 8 : 0)
         if isMac {
-            let notice: CGFloat = browser.closed != nil || toast != nil ? 48 + 8 : 0
             return DownloadPlace(
                 middle: CGPoint(
                     x: pageArea.minX + 16 + half,
-                    y: window.size.height - max(window.insets.bottom, 16) - half - max(notice, calls)),
+                    y: window.size.height - max(window.insets.bottom, 16) - half - below),
                 opensRight: true, room: pageArea.width - 32)
         }
         let geometry = geometry, opensRight = geometry.rail == .leading
@@ -162,7 +161,7 @@ extension Stage {
             if !opensRight, fold.maxX < x { room = min(room, x + half - fold.maxX - 10) }
         }
         return DownloadPlace(
-            middle: CGPoint(x: x, y: base.center.y - base.size.height / 2 - 12 - half - calls),
+            middle: CGPoint(x: x, y: base.center.y - base.size.height / 2 - 12 - half - below),
             opensRight: opensRight, room: room)
     }
 

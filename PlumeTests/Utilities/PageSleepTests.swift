@@ -87,7 +87,10 @@ import WebKit
 
     @Test(arguments: [false, true])
     func `A sleeping document resumes its vertical position`(website: Bool) async throws {
-        let html = "<main style='height:3000px'>Offline notes</main>"
+        let html = """
+            <meta name='viewport' content='width=device-width, initial-scale=1'>
+            <main style='height:3000px'>Offline notes</main>
+            """
         let url = try #require(URL(string: "https://example.com/notes"))
         let first = WebKitPage { view, _ in view.loadHTMLString(html, baseURL: nil) }
         defer { first.close() }
@@ -104,6 +107,14 @@ import WebKit
             while !ready && .now < siteDeadline { try await Task.sleep(for: .milliseconds(10)) }
             try #require(ready)
         }
+        #if os(iOS)
+            // The first layout can reset a scroll made immediately after the navigation finishes.
+            let layoutDeadline = ContinuousClock.now + .seconds(2)
+            while view.scrollView.contentSize.height < 3000 && .now < layoutDeadline {
+                try await Task.sleep(for: .milliseconds(10))
+            }
+            try #require(view.scrollView.contentSize.height >= 3000)
+        #endif
         let y = try await view.evaluateJavaScript("scrollTo(0, 540); scrollY", in: nil, contentWorld: .defaultClient)
         try #require(y as? Int == 540)
         let result = await first.prepareForSleep(allowPicture: true)
@@ -112,6 +123,7 @@ import WebKit
             return
         }
         let state = try #require(result)
+        #expect(state.offset?.y == 540)
         first.close()
         let next = offlinePage(restoring: state, html: html)
         defer { next.close() }
@@ -126,6 +138,7 @@ import WebKit
         let scrollDeadline = ContinuousClock.now + .seconds(2)
         repeat {
             after = try await restored.evaluateJavaScript("scrollY", in: nil, contentWorld: .defaultClient) as? Int
+            if after != 540 { try await Task.sleep(for: .milliseconds(10)) }
         } while after != 540 && .now < scrollDeadline
         #expect(after == 540)
         #expect(restored.url == (website ? url : URL(string: "about:blank")))

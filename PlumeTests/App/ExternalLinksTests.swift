@@ -243,6 +243,20 @@ import WebKit
         #expect(tabs.session.tabs.count == 2)
     }
 
+    @Test func `Hiding a local file ends its review and a later question has a new identity`() throws {
+        let file = try #require(LocalHTML(URL(filePath: "/tmp/Example.html")))
+        let page = LocalHTMLPage(file: file) { _ in }
+        defer { page.close() }
+        page.reviewing = true
+        let first = try #require(page.reviewID)
+        page.reviewing = true
+        #expect(page.reviewID == first)
+        page.hide()
+        #expect(!page.reviewing && page.reviewID == nil)
+        page.reviewing = true
+        #expect(page.reviewID != nil && page.reviewID != first && page.rights == HTMLRights())
+    }
+
     @Test func localFilesAreWindowOnlyTabs() async throws {
         let window = UUID()
         let store = FakeTabStore()

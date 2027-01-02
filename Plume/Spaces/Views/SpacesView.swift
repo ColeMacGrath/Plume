@@ -23,7 +23,7 @@ struct SpacesView: View {
     #endif
     @Environment(\.dismiss) private var dismiss
     @Environment(\.plumeTheme) private var theme
-    @State private var editing: UUID?
+    @State private var editing: SpaceListing?
     @State private var name = ""
     @State private var tint: SpaceTint = .lagoon
     @State private var deletion: SpaceListing?
@@ -31,7 +31,8 @@ struct SpacesView: View {
     @State private var failed = false
     @State private var proposal: [SpaceListing] = []
     @State private var removing: UUID?
-    @Namespace private var palette
+    @State private var icon: SpaceIcon?
+    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.indent) {
@@ -46,8 +47,10 @@ struct SpacesView: View {
                     ForEach(items) { entry in
                         HStack(spacing: Theme.gap) {
                             let title = HStack {
-                                Image(systemName: entry.id == selected ? "checkmark.circle.fill" : "circle.fill")
-                                    .foregroundStyle(entry.tint.color)
+                                SpaceBadge(icon: entry.icon)
+                                    .foregroundStyle(entry.tint.color.readable(in: scheme))
+                                    .frame(width: Theme.icon)
+                                if entry.id == selected { Image(systemName: "checkmark").accessibilityHidden(true) }
                                 Text(verbatim: entry.name).lineLimit(1).truncationMode(.middle)
                                 Spacer()
                             }
@@ -72,9 +75,10 @@ struct SpacesView: View {
                             Button("Move down", systemImage: "chevron.down") { move(entry, by: 1) }
                                 .disabled(items.last == entry)
                             Button("Edit space", systemImage: "pencil") {
-                                editing = entry.id
+                                editing = entry
                                 name = entry.name
                                 tint = entry.tint
+                                icon = entry.icon
                                 deletion = nil
                             }
                             Button("Delete space", systemImage: "trash") { deletion = entry }
@@ -110,23 +114,9 @@ struct SpacesView: View {
                 TextField("Space name", text: $name).textFieldStyle(.roundedBorder).accessibilityIdentifier("spaceName")
                     .accessibilityLabel("Space name")
                     .onSubmit { apply() }
+                SpacePalette(tint: $tint)
                 HStack(spacing: Theme.gap) {
-                    ForEach(SpaceTint.allCases, id: \.self) { item in
-                        Button {
-                            tint = item
-                        } label: {
-                            Circle().fill(item.color).frame(width: Theme.row, height: Theme.row)
-                                .overlay {
-                                    if item == tint {
-                                        Image(systemName: "checkmark").foregroundStyle(.white).bold()
-                                            .matchedGeometryEffect(id: "choice", in: palette)
-                                    }
-                                }
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(item.title)
-                        .help(Text(item.title))
-                    }
+                    SpaceIconPicker(icon: $icon, tint: tint)
                     Spacer()
                     if editing != nil { Button("Cancel") { reset() } }
                     Button {
@@ -166,15 +156,17 @@ struct SpacesView: View {
         guard !trimmed.isEmpty, !submitting else { return }
         var next = items
         if let editing {
-            guard let index = items.firstIndex(where: { $0.id == editing }) else {
+            guard let index = items.firstIndex(of: editing) else {
                 reset()
                 failed = true
                 return
             }
             next[index].name = trimmed
             next[index].tint = tint
+            next[index].icon = icon
         } else {
-            next.append(SpaceListing(SpaceDetails(id: UUID(), name: trimmed, position: items.count, tint: tint)))
+            next.append(
+                SpaceListing(SpaceDetails(id: UUID(), name: trimmed, position: items.count, tint: tint, icon: icon)))
         }
         submit(next)
     }
@@ -196,6 +188,7 @@ struct SpacesView: View {
     private func reset() {
         name = ""
         tint = .lagoon
+        icon = nil
         editing = nil
         deletion = nil
         failed = false

@@ -20,10 +20,12 @@ import XCUIAutomation
         if again.exists { again.tap() } else { play.tap() }
         let pause = app.buttons["Pause"].firstMatch
         try #require(pause.waitForExistence(timeout: 5))
+        try #require(app.sliders["Feather game"].firstMatch.waitForExistence(timeout: 3))
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.7)).tap()
         Attachment.record(app.screenshot().pngRepresentation, named: "Game playing.png")
         pause.tap()
         try #require(again.waitForExistence(timeout: 5))
+        #expect(!app.sliders["Feather game"].firstMatch.exists)
     }
 
     @Test(arguments: Appearance.allCases)
@@ -33,21 +35,35 @@ import XCUIAutomation
         try playAndPause(app)
         Attachment.record(app.screenshot().pngRepresentation, named: "Game paused \(appearance).png")
         try app.auditTouchScreen(for: [.hitRegion, .sufficientElementDescription, .trait, .textClipped, .contrast])
-        let close = app.buttons["closeGame"].firstMatch
-        close.tap()
+        let leave = app.buttons["Close game"].firstMatch
+        try #require(leave.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        leave.tap()
         // The page is still the one from before.
         try #require(app.siteButton("birds.example").waitForExistence(timeout: 5))
         #expect(app.tabCount == 1)
         try type("Plume:play", in: app, over: app.siteButton("birds.example"))
         #expect(app.buttons["Start over"].firstMatch.waitForExistence(timeout: 10))
         // Private browsing doesn’t know about it.
-        close.tap()
+        app.buttons["closeGame"].firstMatch.tap()
         try app.choose("Private", from: app.buttons["Spaces"].firstMatch)
         let search = app.siteButton("Search")
         try #require(search.waitForExistence(timeout: 8))
         try type("plume:play", in: app, over: search)
         try #require(app.buttons["playGame"].firstMatch.waitForExistence(timeout: 10))
         #expect(!app.buttons["Start over"].firstMatch.exists)
+    }
+
+    @Test func `A lost round can close without starting another one`() throws {
+        let app = try XCUIApplication.touchPlume(["birds.example"], options: ["-uitest-autoplay", "900"])
+        let page = app.siteButton("birds.example")
+        try type("plume:play", in: app, over: page)
+        try #require(app.staticTexts["Out of feathers"].firstMatch.waitForExistence(timeout: 30))
+        #expect(app.buttons["playGame"].firstMatch.label == "Try again")
+        let leave = app.buttons["Close game"].firstMatch
+        try #require(leave.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        leave.tap()
+        #expect(page.waitForExistence(timeout: 5))
+        #expect(app.tabCount == 1)
     }
 
     @Test func `Five taps on the version open the game`() async throws {
