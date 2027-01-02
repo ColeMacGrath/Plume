@@ -19,7 +19,7 @@ struct SpaceInitial: View {
         Button {
             choosing.toggle()
         } label: {
-            Text(verbatim: String(name.prefix(1)).uppercased())
+            SpaceBadge(icon: spaces.first { $0.id == selected }?.icon, initial: String(name.prefix(1)).uppercased())
                 .font(Theme.monogram)
                 .foregroundStyle(theme.ink)
                 .frame(width: Theme.initial, height: Theme.initial)

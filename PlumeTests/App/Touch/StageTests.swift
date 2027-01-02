@@ -1,3 +1,4 @@
+import Foundation
 import SwiftUI
 import Testing
 @testable import Plume
@@ -664,6 +665,37 @@ import Testing
 
     // MARK: Cards and questions
 
+    @Test func `Reviewing a local file keeps links and shortcuts waiting for that file`() async throws {
+        try await open()
+        let file = try #require(LocalHTML(URL(filePath: "/tmp/Example.html")))
+        try #require(browser.tabs.openFile(file) { _ in })
+        let tab = browser.tab, page = try #require(tab.file)
+        #expect(!stage.isAsking(tab))
+        page.reviewing = true
+        #expect(stage.isAsking(tab) && stage.holdsLinks && !stage.acceptsHomeAction)
+        #expect(stage.commandTarget == nil)
+        stage.perform(.newTab)
+        #expect(browser.tab === tab)
+        page.reviewing = false
+        #expect(!stage.isAsking(tab) && !stage.holdsLinks && stage.commandTarget === stage)
+    }
+
+    @Test(arguments: [true, false])
+    func `Tall sidebar questions fit above the keyboard after resizing`(sidebar: Bool) async throws {
+        _ = try await openSidebar()
+        stage.isSidebarShown = sidebar
+        stage.window.size.height = 560
+        stage.window.insets = EdgeInsets(top: 20, leading: 0, bottom: 30, trailing: 0)
+        stage.cardHeight = 900
+        for keyboard: CGFloat in [0, 240] {
+            stage.keyboard = keyboard
+            let question = stage.macFrame(of: .question)
+            #expect(question.center.y - question.size.height / 2 >= stage.pageWindow.insets.top)
+            #expect(question.center.y + question.size.height / 2 <= 560 - max(30, keyboard))
+            #expect(question.size.height > 100)
+        }
+    }
+
     /// The page waits for the answer, so nothing may cover the question or take its place.
     @Test func `A question of the page stays until it has an answer`() async throws {
         try await open(["birds.example"])
@@ -831,6 +863,40 @@ import Testing
         stage.dividerMoved(by: CGSize(width: 0, height: 500))
         stage.dividerReleased(cancelled: false)
         #expect(browser.pair == nil && browser.tab === tabs[0] && browser.list.count == 2)
+    }
+
+    @Test func gridCloseRespectsDragAndSpace() async throws {
+        try await open(["birds.example", "nests.example"])
+        let tab = browser.tab
+        stage.openGrid()
+        stage.liftedCard = tab.id
+        stage.closeFromGrid(tab)
+        stage.liftedCard = nil
+        stage.closeGrid()
+        stage.closeFromGrid(tab)
+        #expect(browser.tab === tab && browser.list.count == 2 && browser.closed == nil)
+
+        browser.select(try #require(browser.spaces.last).id)
+        try await settle()
+        try #require(browser.space.isPrivate)
+        stage.openGrid()
+        let current = browser.tab, thuds = stage.thuds
+        stage.closeFromGrid(tab)
+        stage.lockPrivate()
+        stage.closeFromGrid(current)
+        #expect(stage.thuds == thuds && browser.tab === current && tab.record != nil)
+    }
+
+    @Test func gridCloseKeepsTheOtherHalf() async throws {
+        try await open(["birds.example", "nests.example"])
+        let tabs = browser.list
+        try #require(browser.pair(tabs[1], on: .second, with: tabs[0]))
+        stage.openGrid()
+        stage.closeFromGrid(tabs[0])
+        #expect(stage.isGridOpen && browser.pair == nil && browser.tab === tabs[1] && browser.list.count == 1)
+        #expect(browser.closed?.tab === tabs[0])
+        stage.undoClose(from: .zero)
+        #expect(stage.isGridOpen && browser.pair?.first === tabs[0] && browser.pair?.second === tabs[1])
     }
 
     @Test func `A card joins only a card with room`() async throws {

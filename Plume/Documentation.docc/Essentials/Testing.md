@@ -315,6 +315,8 @@ The launch metric under automation includes runner overhead. Record that series 
 
 ### Optional iCloud sync
 
+Check the first five accents with a legacy record, then add a custom color on one device and an emoji on another. Confirm the version 4 merge keeps both. Reject an invalid mark, an earlier format carrying new fields and a downgrade after reset. Check the space button, sidebar and editor in both appearances. Confirm private browsing still shows the masks.
+
 Use the fake private record for offline additions, deletions, conflicting edits, changed accounts, invalid addresses and size checks. Test nested failures against the requested record ID, missing zones, user resets, old checkpoints and independent environment consent. Verify a failed upgrade retries as a first comparison, an untagged copy still binds the account and a missing acknowledged copy pauses. Exercise one-switch opt-in after upgrade, cancellation and the accessibility audit in both appearances. The two-Mac check in <doc:SyncFlow> is separate.
 
 Run the WebKit call test in PageEngineTests with real offline frames and simulated permission decisions. SitePanelUITests.webKitCall uses a model without devices. Check that closing the tab releases access and that a hidden page cannot acquire a new grant. These tests do not exercise the system display picker.
@@ -339,4 +341,4 @@ Run UpdateTests, ProtectionTests and ChromiumTests plus the offline AgentTools/t
 
 After changing `AgentTools/ReleaseSigner`, sign a stand-in archive with throwaway seeds and read the feed with the previous version’s code too.
 
-Run `AppUITests/about(appearance:)`, `AppUITests/aboutDownload()` and `AppUITests/aboutReady()` for an offline retry, keyboard close, both appearances, Spanish progress, a missed installation, confirmed quit and accessibility. Confirm that a signed update in a disposable account reaches the helper through Launch Services. Check that its launch returns while the parent is alive, then verify the installed and retired builds. Direct invocation alone does not exercise this handshake. Cancel quit at a download prompt and check that the windows stay visible. Relaunch before replacement and check for the incomplete-install explanation.
+Run `AppUITests/about(appearance:)`, `AppUITests/aboutDownload()` and `AppUITests/aboutReady()` for an offline retry, keyboard close, both appearances, Spanish progress, a missed installation, cancelled and confirmed restart, and accessibility. Confirm that a signed update in a disposable account reaches the helper through Launch Services. Check that its launch returns while the parent is alive, then verify the installed and retired builds. Direct invocation alone does not exercise this handshake. Cancel quit at a download prompt and check that the windows stay visible. Relaunch before replacement and check for the incomplete-install explanation.

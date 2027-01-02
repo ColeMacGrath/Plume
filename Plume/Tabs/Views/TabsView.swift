@@ -69,6 +69,8 @@ struct TabsView<Host: TabHost, Transfers: View>: View {
                 Image(systemName: "theatermasks.fill")
                     .font(Theme.body)
                     .accessibilityHidden(true)
+            } else if let icon = spaces.first(where: { $0.id == selectedSpace })?.icon {
+                SpaceBadge(icon: icon).font(Theme.body)
             }
             Text(verbatim: shownName)
                 .font(Theme.spaceName)

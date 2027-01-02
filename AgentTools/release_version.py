@@ -74,8 +74,12 @@ if __name__ == "__main__":
     base, = re.findall(r"^MARKETING_VERSION = ([0-9.]+)$", Path("Plume.xcconfig").read_text(), re.M)
     engine = manifest()["cef"]["version"]
     build = int(sys.argv[1])
-    version = next_version(base, engine, build, json.load(sys.stdin), os.environ["TAGS"].split(),
+    releases = json.load(sys.stdin)
+    version = next_version(base, engine, build, releases, os.environ["TAGS"].split(),
                            os.environ.get("RESTART", ""))
     prior = os.environ["PRIOR_ADVISORY"]
     keep_floor(json.loads(Path("AgentTools/advisory.json").read_text()), json.loads(prior) if prior else None, build)
     print("version=" + version)
+    if releases:
+        # next_version accepted exactly one immutable release matching the highest numbered tag.
+        print("previous=" + releases[0]["tag_name"])

@@ -75,14 +75,19 @@
             do {
                 for _ in 0..<60 where running { try await Task.sleep(for: .milliseconds(250)) }
                 guard !running else { return }
-                try install()
+                if let replacement = try install(), !running {
+                    let configuration = NSWorkspace.OpenConfiguration()
+                    configuration.addsToRecentItems = false
+                    _ = try await NSWorkspace.shared.openApplication(at: replacement, configuration: configuration)
+                }
             } catch {
                 // Preserve the installed app on all preflight or atomic replacement failures.
                 exit(EXIT_FAILURE)
             }
         }
 
-        private static func install() throws {
+        // Only the installer derives the path, including when the browser asks to reopen.
+        private static func install() throws -> URL? {
             let files = FileManager.default
             let app = Bundle.main.bundleURL.deletingLastPathComponent().deletingLastPathComponent()
                 .deletingLastPathComponent()
@@ -102,6 +107,7 @@
                 let update = UpdateManifest.verified(signed, keys: keys, current: current)
             else { throw Failure.invalid }
 
+            let restart = downloads.wantsRestart(for: update)
             let scratch = parent.appending(path: UpdateExchange.prefix + UUID().uuidString)
             let exchange = UpdateExchange(app: app, scratch: scratch) {
                 try? validate($0, team: team)
@@ -135,6 +141,8 @@
             case .installed, .kept:
                 downloads.remove("Plume.zip", source)
                 downloads.remove("latest.json", feed)
+                guard restart, !running, try validate(app, team: team) == update.build else { return nil }
+                return app
             case .restored, .refused, .uncertain: throw Failure.invalid
             }
         }

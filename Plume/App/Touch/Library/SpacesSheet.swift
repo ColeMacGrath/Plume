@@ -71,7 +71,7 @@ struct SpacesSheet: View {
                 open(space)
             } label: {
                 HStack(spacing: 12) {
-                    LetterIcon(letter: TouchSpace(space).letter, color: space.tint.color, side: 30)
+                    LetterIcon(letter: TouchSpace(space).letter, color: space.tint.color, side: 30, icon: space.icon)
                     Text(verbatim: space.name).modifier(NameLines())
                     Spacer(minLength: 0)
                     if isCurrent { Image(systemName: "checkmark").foregroundStyle(.tint) }
@@ -117,9 +117,10 @@ struct SpacesSheet: View {
     private func save(_ space: SpaceListing) async -> Bool {
         var next = directory.listings
         if let index = next.firstIndex(where: { $0.id == space.id }) {
-            next[index].name = space.name
-            next[index].tint = space.tint
+            guard editing == next[index] else { return false }
+            next[index] = space
         } else {
+            guard editing == nil else { return false }
             next.append(space)
         }
         return await save(next, removing: nil)

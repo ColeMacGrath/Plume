@@ -7,6 +7,11 @@ An entry describes Plume as it was then. When two entries disagree, the newer on
 ## Unreleased
 
 - On iPhone and iPad, Find opens after More closes. Tapping the page closes Find even on plain text. On iPad, you can also choose Find on page from the Page menu.
+- Give a space an emoji or a symbol, choose from ten colors or pick your own. With iCloud sync on, update all your devices before using the new choices.
+- The game keeps the score clear of iPad window buttons. Pause is easier to find, and you can close the game directly after pausing or losing.
+- On iPhone and iPad, File permissions opens in the same glass card as the file menu. Long button labels in questions have more room. Bookmarks use a form with Cancel and Save at the top.
+- Swipe a card in All tabs to close it on iPhone and iPad. Hold it first to drag it onto another tab for Split View.
+- On the direct Mac download, About asks before restarting Plume to install a verified update. A normal quit leaves it closed.
 - On iPad, Manage Spaces stays within reach when the sidebar sits against the edge of the window. At larger text sizes, the Not secure warning has its own line above the address.
 - On iPhone and iPad, Find stays open when you tapped the page before, from More and with Command-F on iPad. It used to close again at once.
 - On iPhone and iPad, Plume now tells you when its camera, microphone or location is turned off in Settings, and a button takes you there. Before, the site just failed without a word.

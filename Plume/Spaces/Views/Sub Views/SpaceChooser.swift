@@ -12,6 +12,7 @@ struct SpaceChooser: View {
     var showPrivate: (() -> Void)?
     /// Opens the Spaces page in Settings.
     let manage: () -> Void
+    @Environment(\.colorScheme) private var scheme
     @Environment(\.dismiss) private var dismiss
     @Environment(\.plumeTheme) private var theme
 
@@ -74,8 +75,8 @@ struct SpaceChooser: View {
             if !active { choose?(space.id) }
         } label: {
             HStack(spacing: Theme.tabRadius) {
-                Image(systemName: "circle.fill")
-                    .foregroundStyle(space.tint.color)
+                SpaceBadge(icon: space.icon)
+                    .foregroundStyle(space.tint.color.readable(in: scheme))
                     .frame(width: Theme.icon)
                     .accessibilityHidden(true)
                 Text(verbatim: space.name)

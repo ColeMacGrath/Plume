@@ -8,11 +8,13 @@ struct TouchSpace: Identifiable, Equatable {
     let name: String
     /// The color that the glass takes.
     let color: Color
+    /// A custom mark for an ordinary space.
+    let icon: SpaceIcon?
     /// Whether everything in it is forgotten when it closes.
     var isPrivate = false
 
     /// The letter on its button.
-    var letter: String { String(name.prefix(1)).uppercased() }
+    var letter: String { icon?.emoji ?? String(name.prefix(1)).uppercased() }
 
     /// Shows an ordinary space.
     ///
@@ -21,6 +23,7 @@ struct TouchSpace: Identifiable, Equatable {
         id = listing.id
         name = listing.name
         color = listing.tint.color
+        icon = listing.icon
     }
 
     /// Shows the private space.
@@ -30,6 +33,7 @@ struct TouchSpace: Identifiable, Equatable {
         self.id = id
         name = String(localized: "Private")
         color = Color(.sRGB, red: 0.36, green: 0.33, blue: 0.47)
+        icon = nil
         isPrivate = true
     }
 }

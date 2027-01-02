@@ -13,6 +13,15 @@ import XCUIAutomation
         app.typeKey("m", modifierFlags: [.control, .command])
         let field = app.textFields["spaceName"].firstMatch
         try #require(field.waitForExistence(timeout: 4))
+        app.buttons["Forest"].firstMatch.click()
+        let icon = app.buttons["spaceIcon"].firstMatch
+        icon.click()
+        let leaf = app.buttons["spaceSymbol.leaf.fill"].firstMatch
+        try #require(leaf.waitForExistence(timeout: 5))
+        Attachment.record(app.windows.firstMatch.screenshot().image, named: "Space editor, \(appearance)")
+        leaf.click()
+        try #require(leaf.waitForNonExistence(timeout: 4))
+        #expect(icon.value as? String == "Leaf")
         field.click()
         app.typeText("Studio")
         app.typeKey(.return, modifierFlags: [])
@@ -71,7 +80,10 @@ import XCUIAutomation
             guard abs(change) > 2 else { return }
             let corner = target.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 1))
                 .withOffset(CGVector(dx: -2, dy: -2))
-            corner.click(forDuration: 0.2, thenDragTo: corner.withOffset(CGVector(dx: change, dy: 0)))
+            // Give the live resize its final frame before releasing the corner.
+            corner.click(
+                forDuration: 0.2, thenDragTo: corner.withOffset(CGVector(dx: change, dy: 0)),
+                withVelocity: .default, thenHoldForDuration: 0.3)
         }
         // Two narrow windows fit beside each other, so neither covers the time of the other one.
         let ordinary = app.windows.matching(NSPredicate(format: "identifier BEGINSWITH 'ordinary'")).firstMatch

@@ -2,7 +2,7 @@ import SwiftUI
 
 /// One tab, or two that share the window.
 ///
-/// Tap it to open. Hold it and carry it onto another card to open both side by side.
+/// Tap a tab to open it or swipe to close it. Hold a single tab and carry it onto another to see both.
 struct TabCard: View {
     /// The tab, or both halves of a split.
     let card: CardGroup
@@ -30,7 +30,7 @@ struct TabCard: View {
                     ) {
                         stage.show(tab, from: middle())
                     } close: {
-                        stage.closeTab(tab, from: .zero)
+                        stage.closeFromGrid(tab)
                     } separate: {
                         stage.separate(card)
                     }

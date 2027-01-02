@@ -6,6 +6,8 @@ struct FlockCard: View {
     let model: GameModel
     /// Whether this device can't draw the game.
     let hasFailed: Bool
+    /// Leaves the game using its window or cover.
+    let close: () -> Void
 
     @Environment(\.accessibilityReduceMotion) private var isCalm
 
@@ -16,7 +18,7 @@ struct FlockCard: View {
                     "The game can’t start", systemImage: "gamecontroller",
                     description: Text("This device can’t draw it right now."))
             } else if !model.isMoving {
-                FlockCardContent(model: model, phase: model.phase)
+                FlockCardContent(model: model, phase: model.phase, close: close)
                     .transition(OpacityTransition().combined(with: ScaleTransition(isCalm ? 1 : 0.92)))
             }
         }

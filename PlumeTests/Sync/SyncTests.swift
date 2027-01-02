@@ -38,6 +38,36 @@ import Testing
             routes: ["birds.example": SyncCollection.primary])
     }
 
+    @Test func personalizedSpacesMergeIndependently() async throws {
+        let cloud = Replica()
+        let original = sample
+        let first = try await SyncCheckpoint.exchange(local: original, previous: nil, service: cloud)
+        #expect(first.collection.version == 1)
+        var desktop = original
+        desktop.profiles[0].tint = SpaceTint(red: 0.25, green: 0.75, blue: 1)
+        let left = try await SyncCheckpoint.exchange(local: desktop, previous: first, service: cloud)
+        #expect(left.collection.version == 4)
+        var phone = original
+        phone.profiles[0].icon = SpaceIcon(rawValue: "👩🏽‍🚀")
+        let right = try await SyncCheckpoint.exchange(local: phone, previous: first, service: cloud)
+        let result = try await SyncCheckpoint.exchange(local: desktop, previous: left, service: cloud)
+        #expect(result.collection == right.collection)
+        let id = UUID()
+        let local = result.collection.profiles[0].local(id, position: 0)
+        #expect(local.id == id && local.icon?.emoji == "👩🏽‍🚀")
+        #expect(local.tint.rawValue == "#40bfff")
+        var reset = result.collection
+        reset.profiles[0].icon = nil
+        reset.profiles[0].tint = .lagoon
+        let cleared = try await SyncCheckpoint.exchange(local: reset, previous: result, service: cloud)
+        #expect(cleared.collection.version == 4 && cleared.collection.profiles[0].icon == nil)
+        var invalid = right.collection
+        invalid.version = 3
+        #expect(throws: SyncIssue.self) { try invalid.validate(stored: true) }
+        invalid.version = 5
+        #expect(throws: SyncIssue.self) { try invalid.validate() }
+    }
+
     @Test func offlineEdits() async throws {
         let cloud = Replica()
         let original = sample
@@ -253,6 +283,15 @@ import Testing
         #expect(received.revision == uploaded.revision && cloud.writes == 2)
         #expect(image.preferringDetail(from: legacy) == ready)
         #expect(legacy.preferringDetail(from: image) == ready)
+
+        // Fitting detailed artwork must never lower the version needed by a space icon.
+        var marked = received.collection
+        let leaf = try #require(SpaceIcon(rawValue: "leaf.fill"))
+        marked.profiles[0].icon = leaf
+        let personalized = try await SyncCheckpoint.exchange(local: marked, previous: nil, service: Replica())
+        #expect(personalized.collection.version == 4)
+        #expect(personalized.collection.profiles[0].pins[0].artwork?.packed == packed)
+        try personalized.collection.validate(stored: true)
 
         // Small compressed inputs must not buy an unbounded number of decoded images.
         var crowded = received.collection

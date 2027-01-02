@@ -376,8 +376,9 @@ import XCUIAutomation
         #expect(app.tabCount == 2)
     }
 
-    @Test func `A file from this device runs scripts only after a person allows it`() async throws {
-        let app = try XCUIApplication.touchPlume(options: ["-uitest-local-html"])
+    @Test(arguments: Appearance.allCases)
+    func `A file from this device runs scripts only after a person allows it`(appearance: Appearance) async throws {
+        let app = try XCUIApplication.touchPlume(appearance: appearance, options: ["-uitest-local-html"])
         let run = app.webViews.firstMatch.buttons["Run example"], ready = app.webViews.firstMatch.buttons["Ready"]
         try #require(run.waitForExistence(timeout: 10))
         run.tap()
@@ -395,6 +396,20 @@ import XCUIAutomation
         try app.auditTouchScreen(bar: ["Example.html"], for: checks)
         permissions.tap()
         let scripts = app.switches["Allow JavaScript"].firstMatch, network = app.switches["Allow internet access"]
+        try #require(scripts.waitForExistence(timeout: 5))
+        #expect(scripts.value as? String == "0" && network.firstMatch.value as? String == "0")
+        // A review stays in the glass card. It neither opens a sheet nor exposes the file beneath it.
+        #expect(app.sheets.count == 0)
+        #expect(run.waitForNonExistence(timeout: 5))
+        #expect(app.buttons["Choose project folder…"].firstMatch.exists)
+        scripts.switches.firstMatch.tap()
+        app.buttons["Cancel"].firstMatch.tap()
+        try #require(scripts.waitForNonExistence(timeout: 5))
+        try #require(run.waitForExistence(timeout: 5))
+        try app.openMore(over: "Example.html")
+        app.buttons["Site"].firstMatch.tap()
+        try #require(permissions.waitForExistence(timeout: 5))
+        permissions.tap()
         try #require(scripts.waitForExistence(timeout: 5))
         #expect(scripts.value as? String == "0" && network.firstMatch.value as? String == "0")
         // Nothing here can take a remembered choice back.

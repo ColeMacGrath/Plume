@@ -9,8 +9,10 @@ nonisolated struct SpaceDetails: Codable, Equatable, Sendable {
     var name: String
     /// The position among the user’s spaces.
     var position: Int
-    /// The selected tint, limited to the native palette.
+    /// A preset or an opaque custom tint.
     var tint: SpaceTint = .lagoon
+    /// An ordinary space’s optional mark, independent of its name.
+    var icon: SpaceIcon?
     /// Exact HTTPS authorities where ordinary page scripts should stay blocked.
     var blockedScripts: Set<String> = []
 
@@ -55,12 +57,17 @@ nonisolated struct SpaceDetails: Codable, Equatable, Sendable {
     ///   - name: The visible name.
     ///   - position: The order in the list of spaces.
     ///   - tint: One validated sidebar accent.
+    ///   - icon: A validated emoji or general-purpose symbol.
     ///   - blockedScripts: Authorities whose scripts are disabled.
-    init(id: UUID, name: String, position: Int, tint: SpaceTint = .lagoon, blockedScripts: Set<String> = []) {
+    init(
+        id: UUID, name: String, position: Int, tint: SpaceTint = .lagoon, icon: SpaceIcon? = nil,
+        blockedScripts: Set<String> = []
+    ) {
         self.id = id
         self.name = name
         self.position = position
         self.tint = tint
+        self.icon = icon
         self.blockedScripts = blockedScripts
     }
 
@@ -74,6 +81,7 @@ nonisolated struct SpaceDetails: Codable, Equatable, Sendable {
         name = try fields.decode(String.self, forKey: .name)
         position = try fields.decode(Int.self, forKey: .position)
         tint = try fields.decodeIfPresent(SpaceTint.self, forKey: .tint) ?? .lagoon
+        icon = try fields.decodeIfPresent(SpaceIcon.self, forKey: .icon)
         if fields.contains(.autoplaySites) {
             var sites = try fields.nestedUnkeyedContainer(forKey: .autoplaySites)
             while !sites.isAtEnd {

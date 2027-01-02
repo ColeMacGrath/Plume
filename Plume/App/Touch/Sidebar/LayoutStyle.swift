@@ -80,9 +80,13 @@ extension Stage {
 
     /// Where a card stands in the Mac style: search like the command bar, everything else beside the address.
     func macFrame(of card: StageCard) -> DropFrame {
-        let area = pageArea, height = height(of: card), top = window.insets.top + 12
+        let area = pageArea
+        let top = pageWindow.insets.top + Theme.space
+        let bottom = window.size.height - max(keyboard, window.insets.bottom, Theme.outer) - Theme.space
+        // FittedCard scrolls a long question inside this space as the keyboard or window moves.
+        let height = min(height(of: card), max(1, bottom - top))
         if card == .search {
-            let lowest = window.size.height - max(keyboard, 24) - height - 12
+            let lowest = bottom - height
             // On a start page it grows out of the field.
             if browser.tab.isBlank, let field = startField {
                 return DropFrame(
@@ -93,12 +97,11 @@ extension Stage {
         }
         if case .pin = card {
             // In the middle of the page, and always above the keyboard.
-            let lowest = window.size.height - max(keyboard, 24) - 12
             return DropFrame(
-                area.midX, max(top + height / 2, min(area.midY, lowest - height / 2)), min(380, area.width - 24),
+                area.midX, max(top + height / 2, min(area.midY, bottom - height / 2)), min(380, area.width - 24),
                 height, corner: 30)
         }
-        return DropFrame(area.minX + 12 + 180, top + (isSidebarShown ? 0 : 56) + height / 2, 360, height, corner: 26)
+        return DropFrame(area.minX + 12 + 180, top + height / 2, 360, height, corner: 26)
     }
 }
 

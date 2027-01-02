@@ -43,7 +43,7 @@ struct DeviceQuestion: View {
                     "All visible windows and notifications may be shared, even when you switch tabs. System audio stays off. Close this tab to stop sharing."
                 )
                 .font(Theme.body.weight(.medium))
-                HStack(spacing: Theme.space) {
+                QuestionActions(spacing: Theme.space) {
                     Button("Don’t allow") { model.answer(prompt, on: page, allow: false) }
                         .keyboardShortcut(.cancelAction)
                         .focused($denying)
@@ -61,7 +61,7 @@ struct DeviceQuestion: View {
                     Text("Plume remembers your choice in this space until you quit.")
                         .font(Theme.body.weight(.medium))
                 }
-                HStack(spacing: Theme.space) {
+                QuestionActions(spacing: Theme.space) {
                     Button("Don’t allow") { model.answer(prompt, on: page, allow: false) }
                         .keyboardShortcut(.cancelAction)
                         .focused($denying)

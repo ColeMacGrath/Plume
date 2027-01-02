@@ -21,7 +21,7 @@ struct PagePanel: View {
                         title: "Request to open “\(held.app)” paused", symbol: "hand.raised", site: held.site,
                         compact: true)
                     Text("It came right after your last answer. Review it only if you expected it.")
-                    HStack(spacing: Theme.gap) {
+                    QuestionActions(spacing: Theme.gap) {
                         Button("Dismiss") { panels.dismissHeld() }
                             .keyboardShortcut(.cancelAction)
                             .focused($dismissing)
@@ -44,7 +44,7 @@ struct PagePanel: View {
                         .lineLimit(1).truncationMode(.head)
                         .monospaced()
                         .help(Text(verbatim: item.destination.url.absoluteString))
-                    HStack(spacing: Theme.gap) {
+                    QuestionActions(spacing: Theme.gap) {
                         Button("Dismiss") { panels.dismissPopup() }
                             .keyboardShortcut(.cancelAction)
                             .focused($dismissing)

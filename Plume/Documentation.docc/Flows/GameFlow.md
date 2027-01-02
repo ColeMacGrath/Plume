@@ -33,4 +33,8 @@ Nothing of the game exists until a person opens it. Closing it frees all of it.
 
 ### Controls and accessibility
 
+The score and Pause stay near the path, clear of the window buttons. ``FlockWindowReader`` reads the overlapping corners as the window changes. ``FlockField`` makes room for them without moving the lanes or changing where a touch lands. Pause shows its name beside the symbol when there’s room.
+
+Choose **Close game** while paused or after losing to return to the page or Settings. A paused game still waits next time outside private browsing. The corner close button on iPhone and iPad and the Mac’s window controls also work. In a short window the choices can sit beside the message. Scroll if larger text needs more room.
+
 A finger or the pointer sends the flock to its place. The arrow keys or A and D push it, Space and Return start or pause, and Escape pauses and then closes. VoiceOver meets the path as a slider with two lanes. Reduce Motion leaves out splashes, flashes and the last scene. Increase Contrast strengthens edges. On a partly folded iPhone Duo the path and the words stay on separate sides of the fold.

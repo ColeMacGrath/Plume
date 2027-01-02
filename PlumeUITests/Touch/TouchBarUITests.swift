@@ -242,6 +242,42 @@ import XCUIAutomation
     }
 
     @Test(arguments: Appearance.allCases)
+    func gridSwipeAndSplit(appearance: Appearance) throws {
+        #if targetEnvironment(simulator)
+            let hinge: XCUIHinge? = if #available(iOS 27.1, *) { XCUIDevice.shared.hinge } else { nil }
+            let original = hinge?.angle
+            defer { if let original { hinge?.angle = original } }
+            hinge?.angle = appearance == .light ? 0 : .pi
+        #endif
+        let app = try XCUIApplication.touchPlume(["birds.example", "nests.example"], appearance: appearance)
+        app.tabsButton.tap()
+        let birds = app.buttons["Birds"].firstMatch, nests = app.buttons["Flight feathers"].firstMatch
+        try #require(birds.waitForExistence(timeout: 5) && nests.waitForExistence(timeout: 5))
+        Attachment.record(app.screenshot().pngRepresentation, named: "All tabs, \(appearance).png")
+        try app.auditTouchScreen(bar: ["nests.example"])
+
+        // Move immediately across the card, keeping the finger clear of the close button.
+        let start = birds.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5))
+        let end = birds.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.5))
+        start.press(forDuration: 0.02, thenDragTo: end, withVelocity: .fast, thenHoldForDuration: 0)
+        let undo = app.buttons["Undo close"].firstMatch
+        try #require(undo.waitForExistence(timeout: 5))
+        try #require(birds.waitForNonExistence(timeout: 2) && nests.exists)
+        undo.tap()
+        try #require(birds.waitForExistence(timeout: 5))
+
+        // Hold the very same card first, then drag it onto its neighbor.
+        let center = CGVector(dx: 0.5, dy: 0.5)
+        birds.coordinate(withNormalizedOffset: center)
+            .press(
+                forDuration: 1, thenDragTo: nests.coordinate(withNormalizedOffset: center),
+                withVelocity: .slow, thenHoldForDuration: 0.4)
+        #expect(app.descendants(matching: .any)["Divider"].firstMatch.waitForExistence(timeout: 8))
+        #expect(app.waitForTabs(2))
+        #expect(app.siteButton("birds.example").waitForExistence(timeout: 8))
+    }
+
+    @Test(arguments: Appearance.allCases)
     func shelfPinOpensItsTab(appearance: Appearance) throws {
         #if targetEnvironment(simulator)
             let hinge: XCUIHinge? = if #available(iOS 27.1, *) { XCUIDevice.shared.hinge } else { nil }

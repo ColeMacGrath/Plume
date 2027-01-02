@@ -83,9 +83,7 @@ struct LibrarySheet: View {
         }
         .task(id: model.revision) { await model.load() }
         .sheet(item: $model.action) { action in
-            ScrollView { LibraryEditor(model: model, action: action) }
-                .scrollBounceBehavior(.basedOnSize)
-                .presentationDetents([.medium, .large])
+            LibraryEditor(model: model, action: action)
         }
     }
 

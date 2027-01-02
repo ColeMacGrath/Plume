@@ -326,7 +326,7 @@ extension LocalBackup {
             let id = UUID()
             mapping[space.id] = id
             return SpaceDetails(
-                id: id, name: space.name, position: space.position, tint: space.tint,
+                id: id, name: space.name, position: space.position, tint: space.tint, icon: space.icon,
                 blockedScripts: space.blockedScripts)
         }
         backup.initial = backup.initial.flatMap { mapping[$0] }

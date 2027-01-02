@@ -14,6 +14,12 @@ The site icon at the address opens the panel. Option-Command-J also works with t
 
 The native question floats over the requesting page. Device indicators keep the spoken names in a compact badge. The expanded controls show the active devices in text and emphasize the exact requesting hosts. It starts beside a visible sidebar or below the committed site when the sidebar is hidden. The glass buttons start on the left. The surface grows before input is enabled. The choice disappears immediately on dismissal, leaving only the returning glass. VoiceOver and reduced effects skip the travel. For location, Deny sits beside an Allow menu. Opening it grants nothing. Choose a duration explicitly. Escape in the open menu dismisses the choices first. Plume hides the page from accessibility while a request is open and during its dismissal shield. It shows the entire requesting host on a solid surface. Break opportunities are display-only. The label is nonselectable and its spoken form uses the exact host. For an embedded site, read both the requesting address and the page that contains it. Outside the menu, Escape denies the request. Shift-Command-A selects the shortest grant for location or allows the requested device. The Page menu shows Allow Location Once only during a location request in the active window. macOS can still refuse access.
 
+### Local HTML files
+
+Open **File permissions** to review the current file’s access to JavaScript, the internet and related files separately. A folder chosen in the system picker still needs approval before the file can read its contents. Turning on both internet access and related files shows a warning about sending private files.
+
+Both Mac versions use a sheet and can remember access in an ordinary space. On iPhone and iPad the same choices open in the address card and apply once. Cancel discards changes. Leaving the document ends its review, so a late answer cannot apply to another review. See <doc:Security#Page-and-file-boundaries>.
+
 ### Decisions
 
 Each space has its own ``SitePanelModel``. Camera and microphone answers last until quit or reset. A decision covers the top-level site, the requesting frame’s site, whether it is embedded, and the requested device. Nonstandard ports matter. A combined request needs both devices. A saved denial blocks a combined request too.

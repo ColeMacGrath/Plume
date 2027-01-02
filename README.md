@@ -352,7 +352,7 @@ AgentTools/plume install
 <summary><b>How updates arrive</b></summary>
 <br>
 
-A copy in an Applications folder looks for a new release when it starts, when you return to it and when you open **Plume → About Plume**. It checks both signatures and Apple’s notarization, then installs the update the next time you quit.
+A copy in an Applications folder looks for a new release when it starts, when you return to it and when you open **Plume → About Plume**. It checks both signatures and Apple’s notarization, then installs the update the next time you quit. To install it now and reopen Plume, choose **Update and Restart** in About and confirm.
 
 With proxy rules, Plume downloads an update only when every rule allows the same way to GitHub. If one blocks it, two disagree, or a rule depends on part of the address, the update waits and you can download it yourself. Development builds and copies in other folders need manual updates. See [releases](AgentTools/Releases.md). There is no fixed release schedule.
 

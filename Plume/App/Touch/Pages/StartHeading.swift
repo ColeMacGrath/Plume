@@ -19,6 +19,8 @@ struct StartHeading: View {
                     } icon: {
                         if space.isPrivate {
                             Image(systemName: "theatermasks.fill").accessibilityHidden(true)
+                        } else if let icon = space.icon {
+                            SpaceBadge(icon: icon)
                         } else {
                             Circle().fill(space.color).frame(width: 10, height: 10)
                                 .overlay { Circle().stroke(.primary.opacity(0.6), lineWidth: 1.5) }

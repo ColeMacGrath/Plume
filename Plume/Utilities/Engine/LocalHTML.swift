@@ -73,8 +73,13 @@ struct LocalHTML: Identifiable {
     }
     /// The file name shown in the native approval.
     var name: String { file.url.lastPathComponent }
-    /// Whether the local permissions sheet is visible.
-    var reviewing = false
+    /// The identity of this review, so a late answer cannot apply to a later one in the same tab.
+    private(set) var reviewID: UUID?
+    /// Whether the document's permission card or sheet is open.
+    var reviewing: Bool {
+        get { reviewID != nil }
+        set { if newValue != self.reviewing { reviewID = newValue ? UUID() : nil } }
+    }
     private var checkedGrants = false
     private var token: UUID?
     /// A containing folder explicitly chosen for this document.
@@ -131,8 +136,11 @@ struct LocalHTML: Identifiable {
         }
     }
 
-    /// Prevents link activation after a space or tab switch.
-    func hide() { visible = false }
+    /// Ends any review and prevents link activation after a space or tab switch.
+    func hide() {
+        visible = false
+        reviewing = false
+    }
 
     /// Revokes all live rights and replaces the page with a restricted local load.
     func restrict() {
@@ -141,25 +149,26 @@ struct LocalHTML: Identifiable {
         load(folder: nil)
     }
 
-    /// Applies only the choices just approved in the native sheet.
+    /// Applies only the choices just approved in the active document’s review.
     ///
     /// - Parameters:
     ///   - choice: The independent rights.
     ///   - remember: Whether to persist them for this space.
     ///   - project: Whether future HTML documents in the chosen folder inherit them.
     func approve(_ choice: HTMLRights, remember: Bool, project: Bool) async {
-        guard !closed, visible, reviewing else { return }
+        guard !closed, visible, let review = reviewID else { return }
         let selected = folder
         let revision = proxy?.revision
-        guard await file.scope(folder: selected) != nil, !closed, visible, reviewing,
-            folder == selected, revision == proxy?.revision,
+        let scope = await file.scope(folder: selected)
+        guard !closed, visible, reviewID == review else { return }
+        guard scope != nil, folder == selected, revision == proxy?.revision,
             !(choice.assets || project) || selected != nil
         else { wrongFolder = true; return }
         if remember, let permissions {
             guard let grant = try? HTMLGrant(file: file, folder: selected, project: project, rights: choice)
             else { wrongFolder = true; return }
             await permissions.change(grant)
-            guard !closed, visible, reviewing, revision == proxy?.revision,
+            guard !closed, visible, reviewID == review, revision == proxy?.revision,
                 permissions.usable.contains(where: { $0.id == grant.id })
             else { return }
             grantID = grant.id
@@ -393,11 +402,36 @@ struct LocalHTML: Identifiable {
         /// The validated document owned by the tab.
         let content: UIView
 
-        func makeUIView(context: Context) -> UIView { content }
-        func updateUIView(_ view: UIView, context: Context) {}
+        /// A permission decision owns the keyboard, touch and reading order until the card has closed.
+        let shielded: Bool
+
+        func makeUIView(context: Context) -> UIView { UIView() }
+
+        func updateUIView(_ host: UIView, context: Context) {
+            // WebKit exposes its own accessibility tree across processes. Remove it for the whole decision.
+            // The system’s temporary stand-in never goes to disk and cannot receive a tap or change its text.
+            host.isUserInteractionEnabled = !shielded
+            host.accessibilityElementsHidden = shielded
+            if shielded {
+                guard content.superview === host else { return }
+                content.endEditing(true)
+                let still = content.snapshotView(afterScreenUpdates: false)
+                content.removeFromSuperview()
+                if let still { show(still, in: host) }
+            } else if content.superview !== host {
+                host.subviews.first?.removeFromSuperview()
+                show(content, in: host)
+            }
+        }
+
+        private func show(_ child: UIView, in host: UIView) {
+            child.frame = host.bounds
+            child.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            host.addSubview(child)
+        }
 
         static func dismantleUIView(_ view: UIView, coordinator: ()) {
-            (view as? WKWebView)?.pauseAllMediaPlayback()
+            (view.subviews.first as? WKWebView)?.pauseAllMediaPlayback()
         }
     }
 #endif

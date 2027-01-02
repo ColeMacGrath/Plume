@@ -60,6 +60,28 @@ nonisolated struct UpdateManifest: Codable, Equatable {
     /// Only for display. The installer compares ``version``.
     var release: String?
 
+    /// A short-lived request to open this exact build after installation.
+    ///
+    /// It never authorizes an installation.
+    nonisolated struct Restart: Codable {
+        /// Build covered by the release signatures.
+        let build: Int
+        /// Signed digest of the requested archive.
+        let digest: Data
+        /// Time of the final quit decision.
+        let created: Date
+
+        /// Checks the request against the replacement.
+        ///
+        /// - Parameters:
+        ///   - update: The independently verified release.
+        ///   - now: Time at which the helper reads the request.
+        /// - Returns: True only for the requested archive within one minute of the decision.
+        func matches(_ update: UpdateManifest, at now: Date) -> Bool {
+            build == update.build && digest == update.digest && (0...60).contains(now.timeIntervalSince(created))
+        }
+    }
+
     /// Optional, reviewed CEF decisions covered by both existing signatures.
     ///
     /// Missing entries have no effect on a previously confirmed warning.

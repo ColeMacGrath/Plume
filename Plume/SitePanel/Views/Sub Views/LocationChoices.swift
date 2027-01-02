@@ -43,7 +43,7 @@ struct LocationChoices: View {
             if model.locationLimitReached {
                 Text("Reset another site’s location permission to remember more sites.")
             }
-            HStack(spacing: Theme.gap) {
+            QuestionActions(spacing: Theme.gap) {
                 Button("Deny") { model.answer(prompt, on: page, allow: false) }
                     .keyboardShortcut(.cancelAction)
                     .focused($denying)

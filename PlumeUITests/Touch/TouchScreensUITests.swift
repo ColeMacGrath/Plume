@@ -428,6 +428,64 @@ import XCUIAutomation
         #expect(app.siteButton("pin199.example").waitForExistence(timeout: 10))
     }
 
+    @Test func libraryQuestions() throws {
+        let app = XCUIApplication.startTouch(options: ["-uitest-sheet", "history"])
+        let clear = app.buttons["Clear history"].firstMatch
+        try #require(clear.waitForExistence(timeout: 15))
+        clear.tap()
+        app.buttons["All time"].firstMatch.tap()
+        let cancel = app.buttons["Cancel"].firstMatch
+        try #require(cancel.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        #expect(app.staticTexts["Delete history?"].firstMatch.exists)
+        #expect(app.buttons["Delete"].firstMatch.isHittable)
+        Attachment.record(app.screenshot().pngRepresentation, named: "History confirmation.png")
+        cancel.tap()
+        try #require(cancel.waitForNonExistence(timeout: 5))
+        app.segmentedControls.buttons["Bookmarks"].firstMatch.tap()
+        let add = app.buttons["Add bookmark"].firstMatch
+        try #require(add.waitForExistence(timeout: 5))
+        add.tap()
+        let address = app.textFields["bookmarkAddress"].firstMatch
+        try #require(address.waitForExistence(timeout: 5))
+        #expect(app.buttons["Save"].firstMatch.isHittable)
+        Attachment.record(app.screenshot().pngRepresentation, named: "New bookmark.png")
+        cancel.tap()
+        #expect(address.waitForNonExistence(timeout: 5))
+    }
+
+    @Test func spaceEmoji() async throws {
+        let app = try await open("spaces", options: [])
+        let edit = app.buttons["Edit Personal"].firstMatch
+        try #require(edit.waitForExistence(timeout: 5))
+        edit.tap()
+        let icon = app.buttons["spaceIcon"].firstMatch
+        try #require(icon.waitForExistence(timeout: 5))
+        icon.tap()
+        let emoji = app.textFields["spaceEmoji"].firstMatch
+        try #require(emoji.waitForExistence(timeout: 5))
+        let use = app.buttons["Use emoji"].firstMatch
+        #expect(!use.isEnabled)
+        Attachment.record(app.screenshot().pngRepresentation, named: "Choose icon.png")
+        emoji.tap()
+        emoji.typeText("🌿")
+        try #require(use.wait(for: \.isEnabled, toEqual: true, timeout: 5))
+        try #require(use.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        Attachment.record(app.screenshot().pngRepresentation, named: "Enter emoji.png")
+        use.tap()
+        let dismissed = emoji.waitForNonExistence(timeout: 5)
+        if !dismissed { Attachment.record(app.screenshot().pngRepresentation, named: "Emoji failure.png") }
+        try #require(dismissed)
+        #expect(icon.value as? String == "🌿")
+        app.buttons["Save"].firstMatch.tap()
+        try #require(edit.waitForExistence(timeout: 5))
+        edit.tap()
+        try #require(icon.waitForExistence(timeout: 5))
+        #expect(icon.value as? String == "🌿")
+        icon.tap()
+        app.buttons["Automatic"].firstMatch.tap()
+        #expect(icon.value as? String == "Automatic")
+    }
+
     @Test func `A tap opens a space and the pencil edits it`() async throws {
         let app = try await open("spaces", options: [])
         app.buttons["Add space"].firstMatch.tap()
@@ -443,6 +501,20 @@ import XCUIAutomation
         app.buttons["Edit Work"].firstMatch.tap()
         try #require(name.waitForExistence(timeout: 5))
         #expect(name.value as? String == "Work")
+        app.buttons["Forest"].firstMatch.tap()
+        let icon = app.buttons["spaceIcon"].firstMatch
+        try #require(icon.waitForExistence(timeout: 5))
+        icon.tap()
+        let leaf = app.buttons["spaceSymbol.leaf.fill"].firstMatch
+        try #require(leaf.waitForExistence(timeout: 5))
+        leaf.tap()
+        app.buttons["Save"].firstMatch.tap()
+        try #require(work.waitForExistence(timeout: 5))
+        app.buttons["Edit Work"].firstMatch.tap()
+        try #require(icon.waitForExistence(timeout: 5))
+        #expect(icon.value as? String == "Leaf")
+        #expect(app.buttons["Forest"].firstMatch.isSelected)
+        Attachment.record(app.screenshot().pngRepresentation, named: "Custom space.png")
         app.buttons["BackButton"].firstMatch.tap()
         try #require(work.waitForExistence(timeout: 5))
         work.tap()

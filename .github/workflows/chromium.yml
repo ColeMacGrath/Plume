@@ -36,6 +36,7 @@ jobs:
       digest: ${{ steps.cef.outputs.digest }}
       update: ${{ steps.cef.outputs.update }}
       version: ${{ steps.number.outputs.version }}
+      previous: ${{ steps.number.outputs.previous }}
       engine: ${{ steps.cef.outputs.engine }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -158,6 +159,15 @@ jobs:
         env:
           RUNNER_ENVIRONMENT: ${{ runner.environment }}
         run: AgentTools/browser-check test
+      - name: Test the signed upgrade from the previous immutable release
+        if: needs.inspect.outputs.previous != ''
+        timeout-minutes: 8
+        env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
+          PREVIOUS: ${{ needs.inspect.outputs.previous }}
+          BUILD: ${{ steps.assets.outputs.build }}
+          GH_TOKEN: ${{ github.token }}
+        run: bash AgentTools/upgrade-check
       - id: upload
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

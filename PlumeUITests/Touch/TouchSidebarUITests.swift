@@ -11,13 +11,14 @@ import XCUIAutomation
     ///   - sites: The addresses to open, in this order.
     ///   - pins: How many pinned sites wait on the shelf.
     ///   - appearance: Light or dark.
+    ///   - options: Extra offline fixtures.
     /// - Returns: The running app, with its sidebar on screen.
     /// - Throws: A cancellation on a device without room for a sidebar.
     private func open(
-        _ sites: [String] = [], pins: Int = 0, appearance: Appearance = .light
+        _ sites: [String] = [], pins: Int = 0, appearance: Appearance = .light, options: [String] = []
     ) throws -> XCUIApplication {
         let app = XCUIApplication.startTouch(
-            sites, appearance: appearance, options: ["-uitest-layout", "mac", "-uitest-pins", String(pins)])
+            sites, appearance: appearance, options: ["-uitest-layout", "mac", "-uitest-pins", String(pins)] + options)
         let hide = app.buttons["Hide sidebar"].firstMatch
         guard hide.waitForExistence(timeout: 15) else {
             try #require(app.tabsButton.exists)
@@ -30,6 +31,25 @@ import XCUIAutomation
     private func shows(_ space: String, _ app: XCUIApplication) -> Bool {
         app.buttons.matching(NSPredicate(format: "identifier == 'spaceMenu' AND value == %@", space)).firstMatch
             .waitForExistence(timeout: 6)
+    }
+
+    /// A local document uses the same card beside the sidebar as a website.
+    @Test func filePermissionCard() throws {
+        let app = try open(options: ["-uitest-local-html"])
+        let run = app.webViews.firstMatch.buttons["Run example"]
+        try #require(run.waitForExistence(timeout: 10))
+        app.buttons["Site settings"].firstMatch.tap()
+        let review = app.buttons["File permissions"].firstMatch
+        try #require(review.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        review.tap()
+        let cancel = app.buttons["Cancel"].firstMatch
+        try #require(cancel.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        #expect(app.sheets.count == 0)
+        #expect(app.windows.firstMatch.frame.contains(cancel.frame))
+        #expect(app.switches["Allow JavaScript"].firstMatch.value as? String == "0")
+        Attachment.record(app.screenshot().pngRepresentation, named: "File permissions beside the sidebar.png")
+        cancel.tap()
+        #expect(run.waitForExistence(timeout: 5))
     }
 
     /// Letters typed while the field was still opening once got lost.

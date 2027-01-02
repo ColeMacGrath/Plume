@@ -44,6 +44,7 @@ import XCUIAutomation
         Attachment.record(app.windows["Feather game"].screenshot().image, named: "Game playing, \(appearance)")
         app.typeKey(.escape, modifierFlags: [])
         #expect(app.staticTexts["Paused"].waitForExistence(timeout: 5))
+        #expect(app.buttons["Close game"].wait(for: \.isHittable, toEqual: true, timeout: 5))
         app.typeKey("w", modifierFlags: .command)
         #expect(start.waitForNonExistence(timeout: 5))
         // The page behind it is untouched, and the game waits where it stopped.

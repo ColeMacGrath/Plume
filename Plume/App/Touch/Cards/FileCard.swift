@@ -15,9 +15,15 @@ struct FileCard: View {
             }
             row("File permissions", symbol: "lock.shield") { file.reviewing = true }
             if file.folder == nil {
-                row("Choose asset folder…", symbol: "folder.badge.plus") { file.choosing = true }
+                row("Choose asset folder…", symbol: "folder.badge.plus") {
+                    stage.closeCard()
+                    file.choosing = true
+                }
             } else {
-                row("Disconnect folder", symbol: "folder.badge.minus") { file.restrict() }
+                row("Disconnect folder", symbol: "folder.badge.minus") {
+                    stage.closeCard()
+                    file.restrict()
+                }
             }
         }
         .padding(20)
@@ -25,10 +31,7 @@ struct FileCard: View {
     }
 
     private func row(_ title: LocalizedStringKey, symbol: String, action: @escaping () -> Void) -> some View {
-        Button {
-            stage.closeCard()
-            action()
-        } label: {
+        Button(action: action) {
             Label(title, systemImage: symbol).labelReservedIconWidth(28)
                 .frame(maxWidth: .infinity, minHeight: 34, alignment: .leading)
         }

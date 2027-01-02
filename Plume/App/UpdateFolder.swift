@@ -46,6 +46,19 @@
             return handle
         }
 
+        /// Consumes a bounded, one-use preference.
+        ///
+        /// - Parameter update: The release verified by the installer.
+        /// - Returns: True only for a recent request matching this archive.
+        func wantsRestart(for update: UpdateManifest) -> Bool {
+            guard let file = try? open("restart.json", limit: 256) else { return false }
+            defer { remove("restart.json", file) }
+            guard let bytes = try? file.read(upToCount: 257), bytes.count <= 256,
+                let request = try? JSONDecoder().decode(UpdateManifest.Restart.self, from: bytes)
+            else { return false }
+            return request.matches(update, at: .now)
+        }
+
         /// Removes a name only while it still belongs to the opened file.
         ///
         /// - Parameters:

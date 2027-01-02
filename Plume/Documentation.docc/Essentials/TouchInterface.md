@@ -35,7 +35,7 @@ TouchBrowser → TouchSpace → TouchTab                       the shared sessio
 - The bar shrinks to the address while the page scrolls down. When another tab comes to the screen, the bar returns before the tab changes. SwiftUI draws pending changes before an animation starts, so the other order can leave a button at its folded place.
 - A new page opens in a circle that grows from the touch.
 - Swiping the site button changes tabs, and past the last one opens a new tab. Dragging it up shows all tabs.
-- In all tabs, holding a card and dropping it on another opens both in split view. Two pages in split view share one card, and holding it offers to separate them. Cards close with their button. Swiping them away is gone, because the drag now belongs to split view.
+- In All tabs, swipe sideways across a tab to close it. Slide back before lifting to cancel. Hold a card first and drag it onto another to open both in split view. On a shared card, each half has its own swipe and close button. Hold the shared card to separate the pages.
 - Pulling the page down reloads it. Pulling down to the left closes the tab, to the right opens a new one.
 - A private tab shows a mask and its position on its card, never its page, title or icon. The mask fades in while the page shrinks.
 - Without a device passcode the private lock can’t check anyone. It says so and waits for a tap on Show.
@@ -97,6 +97,10 @@ The sidebar on iPad is the Mac’s: ``TabsView`` with its list, pin tiles, menus
 ### Questions
 
 A question grows out of the site button and stays until it has an answer. It uses the same views as the Mac, with the same half second before anyone can agree. Websites can also ask for motion and orientation on these devices. ``SitePanelModel`` keeps one such request waiting while another question is open, because maps ask for motion and location at once.
+
+**File permissions** keeps the file’s card open and uses the same glass, buttons and delay as a website question. The file leaves the reading order and stops receiving input until the card has closed. Choosing a folder opens the system picker, then returns to the card to ask about access. See <doc:SitePanelFlow#Local-HTML-files>.
+
+In either iPad layout a long question scrolls within the available height. File, website and device questions and Library confirmations stack their buttons when a row would cut off the labels. System alerts, menus, file pickers and share sheets retain their platform controls.
 
 ### Home Screen quick actions
 

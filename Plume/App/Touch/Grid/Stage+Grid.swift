@@ -46,6 +46,16 @@ extension Stage {
         PaneGeometry(size: size, isStacked: panes().isStacked, gap: CardGroup.gap)
     }
 
+    /// Closes one tab while its card still accepts input.
+    ///
+    /// - Parameter tab: The tab under the swipe or close button. A lift, lock or change of space cancels the action.
+    func closeFromGrid(_ tab: TouchTab) {
+        guard isGridOpen, card == nil, acceptsCommands, tab.model === browser.tabs,
+            let record = tab.record, record.state != .closed
+        else { return }
+        closeTab(tab, from: .zero)
+    }
+
     // MARK: Two tabs on one card
 
     /// Whether a carried tab can open beside the tab of a card.

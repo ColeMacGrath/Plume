@@ -346,8 +346,9 @@ extension Stage {
             let others = spaces.filter { space in !near.contains { $0.id == space.id } }.prefix(6 - near.count)
             return spaces.filter { space in near.contains(space) || others.contains(space) }.map {
                 StripItem(
-                    action: .space($0.id), title: $0.name, symbol: $0.isPrivate ? "theatermasks.fill" : "circle.fill",
-                    letter: $0.isPrivate ? nil : $0.letter, color: $0.color)
+                    action: .space($0.id), title: $0.name,
+                    symbol: $0.isPrivate ? "theatermasks.fill" : ($0.icon?.symbol ?? "circle.fill"),
+                    letter: $0.isPrivate || $0.icon?.symbol != nil ? nil : $0.letter, color: $0.color)
             }
         case .tabs:
             var items = browser.list.suffix(5).map {
