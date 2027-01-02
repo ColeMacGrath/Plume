@@ -141,23 +141,37 @@ import XCUIAutomation
         return app
     }
 
+    #if targetEnvironment(simulator)
+        // Restoring the hinge starts an animation. The next test must not save an intermediate angle.
+        @available(iOS 27.1, *)
+        private func withPosture(_ hinge: XCUIHinge, test: () throws -> Void) async throws {
+            let angle = hinge.angle, orientation = XCUIDevice.shared.orientation
+            let result = Result { try test() }
+            hinge.angle = angle
+            XCUIDevice.shared.orientation = orientation
+            let limit = ContinuousClock.now + .seconds(3)
+            while abs(hinge.angle - angle) > 0.01 && ContinuousClock.now < limit {
+                try await Task.sleep(for: .milliseconds(50))
+            }
+            #expect(abs(hinge.angle - angle) <= 0.01)
+            try result.get()
+        }
+    #endif
+
     /// SwiftUI gave the keyboard back to the page as soon as the card closed, which closed the search too.
     @Test(arguments: Appearance.allCases)
-    func `Find in the More card opens the search after a tap on the page`(appearance: Appearance) throws {
+    func `Find in the More card opens the search after a tap on the page`(appearance: Appearance) async throws {
         #if targetEnvironment(simulator)
             if #available(iOS 27.1, *), let hinge = XCUIDevice.shared.hinge {
-                let original = hinge.angle, orientation = XCUIDevice.shared.orientation
-                defer {
-                    hinge.angle = original
-                    XCUIDevice.shared.orientation = orientation
-                }
-                for open in [false, true] {
-                    hinge.angle = open ? .pi : 0
-                    // The inner screen is landscape when the closed phone is upright.
-                    XCUIDevice.shared.orientation = .portrait
-                    let app = try moreFind(appearance: appearance)
-                    #expect((app.windowSize.width > app.windowSize.height) == open)
-                    app.terminate()
+                try await withPosture(hinge) {
+                    for open in [false, true] {
+                        hinge.angle = open ? .pi : 0
+                        // The inner screen is landscape when the closed phone is upright.
+                        XCUIDevice.shared.orientation = .portrait
+                        let app = try moreFind(appearance: appearance)
+                        #expect((app.windowSize.width > app.windowSize.height) == open)
+                        app.terminate()
+                    }
                 }
                 return
             }
@@ -357,7 +371,25 @@ import XCUIAutomation
     }
 
     @Test func `Split view shows two pages and its handle ends it`() async throws {
+        #if targetEnvironment(simulator)
+            if #available(iOS 27.1, *), let hinge = XCUIDevice.shared.hinge {
+                try await withPosture(hinge) {
+                    for angle in [CGFloat.zero, .pi, .pi / 2] {
+                        hinge.angle = angle
+                        XCUIDevice.shared.orientation = .portrait
+                        try checkDivider(inner: angle != 0, folded: angle == .pi / 2)
+                    }
+                }
+                return
+            }
+        #endif
+        try checkDivider()
+    }
+
+    private func checkDivider(inner: Bool? = nil, folded: Bool = false) throws {
         let app = try XCUIApplication.touchPlume(["birds.example", "nests.example"])
+        defer { app.terminate() }
+        if let inner { try #require((app.windowSize.width > app.windowSize.height) == inner) }
         try app.openMore(over: "nests.example")
         app.buttons["Split view"].firstMatch.tap()
         // A slider for VoiceOver, so its kind isn’t fixed here.
@@ -369,7 +401,9 @@ import XCUIAutomation
         divider.press(forDuration: 1)
         let leave = app.buttons["Leave split view"].firstMatch
         try #require(leave.waitForExistence(timeout: 5))
-        #expect(app.buttons["Hide the gap"].firstMatch.exists || app.buttons["Show the gap"].firstMatch.exists)
+        let choice = app.buttons["Hide the gap"].firstMatch.exists || app.buttons["Show the gap"].firstMatch.exists
+        #expect(choice == !folded)
+        Attachment.record(app.screenshot().pngRepresentation, named: folded ? "Folded divider.png" : "Divider.png")
         leave.tap()
         #expect(divider.waitForNonExistence(timeout: 5))
         #expect(app.siteButton("birds.example").waitForExistence(timeout: 5))
