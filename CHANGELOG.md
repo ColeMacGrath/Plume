@@ -6,6 +6,7 @@ An entry describes Plume as it was then. When two entries disagree, the newer on
 
 ## Unreleased
 
+- On iPhone and iPad, Find opens after More closes. Tapping the page closes Find even on plain text. On iPad, you can also choose Find on page from the Page menu.
 - On iPad, Manage Spaces stays within reach when the sidebar sits against the edge of the window. At larger text sizes, the Not secure warning has its own line above the address.
 - On iPhone and iPad, Find stays open when you tapped the page before, from More and with Command-F on iPad. It used to close again at once.
 - On iPhone and iPad, Plume now tells you when its camera, microphone or location is turned off in Settings, and a button takes you there. Before, the site just failed without a word.

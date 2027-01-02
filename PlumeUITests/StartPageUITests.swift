@@ -38,6 +38,15 @@ import XCTest
         #expect(app.staticTexts["cove.example"].firstMatch.waitForExistence(timeout: 5))
     }
 
+    /// Both lines of the clock must remain on screen after returning to the shelf.
+    private func checkClock(_ app: XCUIApplication) throws {
+        let time = app.staticTexts["startTime"], date = app.staticTexts["startDate"]
+        try #require(time.waitForExistence(timeout: 5) && date.waitForExistence(timeout: 5))
+        let frame = app.windows.firstMatch.frame
+        #expect(frame.contains(time.frame) && frame.contains(date.frame))
+        #expect(time.frame.maxY <= date.frame.minY && date.frame.maxY <= app.textFields["startSearch"].frame.minY)
+    }
+
     @Test(arguments: Appearance.allCases)
     func startTyping(appearance: Appearance) throws {
         let app = XCUIApplication.freshPlume(in: appearance, article: false)
@@ -70,6 +79,7 @@ import XCTest
         try #require(field.waitForExistence(timeout: 4))
         app.typeText("tide")
         try #require(field.value as? String == "tide")
+        try checkClock(app)
         Attachment.record(app.windows.firstMatch.screenshot().image, named: "Start typing")
         try app.performAccessibilityAuditAtAnyScale()
     }
@@ -172,6 +182,8 @@ import XCTest
         app.typeKey(.escape, modifierFlags: [])
         app.typeText("tide")
         try #require(app.textFields["startSearch"].value as? String == "tide")
+        try checkClock(app)
+        Attachment.record(app.windows.firstMatch.screenshot().image, named: "Start after Back, still \(still)")
         try app.performAccessibilityAuditAtAnyScale()
     }
 

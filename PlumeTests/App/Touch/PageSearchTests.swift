@@ -40,7 +40,10 @@ import WebKit  // plume-allow: tests which touches may close the system’s sear
         // WebKit answers the tap before late, and can ask more than once.
         #expect(!page.becomeFirstResponder() && !page.becomeFirstResponder())
         #expect(isSearching(page))
+        _ = page.hitTest(CGPoint(x: 100, y: 100), with: nil)
+        #expect(isSearching(page))
         touch(page)
+        #expect(!isSearching(page))
         #expect(page.becomeFirstResponder())
         #expect(!isSearching(page))
     }

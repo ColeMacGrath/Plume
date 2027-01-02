@@ -73,6 +73,19 @@ import Testing
         #expect(stage.commandTarget === stage)
     }
 
+    /// A question blocks shortcuts even before SwiftUI puts its card on screen.
+    @Test func unansweredQuestionBlocksFindAndClose() async throws {
+        try await open(["birds.example", "nests.example"])
+        let tab = browser.tab
+        let panels = try #require(tab.page?.panels)
+        panels.ask(site: "nests.example", kind: .confirm, message: "Continue?") { _ in }
+        defer { panels.cancel() }
+        try #require(panels.question != nil && stage.card == nil)
+        #expect(stage.commandTarget == nil && stage.readablePage == nil)
+        stage.closeShortcut(nil)
+        #expect(browser.tab === tab && browser.list.count == 2 && panels.question != nil)
+    }
+
     /// The window shortcut fallback applies only to a final empty Start page.
     @Test func closeTabOrWindow() async throws {
         try await open()
@@ -145,6 +158,17 @@ import Testing
     }
 
     // MARK: The private lock
+
+    @Test func privateLockBlocksFindAndClose() async throws {
+        try await openPrivately()
+        let address = try #require(AddressInput.destination("notes.example"))
+        try #require(browser.addTab(address))
+        let tab = browser.tab
+        stage.lockPrivate()
+        #expect(stage.commandTarget == nil && stage.readablePage == nil)
+        stage.closeShortcut(nil)
+        #expect(stage.privateLocked && browser.tab === tab)
+    }
 
     /// Opens private browsing with a half-typed address over it.
     private func openPrivately() async throws {

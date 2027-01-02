@@ -272,11 +272,6 @@ extension XCUIElement {
     /// Whether a picture of the element shows every word of its label.
     @MainActor var showsWholeLabel: Bool { TextSample.reads(wordsInPicture, all: label) }
 
-    /// Whether a picture of the element shows the last four words of its label.
-    @MainActor var showsEndOfLabel: Bool {
-        TextSample.reads(wordsInPicture, all: label.split(separator: " ").suffix(4).joined(separator: " "))
-    }
-
     @MainActor private var wordsInPicture: String {
         guard let image = screenshot().image.cgImage else { return "" }
         let request = VNRecognizeTextRequest()

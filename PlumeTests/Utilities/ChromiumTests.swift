@@ -7,6 +7,41 @@ import XPC
 
 @testable import Plume
 
+/// A mounted offline page whose temporary AppKit references end within the test.
+@MainActor struct ChromiumTestWindow {
+    /// The offscreen window used for input and layout.
+    let window: NSWindow
+    /// The mounted page surface.
+    let view: NSView
+    private let page: ChromiumPage
+
+    /// Opens the page at the standard fixture size.
+    ///
+    /// - Parameter page: The engine to close when the test ends.
+    init(_ page: ChromiumPage) {
+        self.page = page
+        (window, view) = autoreleasepool {
+            let rect = NSRect(x: 0, y: 0, width: 640, height: 480)
+            let window = NSWindow.fixture(rect)
+            let host = NSView(frame: rect)
+            window.contentView = host
+            let view = page.open { _ in }
+            view.frame = rect
+            host.addSubview(view)
+            view.layoutSubtreeIfNeeded()
+            return (window, view)
+        }
+    }
+
+    /// Stops the engine and detaches the page even if the test failed or was cancelled.
+    func close() {
+        autoreleasepool {
+            page.close()
+            window.closeFixture()
+        }
+    }
+}
+
 /// Checks engine routing, privacy boundaries, and malformed replies without a live site.
 @Suite(.disposableProfiles) @MainActor struct ChromiumTests {
     /// Incoming trackpad deltas stay temporary and cannot act on a covered or replaced document.
@@ -55,9 +90,8 @@ import XPC
 
     /// While a native question covers the page, nothing the person does may reach it or change the pointer.
     @Test func coveredPageGetsNoInput() throws {
-        let window = NSWindow(
-            contentRect: CGRect(x: 0, y: 0, width: 400, height: 300), styleMask: .borderless, backing: .buffered,
-            defer: false)
+        let window = NSWindow.fixture(CGRect(x: 0, y: 0, width: 400, height: 300))
+        defer { window.closeFixture() }
         let view = ChromiumView()
         view.frame = CGRect(x: 0, y: 0, width: 400, height: 300)
         window.contentView?.addSubview(view)
@@ -106,9 +140,8 @@ import XPC
 
     /// Clicks reach the content beneath the pointer even when the page is offset by a sidebar.
     @Test func magnifiedClick() throws {
-        let window = NSWindow(
-            contentRect: CGRect(x: 0, y: 0, width: 900, height: 500), styleMask: .borderless,
-            backing: .buffered, defer: false)
+        let window = NSWindow.fixture(CGRect(x: 0, y: 0, width: 900, height: 500))
+        defer { window.closeFixture() }
         let view = ChromiumView()
         let page = PageNavigation()
         view.gestureOwner = page
@@ -290,18 +323,20 @@ import XPC
         engine.status.scripts = ScriptPolicy.preview(available: true, failure: nil)
         let model = BrowserModel(engine: engine, restoration: request)
         let rect = NSRect(x: 0, y: 0, width: 640, height: 480)
-        let window = NSWindow(contentRect: rect, styleMask: .borderless, backing: .buffered, defer: false)
+        let window = NSWindow.fixture(rect)
         let host = NSView(frame: rect)
         window.contentView = host
-        defer { window.contentView = nil }
-        let view = model.open()
-        view.frame = rect
-        host.addSubview(view)
-        view.layoutSubtreeIfNeeded()
-        #expect(try await wait { model.navigation.failure != nil })
-        #expect(model.navigation.failure == .notFound)
-        #expect(model.navigation.missingSite?.url.absoluteString == "https://www.example.com/")
-        model.close()
+        defer { window.closeFixture() }
+        do {
+            defer { model.close() }
+            let view = model.open()
+            view.frame = rect
+            host.addSubview(view)
+            view.layoutSubtreeIfNeeded()
+            #expect(try await wait { model.navigation.failure != nil })
+            #expect(model.navigation.failure == .notFound)
+            #expect(model.navigation.missingSite?.url.absoluteString == "https://www.example.com/")
+        }
 
         let own = try #require(AddressInput.destination("https://www.example.com/lost"))
         let next = PageRestoration(address: own, engine: .chromium)
@@ -428,10 +463,10 @@ import XPC
         let pin = try JSONDecoder().decode(Runtime.self, from: Data(contentsOf: resource))
         try #require(ChromiumEngine.installed)
         let rect = NSRect(x: 0, y: 0, width: 640, height: 480)
-        let window = NSWindow(contentRect: rect, styleMask: .borderless, backing: .buffered, defer: false)
+        let window = NSWindow.fixture(rect)
         let host = NSView(frame: rect)
         window.contentView = host
-        defer { window.contentView = nil }
+        defer { window.closeFixture() }
 
         let url = try #require(URL(string: "http://127.0.0.1:18081/fixture"))
         let address = try #require(WebAddress(url))
@@ -516,10 +551,10 @@ import XPC
         let visit = try #require(WebAddress.submitted(url, typed: true)?.upgrade)
         let request = PageRestoration(address: address, httpVisit: visit, engine: .chromium)
         let rect = NSRect(x: 0, y: 0, width: 640, height: 480)
-        let window = NSWindow(contentRect: rect, styleMask: .borderless, backing: .buffered, defer: false)
+        let window = NSWindow.fixture(rect)
         let host = NSView(frame: rect)
         window.contentView = host
-        defer { window.contentView = nil }
+        defer { window.closeFixture() }
         func open() -> BrowserModel {
             let engine = ChromiumPage(storage: WebKitStorage(), space: nil, restoration: request)
             let page = BrowserModel(engine: engine, restoration: request)
@@ -564,10 +599,10 @@ import XPC
         let visit = try #require(WebAddress.submitted(url, typed: true)?.upgrade)
         let request = PageRestoration(address: address, httpVisit: visit, engine: .chromium)
         let rect = NSRect(x: 0, y: 0, width: 640, height: 480)
-        let window = NSWindow(contentRect: rect, styleMask: .borderless, backing: .buffered, defer: false)
+        let window = NSWindow.fixture(rect)
         let host = NSView(frame: rect)
         window.contentView = host
-        defer { window.contentView = nil }
+        defer { window.closeFixture() }
         func load() async throws {
             let engine = ChromiumPage(storage: WebKitStorage(), space: nil, restoration: request)
             let page = BrowserModel(engine: engine, restoration: request)
@@ -612,18 +647,8 @@ import XPC
             let page = ChromiumPage(
                 storage: storage, space: space, restoration: PageRestoration(address: address, engine: .chromium))
             page.status.scripts = ScriptPolicy.preview(available: true, failure: nil)
-            let rect = NSRect(x: 0, y: 0, width: 640, height: 480)
-            let window = NSWindow(contentRect: rect, styleMask: .borderless, backing: .buffered, defer: false)
-            let host = NSView(frame: rect)
-            window.contentView = host
-            let view = page.open { _ in }
-            defer {
-                page.close()
-                window.contentView = nil
-            }
-            view.frame = rect
-            host.addSubview(view)
-            view.layoutSubtreeIfNeeded()
+            let host = ChromiumTestWindow(page)
+            defer { host.close() }
             for _ in 0..<300
             where page.status.decoration.title?.hasPrefix("same") != true && page.status.failure == nil {
                 try await Task.sleep(for: .milliseconds(40))
@@ -655,18 +680,8 @@ import XPC
         let page = ChromiumPage(
             storage: storage, space: space, restoration: PageRestoration(address: address, engine: .chromium))
         page.status.scripts = ScriptPolicy.preview(available: true, failure: nil)
-        let rect = NSRect(x: 0, y: 0, width: 640, height: 480)
-        let window = NSWindow(contentRect: rect, styleMask: .borderless, backing: .buffered, defer: false)
-        let host = NSView(frame: rect)
-        window.contentView = host
-        let view = page.open { _ in }
-        defer {
-            page.close()
-            window.contentView = nil
-        }
-        view.frame = rect
-        host.addSubview(view)
-        view.layoutSubtreeIfNeeded()
+        let host = ChromiumTestWindow(page)
+        defer { host.close() }
         for _ in 0..<400 where page.status.failure == nil {
             if let title = page.status.decoration.title, answers.contains(title) {
                 try await then(page)
@@ -859,52 +874,48 @@ import XPC
         page.status.extensionWindow = identity
         tabs.register(owner, id: identity)
         defer { tabs.unregister(identity) }
-        let rect = NSRect(x: 0, y: 0, width: 640, height: 480)
-        let window = NSWindow(contentRect: rect, styleMask: .borderless, backing: .buffered, defer: false)
-        let host = NSView(frame: rect)
-        window.contentView = host
-        let view = page.open { _ in }
-        view.frame = rect
-        host.addSubview(view)
-        view.layoutSubtreeIfNeeded()
-        #expect(try await wait { ["Filtered", "Unfiltered"].contains(page.status.decoration.title) })
-        #expect(page.status.decoration.title == "Filtered")
-        #expect(try await wait { tabs.button(details, on: page.status).badge == "1" })
-        #expect(tabs.button(details, on: page.status).icon?.starts(with: [0x89, 0x50, 0x4e, 0x47]) == true)
-
-        let panel = ChromePanel(details, path: "page.html", space: space, storage: storage, popup: true)
-        var size = CGSize.zero
-        panel.onFit = { size = $0 }
-        panel.view.frame = NSRect(x: 0, y: 0, width: 25, height: 25)
-        host.addSubview(panel.view)
-        panel.view.layoutSubtreeIfNeeded()
-        var asked = 0
         let decide = tabs.decide
-        tabs.decide = { _ in
-            asked += 1
-            return false
-        }
         defer { tabs.decide = decide }
-        #expect(try await wait { size == CGSize(width: 240, height: 90) }, "Popup size was \(size)")
-        // The page asked once by itself while it opened. Only a click in it may bring up a question.
-        #expect(asked == 0)
-        for kind in ["down", "up"] {
-            panel.view.send(ChromiumMessage.mouse) {
-                $0["kind"] = kind
-                $0["x"] = 10.0
-                $0["y"] = 10.0
-                $0["button"] = Int64(0)
-                $0["clicks"] = Int64(1)
-            }
-        }
-        #expect(try await wait { asked == 1 })
-        panel.view.removeFromSuperview()
-        panel.close()
+        let host = ChromiumTestWindow(page)
+        do {
+            defer { host.close() }
+            #expect(try await wait { ["Filtered", "Unfiltered"].contains(page.status.decoration.title) })
+            #expect(page.status.decoration.title == "Filtered")
+            #expect(try await wait { tabs.button(details, on: page.status).badge == "1" })
+            #expect(tabs.button(details, on: page.status).icon?.starts(with: [0x89, 0x50, 0x4e, 0x47]) == true)
 
-        tabs.click(details, on: page.status)
-        #expect(try await wait { page.status.decoration.title == "Clicked" })
-        page.close()
-        window.contentView = nil
+            let panel = ChromePanel(details, path: "page.html", space: space, storage: storage, popup: true)
+            do {
+                defer { panel.view.removeFromSuperview(); panel.close() }
+                var size = CGSize.zero
+                panel.onFit = { size = $0 }
+                panel.view.frame = NSRect(x: 0, y: 0, width: 25, height: 25)
+                let container = try #require(host.window.contentView)
+                container.addSubview(panel.view)
+                panel.view.layoutSubtreeIfNeeded()
+                var asked = 0
+                tabs.decide = { _ in
+                    asked += 1
+                    return false
+                }
+                #expect(try await wait { size == CGSize(width: 240, height: 90) }, "Popup size was \(size)")
+                // The page asked once by itself while it opened. Only a click in it may bring up a question.
+                #expect(asked == 0)
+                for kind in ["down", "up"] {
+                    panel.view.send(ChromiumMessage.mouse) {
+                        $0["kind"] = kind
+                        $0["x"] = 10.0
+                        $0["y"] = 10.0
+                        $0["button"] = Int64(0)
+                        $0["clicks"] = Int64(1)
+                    }
+                }
+                #expect(try await wait { asked == 1 })
+            }
+
+            tabs.click(details, on: page.status)
+            #expect(try await wait { page.status.decoration.title == "Clicked" })
+        }
 
         // Extensions stay out of memory-only profiles, so the same page there shows what changes without one.
         let answers: Set = ["Filtered", "Unfiltered", "Fixture missing"]
@@ -1228,18 +1239,8 @@ import XPC
         let page = ChromiumPage(
             storage: WebKitStorage(), space: nil, restoration: PageRestoration(address: address, engine: .chromium))
         page.status.scripts = ScriptPolicy.preview(available: true, failure: nil)
-        let rect = NSRect(x: 0, y: 0, width: 640, height: 480)
-        let window = NSWindow(contentRect: rect, styleMask: .borderless, backing: .buffered, defer: false)
-        let host = NSView(frame: rect)
-        window.contentView = host
-        let view = page.open { _ in }
-        defer {
-            page.close()
-            window.contentView = nil
-        }
-        view.frame = rect
-        host.addSubview(view)
-        view.layoutSubtreeIfNeeded()
+        let host = ChromiumTestWindow(page)
+        defer { host.close() }
         #expect(try await wait { page.status.decoration.title != nil })
         #expect(page.status.decoration.title == "Outside 0")
         #expect(await ChromiumEngine.shared.uninstall(id))
@@ -1268,18 +1269,8 @@ import XPC
         page.status.extensionWindow = identity
         tabs.register(owner, id: identity)
         defer { tabs.unregister(identity) }
-        let rect = NSRect(x: 0, y: 0, width: 640, height: 480)
-        let window = NSWindow(contentRect: rect, styleMask: .borderless, backing: .buffered, defer: false)
-        let host = NSView(frame: rect)
-        window.contentView = host
-        let view = page.open { _ in }
-        defer {
-            page.close()
-            window.contentView = nil
-        }
-        view.frame = rect
-        host.addSubview(view)
-        view.layoutSubtreeIfNeeded()
+        let host = ChromiumTestWindow(page)
+        defer { host.close() }
         #expect(try await wait { page.status.decoration.title != nil && !page.status.isLoading })
         func facts() -> String? { tabs.button(details, on: page.status).title }
         if waits { #expect(try await wait { facts()?.hasPrefix("Worked") == true }) }
@@ -1298,15 +1289,8 @@ import XPC
         let engine = ChromiumPage(storage: WebKitStorage(), space: nil, restoration: initial)
         let policy = ScriptPolicy.preview(available: true, failure: nil)
         engine.status.scripts = policy
-        let rect = NSRect(x: 0, y: 0, width: 640, height: 480)
-        let window = NSWindow(contentRect: rect, styleMask: .borderless, backing: .buffered, defer: false)
-        let host = NSView(frame: rect)
-        window.contentView = host
-        let view = engine.open { _ in }
-        defer { engine.close(); window.contentView = nil }
-        view.frame = rect
-        host.addSubview(view)
-        view.layoutSubtreeIfNeeded()
+        let host = ChromiumTestWindow(engine)
+        defer { host.close() }
         let refused = "No simulated devices"
         for _ in 0..<300 where engine.status.decoration.title != refused && engine.status.failure == nil {
             try await Task.sleep(for: .milliseconds(40))
@@ -1326,16 +1310,9 @@ import XPC
         let engine = ChromiumPage(storage: WebKitStorage(), space: nil, restoration: initial)
         let policy = ScriptPolicy.preview(available: true, failure: nil)
         engine.status.scripts = policy
-        let rect = NSRect(x: 0, y: 0, width: 640, height: 480)
-        let window = NSWindow(contentRect: rect, styleMask: .borderless, backing: .buffered, defer: false)
-        let host = NSView(frame: rect)
-        window.contentView = host
-        let view = engine.open { _ in }
-        defer { engine.close(); window.contentView = nil }
-        view.frame = rect
-        host.addSubview(view)
-        view.layoutSubtreeIfNeeded()
-        let surface = try #require(view as? ChromiumView)
+        let host = ChromiumTestWindow(engine)
+        defer { host.close() }
+        let surface = try #require(host.view as? ChromiumView)
         func press() {
             for kind in ["down", "up"] {
                 surface.send(ChromiumMessage.mouse) {
@@ -1391,15 +1368,8 @@ import XPC
         let engine = ChromiumPage(storage: WebKitStorage(), space: nil, restoration: initial)
         let policy = ScriptPolicy.preview(available: true, failure: nil)
         engine.status.scripts = policy
-        let rect = NSRect(x: 0, y: 0, width: 640, height: 480)
-        let window = NSWindow(contentRect: rect, styleMask: .borderless, backing: .buffered, defer: false)
-        let host = NSView(frame: rect)
-        window.contentView = host
-        let view = engine.open { _ in }
-        defer { engine.close(); window.contentView = nil }
-        view.frame = rect
-        host.addSubview(view)
-        view.layoutSubtreeIfNeeded()
+        let host = ChromiumTestWindow(engine)
+        defer { host.close() }
         for _ in 0..<300 where engine.status.decoration.title != "Media ready" && engine.status.failure == nil {
             try await Task.sleep(for: .milliseconds(40))
         }
@@ -1408,7 +1378,7 @@ import XPC
         #expect(!engine.status.showsDeviceAccess)
         // Supply only the fixture's foreground and transport evidence. Always deny the real CEF request.
         let model = SitePanelModel()
-        let surface = try #require(view as? ChromiumView)
+        let surface = try #require(host.view as? ChromiumView)
         engine.status.location = .web(address, secure: true)
         engine.status.canAnswer = { true }
         model.attach(engine.status)

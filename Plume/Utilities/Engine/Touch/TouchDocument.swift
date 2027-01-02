@@ -62,9 +62,16 @@ final class DocumentSurface: WKWebView, TouchPage {
     }
 
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
-        // A pointer that only moves comes here too, and so does `isScrolledToTop`, without an event.
-        if event?.type == .touches { searched = nil }
-        return super.hitTest(point, with: event)
+        let target = super.hitTest(point, with: event)
+        // A tap on plain text needn't request the keyboard. Close Find explicitly, but only for
+        // a touch in the document. Hover, layout probes and the navigator's own buttons also hit-test.
+        if event?.type == .touches, !shielded, target?.isDescendant(of: scrollView) == true {
+            searched = nil
+            if let findInteraction, findInteraction.isFindNavigatorVisible {
+                findInteraction.dismissFindNavigator()
+            }
+        }
+        return target
     }
 
     // MARK: Touch interface

@@ -150,7 +150,22 @@ import XCUIAutomation
         // One word on screen can’t stand in for two.
         #expect(!TextSample.reads("Never ask again", all: "Never, never ask again"))
         #expect(!TextSample.reads("again Never ask", all: "Never ask again"))
+        #expect(!TextSample.reads("Use :g, :d or ib", all: "Use :g, :d or :b"))
         #expect(!TextSample.reads("", all: "…"))
+    }
+
+    /// Checks the words in each screenshot against the accessibility label.
+    ///
+    /// The older synchronous recognizer mistook the shortcut “:b” for “ib”.
+    private func readable(_ elements: [XCUIElement], endOnly: Bool = false) async throws -> Bool {
+        for element in elements {
+            let label = element.label
+            let expected = endOnly ? label.split(separator: " ").suffix(4).joined(separator: " ") : label
+            let words = try await RecognizeTextRequest().perform(on: element.screenshot().pngRepresentation)
+                .compactMap { $0.topCandidates(1).first?.string }.joined(separator: " ")
+            guard TextSample.reads(words, all: expected) else { return false }
+        }
+        return true
     }
 
     /// Looks for the same text at the largest size, on the screen itself and not in the bar behind it.
@@ -172,10 +187,13 @@ import XCUIAutomation
                     from: CGPoint(x: x, y: area.minY + area.height * 0.75),
                     to: CGPoint(x: x, y: area.minY + area.height * 0.35), velocity: .slow)
             }
-            unsure = unsure.filter { sample in
+            for sample in unsure {
                 // The system's title keeps its size by design, so it only has to show all its words.
                 let title = large.navigationBars.staticTexts.named(sample.label)
-                if sample.type == .staticText, title.exists { return !title.showsWholeLabel }
+                if sample.type == .staticText, title.exists {
+                    if try await readable([title]) { unsure.remove(sample) }
+                    continue
+                }
                 let same = NSPredicate(format: "label == %@", sample.label)
                 // A row that speaks as one takes the touches of its text, so what is inside the list counts too.
                 let rows = large.collectionViews.descendants(matching: sample.type).matching(same)
@@ -192,11 +210,14 @@ import XCUIAutomation
                         $0.frame.height > area.height * 0.5 && $0.frame.maxY > area.midY
                             && $0.frame.maxY < area.maxY - 40
                     }
-                    return whole.isEmpty && ends.isEmpty || !whole.allSatisfy(\.showsWholeLabel)
-                        || !ends.allSatisfy(\.showsEndOfLabel)
+                    guard !whole.isEmpty || !ends.isEmpty else { continue }
+                    if try await readable(whole), try await readable(ends, endOnly: true) {
+                        unsure.remove(sample)
+                    }
+                } else if !seen.isEmpty, seen.allSatisfy({ $0.frame.height > sample.height * 1.3 }) {
+                    // Every occurrence must grow, even when two rows have the same words.
+                    unsure.remove(sample)
                 }
-                // Every one in sight has to grow, so a second item with the same words can't stand in for the first.
-                return seen.isEmpty || !seen.allSatisfy { $0.frame.height > sample.height * 1.3 }
             }
         }
         let cut = unsure.filter(\.isCutOff).map(\.label).sorted(), fixed = unsure.filter { !$0.isCutOff }

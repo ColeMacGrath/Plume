@@ -21,7 +21,6 @@ struct TouchWindow: View {
     var body: some View {
         ZStack {
             if let stage {
-                WindowShortcuts(stage: stage)
                 StageView(stage: stage)
                     .modifier(StageSheets(stage: stage, sync: launch.sync))
                     .modifier(PageQuestions(stage: stage))

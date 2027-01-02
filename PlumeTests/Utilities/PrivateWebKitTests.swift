@@ -559,16 +559,19 @@ private final class WebViewHarness: NSObject, WKNavigationDelegate {
     private var navigationContinuation: CheckedContinuation<Void, any Error>?
 
     init(configuration: WKWebViewConfiguration) {
-        window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 400, height: 300),
-            styleMask: [.titled],
-            backing: .buffered,
-            defer: false)
-        webView = WKWebView(frame: NSRect(x: 0, y: 0, width: 400, height: 300), configuration: configuration)
+        let frame = NSRect(x: 0, y: 0, width: 400, height: 300)
+        window = NSWindow.fixture(frame, style: .titled)
+        webView = WKWebView(frame: frame, configuration: configuration)
         webView.appearance = NSAppearance(named: .darkAqua)
         window.contentView = webView
         super.init()
         webView.navigationDelegate = self
+    }
+
+    isolated deinit {
+        webView.navigationDelegate = nil
+        webView.stopLoading()
+        window.closeFixture()
     }
 
     func load(_ fixture: Fixture, url: URL) async throws {

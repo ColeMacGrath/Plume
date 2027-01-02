@@ -39,51 +39,181 @@ import XCUIAutomation
         fields.matching(NSPredicate(format: "value == %@", text)).firstMatch.waitForExistence(timeout: 5)
     }
 
-    /// WebKit answers a tap late, which once closed the search that Command-F had just opened.
-    @Test(arguments: ["touch", "mac"]) func `Command-F right after a tap opens the search and keeps it`(
-        layout: String
-    ) async throws {
-        // Only iPad has these shortcuts.
-        guard UIDevice.current.userInterfaceIdiom == .pad else { return }
-        let page = Self.document(
-            """
-            <input aria-label="Notes" style="margin:120px 60px;width:200px;font-size:20px">
-            <p style="margin:60px">Every feather has a shaft</p>
-            """)
-        let app = XCUIApplication.startTouch(["birds.example"], page: page, options: ["-uitest-layout", layout])
-        let text = app.staticTexts["Every feather has a shaft"].firstMatch, search = app.searchFields.firstMatch
+    private static let article = document(
+        """
+        <p style='margin:140px 60px'>Every feather has a shaft</p>
+        <input aria-label="Notes" style="margin:0 60px;width:200px;font-size:20px">
+        """)
+
+    /// Starts a fresh iPad window so a previous key can’t change how the system routes the first shortcut.
+    private func launch(_ sites: [String], layout: String, appearance: Appearance, page: String? = nil) throws
+        -> XCUIApplication
+    {
+        guard UIDevice.current.userInterfaceIdiom == .pad else { try Test.cancel("Hardware commands need iPad") }
+        let app = XCUIApplication.startTouch(
+            sites, page: page, appearance: appearance, options: ["-uitest-layout", layout])
+        let control = layout == "mac" ? app.buttons["Hide sidebar"].firstMatch : app.tabsButton
+        try #require(control.waitForExistence(timeout: 15))
+        return app
+    }
+
+    @Test(arguments: ["touch", "mac"], Appearance.allCases)
+    func `Command-F opens Find as the first input`(layout: String, appearance: Appearance) throws {
+        try find(layout: layout, appearance: appearance, tap: false)
+    }
+
+    @Test(arguments: ["touch", "mac"], Appearance.allCases)
+    func `Command-F right after a tap opens the search and keeps it`(layout: String, appearance: Appearance) throws {
+        try find(layout: layout, appearance: appearance, tap: true)
+    }
+
+    private func find(layout: String, appearance: Appearance, tap: Bool) throws {
+        let app = try launch(["birds.example"], layout: layout, appearance: appearance, page: Self.article)
+        let text = app.staticTexts["Every feather has a shaft"].firstMatch
         try #require(text.waitForExistence(timeout: 15))
-        // The first key after a launch can be lost. This one changes nothing.
-        app.typeKey("1", modifierFlags: .command)
-        text.tap()
+        try #require(!app.searchFields.firstMatch.exists)
+        if tap { text.tap() }
         app.typeKey("f", modifierFlags: .command)
-        try #require(search.waitForExistence(timeout: 5))
-        // The late answer to the tap would have closed it by now.
-        #expect(!search.waitForNonExistence(timeout: 2))
-        app.typeText("shaft")
-        #expect(holds(app.searchFields, "shaft"))
-        // A new tap goes back to the page, which also gets the keyboard.
+        try checkSearch(app)
         app.webViews.textFields["Notes"].firstMatch.tap()
-        #expect(search.waitForNonExistence(timeout: 5))
+        try #require(app.searchFields.firstMatch.waitForNonExistence(timeout: 5))
         app.typeText("quill")
         #expect(holds(app.webViews.textFields, "quill"))
     }
 
+    private func checkSearch(_ app: XCUIApplication) throws {
+        let search = app.searchFields.firstMatch
+        try #require(search.waitForExistence(timeout: 5))
+        Attachment.record(app.screenshot().pngRepresentation, named: "Opening Find.png")
+        try #require(search.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        // Late focus from WebKit or the closing More card used to dismiss Find here.
+        #expect(!search.waitForNonExistence(timeout: 2))
+        let window = app.windows.firstMatch.frame
+        #expect(window.contains(search.frame))
+        app.typeText("shaft")
+        #expect(holds(app.searchFields, "shaft"))
+        let count = app.staticTexts["find.resultLabel"].firstMatch
+        #expect(count.wait(for: \.label, toEqual: "1 of 1", timeout: 5))
+        #expect(search.isHittable && window.contains(search.frame))
+        Attachment.record(app.screenshot().pngRepresentation, named: "Find.png")
+    }
+
+    @Test(arguments: ["touch", "mac"], Appearance.allCases)
+    func `Command-W closes just the current tab on the first press`(layout: String, appearance: Appearance) throws {
+        let app = try twoTabs(layout: layout, appearance: appearance)
+        app.typeKey("w", modifierFlags: .command)
+        try #require(address("birds.example", in: app).waitForExistence(timeout: 8))
+        if layout == "touch" {
+            #expect(app.waitForTabs(1))
+        } else {
+            #expect(app.buttons["tab-1"].firstMatch.exists && !app.buttons["tab-2"].firstMatch.exists)
+        }
+    }
+
+    @Test(arguments: ["touch", "mac"], Appearance.allCases)
+    func `Command-2 selects the older tab on the first press`(layout: String, appearance: Appearance) throws {
+        let app = try twoTabs(layout: layout, appearance: appearance)
+        app.typeKey("2", modifierFlags: .command)
+        #expect(address("birds.example", in: app).waitForExistence(timeout: 8))
+    }
+
+    @Test(arguments: ["touch", "mac"], Appearance.allCases)
+    func `Command-L edits the current address on the first press`(layout: String, appearance: Appearance) throws {
+        let app = try twoTabs(layout: layout, appearance: appearance)
+        app.typeKey("l", modifierFlags: .command)
+        #expect(app.textFields["Search or enter address"].firstMatch.waitForExistence(timeout: 5))
+    }
+
+    private func address(_ site: String, in app: XCUIApplication) -> XCUIElement {
+        app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND NOT (identifier BEGINSWITH 'tab-')", site))
+            .firstMatch
+    }
+
+    private func twoTabs(layout: String, appearance: Appearance) throws -> XCUIApplication {
+        let app = try launch(["birds.example", "nests.example"], layout: layout, appearance: appearance)
+        try #require(address("nests.example", in: app).waitForExistence(timeout: 10))
+        try #require(!address("birds.example", in: app).exists)
+        if layout == "touch" {
+            try #require(app.waitForTabs(2))
+        } else {
+            try #require(app.buttons["tab-1"].firstMatch.exists && app.buttons["tab-2"].firstMatch.exists)
+        }
+        return app
+    }
+
     /// SwiftUI gave the keyboard back to the page as soon as the card closed, which closed the search too.
-    @Test func `Find in the More card opens the search after a tap on the page`() async throws {
-        let page = Self.document("<p style=\"margin:140px 60px\">Every feather has a shaft</p>")
-        let app = try XCUIApplication.touchPlume(["birds.example"], page: page)
-        let text = app.staticTexts["Every feather has a shaft"].firstMatch, search = app.searchFields.firstMatch
+    @Test(arguments: Appearance.allCases)
+    func `Find in the More card opens the search after a tap on the page`(appearance: Appearance) throws {
+        #if targetEnvironment(simulator)
+            if #available(iOS 27.1, *), let hinge = XCUIDevice.shared.hinge {
+                let original = hinge.angle, orientation = XCUIDevice.shared.orientation
+                defer {
+                    hinge.angle = original
+                    XCUIDevice.shared.orientation = orientation
+                }
+                for open in [false, true] {
+                    hinge.angle = open ? .pi : 0
+                    // The inner screen is landscape when the closed phone is upright.
+                    XCUIDevice.shared.orientation = .portrait
+                    let app = try moreFind(appearance: appearance)
+                    #expect((app.windowSize.width > app.windowSize.height) == open)
+                    app.terminate()
+                }
+                return
+            }
+        #endif
+        _ = try moreFind(appearance: appearance)
+    }
+
+    private func moreFind(appearance: Appearance) throws -> XCUIApplication {
+        let app = try XCUIApplication.touchPlume(["birds.example"], page: Self.article, appearance: appearance)
+        let text = app.staticTexts["Every feather has a shaft"].firstMatch
         try #require(text.waitForExistence(timeout: 8))
         text.tap()
         try app.openMore(over: "birds.example")
         app.buttons["Find"].firstMatch.tap()
-        try #require(search.waitForExistence(timeout: 5))
-        #expect(!search.waitForNonExistence(timeout: 2))
-        app.typeText("shaft")
-        #expect(holds(app.searchFields, "shaft"))
+        try checkSearch(app)
+        #if targetEnvironment(simulator)
+            if #available(iOS 27.1, *), let hinge = XCUIDevice.shared.hinge {
+                text.tap()
+                try #require(app.searchFields.firstMatch.waitForNonExistence(timeout: 5))
+                try app.openMore(over: "birds.example")
+                app.buttons["Find"].firstMatch.tap()
+                try checkField(app)
+                let keyboard = app.keyboards.firstMatch
+                try #require(keyboard.waitForExistence(timeout: 5))
+                keyboard.buttons["Search"].tap()
+                #expect(keyboard.waitForNonExistence(timeout: 5))
+                try checkField(app)
+                Attachment.record(app.screenshot().pngRepresentation, named: "Find without keyboard.png")
+                if app.windowSize.width > app.windowSize.height {
+                    XCUIDevice.shared.orientation = .landscapeLeft
+                    try checkField(app)
+                    #expect(app.windowSize.width < app.windowSize.height)
+                    XCUIDevice.shared.orientation = .portrait
+                    try checkField(app)
+                    hinge.angle = 0
+                    try checkField(app)
+                    #expect(app.windowSize.width < 600)
+                    hinge.angle = .pi
+                    try checkField(app)
+                    #expect(app.windowSize.width > app.windowSize.height)
+                }
+            }
+        #endif
         text.tap()
-        #expect(search.waitForNonExistence(timeout: 5))
+        try #require(app.searchFields.firstMatch.waitForNonExistence(timeout: 5))
+        app.webViews.textFields["Notes"].firstMatch.tap()
+        app.typeText("quill")
+        #expect(holds(app.webViews.textFields, "quill"))
+        return app
+    }
+
+    private func checkField(_ app: XCUIApplication) throws {
+        let search = app.searchFields.firstMatch
+        try #require(search.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        #expect(app.windows.firstMatch.frame.contains(search.frame))
+        #expect(search.value as? String == "shaft")
     }
 
     @Test func `A pull at the top loads the page again, scrolling inside it never does`() async throws {
